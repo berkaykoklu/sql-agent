@@ -24,8 +24,6 @@ Known gaps:
 |---|---|
 | No Dockerfile | repository root |
 | The agent cannot say that the data is missing. It answers a different question. Example: a role without `trans` asks for the number of transactions of account 1. The agent counts the accounts and answers 1. | `sqlagent/agent.py` |
-| `/api/connect` accepts any database URL. In public, a visitor could use the server to reach other hosts. A `sqlite:///` URL can also create a file on the server. | `sqlagent/web/__init__.py` |
-| Sessions stay in memory and are never removed. There is no login and no rate limit. | `sqlagent/web/__init__.py` |
 
 ## Decisions already made
 
@@ -64,7 +62,7 @@ Known gaps:
   - Test `column_values`, `run_sql`, aliases, `SELECT *`, sub-queries and string functions.
 - [x] Prompt injection: put instructions inside table data, column comments and questions. Show that they cannot give more access.
   The database grants are the real defence. The prompt is only a help.
-- [ ] Public mode for the server: fixed database list, no custom URL, session expiry, API key or login, rate limit,
+- [x] Public mode for the server: fixed database list, no custom URL, session expiry, API key or login, rate limit,
   spending limit for each day.
 
 **Done when:** each attack has a test, and each test passes on PostgreSQL. Add a short threat model in `docs/SECURITY.md`.
