@@ -165,7 +165,8 @@ Evaluation:
 - `eval/make_heldout.py` picks the held-out set.
 - The result files for every table are in the repository root (`results_*.jsonl`).
 
-Tests: run `uv run pytest`. The PostgreSQL tests run only when `PG_URL` is set.
+Tests: run `uv run pytest`. The PostgreSQL tests run only when `PG_URL` is set. CI runs them on a
+small test database (`tests/pg_seed.sql`).
 
 ## Limits
 

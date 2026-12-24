@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        # TCP opens only after the init server has restarted, so -h waits for the real server
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Types
+        run: uv run mypy
+      - name: Load the PostgreSQL test data
+        run: docker exec -i "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 -q < tests/pg_seed.sql
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+      - name: Tests
+        run: uv run pytest -q -rs
+        env:
+          PG_URL: postgresql+psycopg://agent_ro:agent_ro@127.0.0.1:5432/postgres
