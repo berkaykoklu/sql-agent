@@ -2,6 +2,8 @@ import sqlite3
 import time
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
 
 from sqlagent.agent import _returns_rows
 from sqlagent.db import MAX_LINE, Database, QueryError, same_result
@@ -303,3 +305,24 @@ def test_bird_databases_on_a_server_keep_their_bird_name(db, tmp_path, monkeypat
     monkeypatch.setattr(dbmod, "DB_DIR", tmp_path)
     server = dbmod.bird("shop", url=f"sqlite:///{tmp_path / 'shop' / 'shop.sqlite'}")
     assert server.name == "shop" and server.schema_map()["name"] == "shop"
+
+
+def test_a_sqlite_url_opens_the_file_read_only(db, tmp_path):
+    database = Database(f"sqlite:///{db}")
+    assert database.name == "shop" and database.run("SELECT count(*) FROM items") == "(6,)"
+    with database.engine.connect() as conn, pytest.raises(OperationalError, match="readonly"):
+        conn.exec_driver_sql("DELETE FROM items")
+    with pytest.raises(OperationalError, match="unable to open"):
+        Database(f"sqlite:///{tmp_path}/typing-error.sqlite")
+    assert not (tmp_path / "typing-error.sqlite").exists()
+
+
+def test_a_table_list_with_a_typing_error_is_refused(db):
+    with pytest.raises(QueryError, match="tables that do not exist: itemz"):
+        Database.sqlite(db, tables=["items", "itemz"])
+
+
+def test_a_lost_connection_does_not_show_the_address_of_the_server(database):
+    # the web UI shows each tool output to the visitor; nothing listens on port 1
+    database.kind, database.engine = "postgresql", create_engine("postgresql+psycopg://admin:pw@127.0.0.1:1/x")
+    assert database.run("SELECT 1") == "ERROR: no connection to the database"

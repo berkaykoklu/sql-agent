@@ -1,13 +1,15 @@
 import json
 import os
+import re
 import shutil
+import subprocess
 from types import SimpleNamespace as NS
 
 import pytest
 from fastapi.testclient import TestClient
 
 import sqlagent.db
-from sqlagent.web import create_app
+from sqlagent.web import PAGE, create_app
 
 
 def reply(content=None, tool_calls=None):
@@ -103,7 +105,7 @@ def test_ask_streams_steps_then_the_final_answer(bird_dir):
         reply("<sql>SELECT name FROM items WHERE id = 1</sql>"),
     ])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
-    got = events(client.get("/api/ask", params={"session": session, "q": "Which fruit has id 1?"}).text)
+    got = events(client.post("/api/ask", json={"session": session, "q": "Which fruit has id 1?"}).text)
     assert [kind for kind, _ in got] == ["step", "final"]
     assert got[0][1]["tool"] == "describe_table"
     final = got[1][1]
@@ -114,12 +116,12 @@ def test_ask_streams_steps_then_the_final_answer(bird_dir):
 def test_model_failure_ends_the_stream_with_an_error_event(bird_dir):
     client = app_with([RuntimeError("rate limited")])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
-    got = events(client.get("/api/ask", params={"session": session, "q": "q"}).text)
+    got = events(client.post("/api/ask", json={"session": session, "q": "q"}).text)
     assert got == [("error", {"message": "rate limited"})]
 
 
 def test_unknown_session_is_404(bird_dir):
-    assert app_with([]).get("/api/ask", params={"session": "nope", "q": "q"}).status_code == 404
+    assert app_with([]).post("/api/ask", json={"session": "nope", "q": "q"}).status_code == 404
 
 
 def test_connect_with_a_table_selection_scopes_the_schema(bird_dir):
@@ -134,14 +136,10 @@ def test_requests_for_other_host_names_are_refused(bird_dir):
 
 
 def test_sql_highlighting_keeps_literals_readable_and_escaped():
-    import re
-    import subprocess
-    from pathlib import Path
     node = shutil.which("node")
     if node is None:
         pytest.skip("node not installed")
-    page = Path("sqlagent/web/index.html").read_text()
-    match = re.search(r"// --- highlight\n(.*?)// --- end highlight", page, re.DOTALL)
+    match = re.search(r"// --- highlight\n(.*?)// --- end highlight", PAGE.read_text(), re.DOTALL)
     assert match
     code = match.group(1)
     out = subprocess.run([node, "-e", code + "console.log(highlight(process.argv[1]))", "--",
@@ -149,3 +147,56 @@ def test_sql_highlighting_keeps_literals_readable_and_escaped():
                          capture_output=True, text=True, check=True).stdout
     assert "<span class=\"v\">'east Bohemia'</span>" in out and "&#39;" not in out
     assert "&lt;b&gt;" in out and "<b>" not in out.replace('<span class="v">', "")
+
+
+# A fake browser for the script of the page. It keeps each text that the page sets as HTML.
+BROWSER = """
+const html = [], ids = {}, element = () => new Proxy(function () {}, {apply: element,
+  get: (e, k) => k === Symbol.toPrimitive ? () => "" : k in e && k !== "name" && k !== "length" ? e[k] : element(),
+  set: (e, k, v) => { if (k === "innerHTML") html.push(v); e[k] = v; return true; }});
+const document = new Proxy({getElementById: id => ids[id] ??= element()}, {get: (d, k) => d[k] ?? element()});
+const matchMedia = element(), setTimeout = element(), requestAnimationFrame = element();
+const fetch = async url => new Response(answers[url].body, {status: answers[url].status ?? 200});
+"""
+ATTACK = """
+const bad = `<img src=x onerror="alert(1)">`, json = JSON.stringify, answers = {
+  "/api/sources": {body: json({sources: [{id: bad, label: bad}], custom: true})},
+  "/api/connect": {body: json({session: "s", schema: {name: bad, dialect: bad,
+    tables: [{name: bad, rows: 1}, {name: bad + 2, rows: 2}], joins: [{from: [bad, bad], to: [bad + 2, bad]}]}})}};
+const events = list => list.map(([kind, data]) => `event: ${kind}\\ndata: ${json(data)}\\n\\n`).join("");
+const step = tool => ["step", {tool, args: {table: bad, column: bad, search: bad, query: bad}, output: bad + "\\n" + bad}];
+const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, ...more}];
+"""
+VISIT = """
+(async () => {
+  const ask = (body, status) => { answers["/api/ask"] = {body, status}; return ids.askForm.onsubmit({preventDefault() {}}); };
+  await connect({source: bad});
+  await ask(events([step("run_sql"), step("column_values"), step("describe_table"), step(bad), final()]));
+  await ask(events([final({columns: [bad], rows: [[bad]]})]));
+  await ask(events([final({error: bad})]));
+  await ask(events([["error", {message: bad}]]));
+  await ask(json({detail: [{msg: bad}]}), 422);
+  answers["/api/connect"] = {body: json({detail: bad}), status: 400};
+  await connect({url: bad});
+  console.log(json(html));
+})();
+"""
+
+
+def html_of(page: str) -> list[str]:
+    """What the page sets as HTML when each value from the server is an attack."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    script = page.split("<script>")[1].split("</script>")[0]
+    return json.loads(subprocess.run([node, "-e", BROWSER + ATTACK + script + VISIT], capture_output=True, text=True, check=True).stdout)
+
+
+def test_a_value_from_the_server_never_becomes_html():
+    page = PAGE.read_text()
+    assert not [h for h in html_of(page) if "<img" in h]
+    calls = [m.start() for m in re.finditer(r"\besc(Html)?\(", page)]
+    assert calls
+    for i in calls:  # the check above must fail when one escape is missing
+        broken = page[:i] + re.sub("esc(Html)?", "String", page[i:], count=1)
+        assert [h for h in html_of(broken) if "<img" in h], page[i:i + 60]

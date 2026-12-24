@@ -120,21 +120,21 @@ td{color:#d6d9f2}
   <button class="close" id="closeDrawer" aria-label="close">×</button>
   <h2>Connection</h2>
   <div class="field"><label for="source">Ready-made databases</label><select id="source"><option value="">choose…</option></select></div>
-  <div class="or">or</div>
-  <div class="field"><label for="url">Your own SQLAlchemy URL</label><input type="text" id="url" placeholder="postgresql+psycopg://user:pw@host:5432/db"></div>
-  <div class="field"><label for="catalog">Catalog (optional JSON)</label><input type="file" id="catalog" accept="application/json" style="color:#8a8fb0;font-size:12px"></div>
+  <div class="or own">or</div>
+  <div class="field own"><label for="url">Your own SQLAlchemy URL</label><input type="text" id="url" placeholder="postgresql+psycopg://user:pw@host:5432/db"></div>
+  <div class="field own"><label for="catalog">Catalog (optional JSON)</label><input type="file" id="catalog" accept="application/json" style="color:#8a8fb0;font-size:12px"></div>
   <button class="pillbtn" id="connectBtn">Connect <i>↗</i></button>
   <div class="note" id="connectNote">Read-only: only single SELECT queries reach the database.</div>
-  <div class="field" style="margin-top:22px"><label>Tables the agent can see</label><div class="checks" id="checks"><div class="empty">connect first</div></div></div>
+  <div class="field own" style="margin-top:22px"><label>Tables the agent can see</label><div class="checks" id="checks"><div class="empty">connect first</div></div></div>
   <button class="pillbtn" id="scopeBtn" style="display:none">Apply table scope <i>↗</i></button>
-  <div class="note">On SQLite the scope is enforced for every query. On server databases it focuses the agent; restrict real access with the database user's grants.</div>
+  <div class="note own">On SQLite the scope is enforced for every query. On server databases it focuses the agent; restrict real access with the database user's grants.</div>
 </div></div></aside>
 
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let session = null, schema = null, lastConnect = null, es = null;
+let session = null, schema = null, lastConnect = null, custom = true;
 let nodes = {}, edges = [];
 
 /* ---------- reveal ---------- */
@@ -145,15 +145,18 @@ const openDrawer = () => { $("drawer").classList.add("open"); $("veil").classLis
 const closeDrawer = () => { $("drawer").classList.remove("open"); $("veil").classList.remove("open"); };
 $("openDrawer").onclick = openDrawer; $("closeDrawer").onclick = closeDrawer; $("veil").onclick = closeDrawer;
 
-fetch("/api/sources").then(r => r.json()).then(({sources}) => {
+fetch("/api/sources").then(r => r.json()).then(({sources, custom: c}) => {
+  custom = c;
+  if (!custom) document.querySelectorAll(".own").forEach(el => el.style.display = "none");
   $("source").innerHTML = '<option value="">choose…</option>' + sources.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join("");
+  if (!custom && sources.length === 1) connect({source: sources[0].id});
 });
 
 async function connect(body) {
   $("connectNote").textContent = "connecting…";
   const r = await fetch("/api/connect", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
   const data = await r.json();
-  if (!r.ok) { $("connectNote").innerHTML = `<span class="err">${esc(data.detail)}</span>`; return; }
+  if (!r.ok) { $("connectNote").innerHTML = `<span class="err">${esc(problem(data.detail))}</span>`; return; }
   session = data.session; schema = data.schema; lastConnect = body;
   $("connectNote").textContent = `Connected to ${schema.name} (${schema.dialect}). Read-only.`;
   $("status").classList.add("ok");
@@ -161,7 +164,7 @@ async function connect(body) {
   $("eyebrow").textContent = `${schema.dialect} · ${schema.name} · ${schema.tables.length} tables · read-only`;
   $("dialect").textContent = schema.dialect;
   $("q").disabled = false; $("askBtn").disabled = false; $("q").focus();
-  if (!body.tables) {
+  if (custom && !body.tables) {
     $("checks").innerHTML = schema.tables.map(t => `<label><input type="checkbox" checked value="${esc(t.name)}">${esc(t.name)}</label>`).join("");
     $("scopeBtn").style.display = "flex";
   }
@@ -290,20 +293,30 @@ function showFinal(f) {
     $("tableShell").style.display = "block";
   }
 }
-$("askForm").onsubmit = e => {
+const problem = detail => typeof detail === "string" ? detail : detail[0].msg;
+$("askForm").onsubmit = async e => {
   e.preventDefault();
   const q = $("q").value.trim(); if (!q || !session) return;
-  if (es) es.close();
   resetRun(); $("headline").textContent = q; $("graphStat").textContent = "exploring…";
   $("askBtn").disabled = true;
-  let i = 0;
-  es = new EventSource(`/api/ask?${new URLSearchParams({session, q, evidence: $("evidence").value})}`);
-  es.addEventListener("step", ev => addStep(JSON.parse(ev.data), i++));
-  es.addEventListener("final", ev => { es.close(); $("askBtn").disabled = false; $("graphStat").textContent = "done"; showFinal(JSON.parse(ev.data)); });
-  es.addEventListener("error", ev => {  // our own error event carries data; a dropped connection does not
-    es.close(); $("askBtn").disabled = false; $("graphStat").textContent = "stopped";
-    $("answer").innerHTML = `<div class="err">${esc(ev.data ? JSON.parse(ev.data).message : "connection lost; connect again")}</div>`;
-  });
+  let i = 0, text = "", ended = false;
+  const stop = message => { ended = true; $("graphStat").textContent = "stopped"; $("answer").innerHTML = `<div class="err">${esc(message)}</div>`; };
+  const on = {step: s => addStep(s, i++), error: x => stop(x.message),
+    final: f => { ended = true; $("graphStat").textContent = "done"; showFinal(f); }};
+  try {
+    const r = await fetch("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({session, q, evidence: $("evidence").value})});
+    if (r.ok) {
+      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      for (let part; !(part = await reader.read()).done;) {
+        const blocks = (text + part.value).split("\n\n");
+        text = blocks.pop();  // the last block can be incomplete
+        for (const b of blocks) { const [kind, data] = b.split("\ndata: "); on[kind.slice(7)](JSON.parse(data)); }
+      }
+    } else stop(problem((await r.json()).detail));
+  } catch (err) { console.error(err); }
+  if (!ended) stop("connection lost; connect again");
+  $("askBtn").disabled = false;
 };
 </script>
 </body>
