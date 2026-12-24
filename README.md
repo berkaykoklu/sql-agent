@@ -188,3 +188,8 @@ Tests: run `uv run pytest`. The PostgreSQL tests run only when `PG_URL` is set.
 BIRD mini-dev and BIRD dev, CC BY-SA 4.0. Li et al., "Can LLM Already Serve as A Database Interface? A BIg Bench
 for Large-Scale Database Grounded Text-to-SQLs" (NeurIPS 2023). https://bird-bench.github.io/ and
 https://github.com/bird-bench/mini_dev.
+
+## License
+
+The code uses the MIT license. See `LICENSE`. The files `results_*.jsonl` and `eval/gold_fixes.json` contain
+content from BIRD. They stay under CC BY-SA 4.0.
