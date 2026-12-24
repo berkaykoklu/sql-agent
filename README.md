@@ -194,6 +194,11 @@ To run PostgreSQL with the BIRD dump in Docker:
 2. Put `PG_URL=postgresql+psycopg://agent_ro:<agent password>@127.0.0.1:5433/postgres` in `.env`.
 3. Run `set -a; . ./.env; set +a; ./scripts/pg_bird.sh`.
 
+To give each role its own access on PostgreSQL:
+1. Create one login for each role, with its own grants. `scripts/pg_roles.sql` is an example with two roles.
+2. Put the URL of each login in the environment as `PG_URL_<ROLE>`, for example `PG_URL_SUPPORT`.
+3. The web UI then lists each role as a source. The agent sees only the tables and columns that the login can read.
+
 Evaluation:
 - `eval/run.py` runs the questions. You can stop and resume it. Flags: `--questions`, `--sample`, `--db-url`,
   `--critic`, `--one-shot`, `--no-hint`. `--label` adds text to the condition name.
@@ -214,7 +219,7 @@ Evaluation:
 - The result files for every table are in the repository root (`results_*.jsonl`).
 
 Tests: run `uv run pytest`. The PostgreSQL tests run only when `PG_URL` is set. CI runs them on a
-small test database (`tests/pg_seed.sql`).
+small test database (`tests/pg_seed.sql` and `scripts/pg_roles.sql`).
 
 ## Limits
 

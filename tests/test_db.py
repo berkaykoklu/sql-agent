@@ -179,6 +179,10 @@ def test_schema_map_feeds_the_graph(database):
     assert m["joins"] == [{"from": ["order lines", "item_id"], "to": ["items", "id"]}]
 
 
+def test_the_map_has_no_join_to_a_table_outside_the_scope(db):
+    assert "items" not in Database.sqlite(db, tables=["order lines"]).overview()
+
+
 def test_fetch_returns_column_names_and_plain_rows(database):
     columns, rows = database.fetch("SELECT id, name FROM items WHERE id < 3 ORDER BY id")
     assert columns == ["id", "name"] and rows == [[1, "apple"], [2, "pear"]]
