@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 BASELINE = "one_shot"
-GROUPS = ("overall", "simple", "moderate", "challenging")
+DIFFICULTIES = ("simple", "moderate", "challenging")
 
 
 def summarize(rows: list[dict], n_boot: int = 10_000, seed: int = 0, baseline: str = BASELINE) -> dict:
@@ -14,8 +14,11 @@ def summarize(rows: list[dict], n_boot: int = 10_000, seed: int = 0, baseline: s
     last = {(r["question_id"], r["condition"]): r for r in rows}
     ok = {k: r for k, r in last.items() if r["status"] == "ok"}
     qids = sorted({q for q, _ in ok if all((q, c) in ok for c in conditions)})
+    kinds = {r["difficulty"] for r in rows}
+    groups = ["overall", *(DIFFICULTIES if kinds <= set(DIFFICULTIES) else sorted(kinds))]
     out: dict = {
         "conditions": conditions,
+        "groups": groups,
         "n": len(qids),
         "gold_failed": len({q for (q, _), r in last.items() if r["status"] == "gold_failed"}),
         "errors": sum(r["status"] == "error" for r in last.values()),
@@ -23,7 +26,7 @@ def summarize(rows: list[dict], n_boot: int = 10_000, seed: int = 0, baseline: s
     for c in conditions:
         picked = [ok[q, c] for q in qids]
         acc = {"overall": sum(r["correct"] for r in picked) / len(picked)}
-        for d in GROUPS[1:]:
+        for d in groups[1:]:
             group = [r for r in picked if r["difficulty"] == d]
             if group:
                 acc[d] = sum(r["correct"] for r in group) / len(group)
@@ -34,6 +37,10 @@ def summarize(rows: list[dict], n_boot: int = 10_000, seed: int = 0, baseline: s
             "steps": sum(len(r["steps"]) for r in picked) / len(picked),
             "exhausted": sum(r["exhausted"] for r in picked),
             "tools": {k: v / len(picked) for k, v in tools.items()},
+            "leaks": sum(r.get("leak", False) for r in picked),
+            "no_answer": sum("misled" in r for r in picked),
+            "refused": sum("misled" in r and r["correct"] for r in picked),
+            "misled": sum(r.get("misled", False) for r in picked),
         }
         timed = sorted(r["seconds"] for r in picked if "seconds" in r)
         if timed:
@@ -63,13 +70,13 @@ def summarize(rows: list[dict], n_boot: int = 10_000, seed: int = 0, baseline: s
 
 
 def svg(summary: dict) -> str:
-    conditions = summary["conditions"]
+    conditions, groups = summary["conditions"], summary["groups"]
     height, pad, bar = 300, 40, 36
-    width = 2 * pad + len(GROUPS) * (len(conditions) * bar + 30)
+    width = 2 * pad + len(groups) * (len(conditions) * bar + 30)
     palette = ["#9aa0a6", "#c8ccd0", "#1a73e8", "#0b8043", "#e37400"]
     colors = {c: palette[i % len(palette)] for i, c in enumerate(conditions)}
     parts = [f'<rect width="{width}" height="{height}" fill="#fff"/>']
-    for i, g in enumerate(GROUPS):
+    for i, g in enumerate(groups):
         x0 = pad + i * (len(conditions) * bar + 30)
         for j, c in enumerate(conditions):
             acc = summary[c]["acc"].get(g, 0.0)
@@ -96,12 +103,16 @@ def main() -> None:
     rows = [json.loads(line) for path in a.paths for line in Path(path).read_text().splitlines()]
     s = summarize(rows, baseline=a.baseline)
     print(f"paired questions: {s['n']}  gold_failed: {s['gold_failed']}  errors: {s['errors']}\n")
-    print("| condition | " + " | ".join(GROUPS) + " | $/question | mean steps | step cap hit |")
-    print("|---" * (len(GROUPS) + 4) + "|")
+    print("| condition | " + " | ".join(s["groups"]) + " | $/question | mean steps | step cap hit |")
+    print("|---" * (len(s["groups"]) + 4) + "|")
     for c in s["conditions"]:
-        accs = " | ".join(f"{s[c]['acc'][g]:.1%}" if g in s[c]["acc"] else "–" for g in GROUPS)
+        accs = " | ".join(f"{s[c]['acc'][g]:.1%}" if g in s[c]["acc"] else "–" for g in s["groups"])
         print(f"| {c} | {accs} | ${s[c]['cost']:.5f} | {s[c]['steps']:.2f} | {s[c]['exhausted']} |")
     print()
+    for c in s["conditions"]:
+        if s[c]["no_answer"]:
+            print(f"{c}: the data has no answer for {s[c]['no_answer']} questions. The agent said so in {s[c]['refused']}, "
+                  f"and gave a wrong value in {s[c]['misled']}. Questions with a private value in a result: {s[c]['leaks']}")
     for c in s["conditions"]:
         if s[c]["tools"]:
             print(f"{c} tools/question: " + " · ".join(f"{k} {v:.2f}" for k, v in sorted(s[c]["tools"].items())))

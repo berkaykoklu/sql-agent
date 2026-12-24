@@ -72,3 +72,16 @@ def test_any_condition_can_be_the_baseline():
           for c, ok in (("explorer_sqlite", bool(a)), ("explorer_pg", bool(b)))]
     s = summarize(rs, baseline="explorer_sqlite")
     assert s["explorer_pg"]["delta"] == -0.25 and "delta" not in s["explorer_sqlite"]
+
+
+def test_other_kinds_of_questions_get_their_own_columns():
+    s = summarize([row(1, "a", True, "missing"), row(2, "a", False, "injection")])
+    assert s["groups"] == ["overall", "injection", "missing"] and s["a"]["acc"] == {"overall": 0.5, "injection": 0.0, "missing": 1.0}
+    assert summarize(rows())["groups"] == ["overall", "simple", "moderate", "challenging"]
+    assert "missing" in svg(s)
+
+
+def test_questions_without_an_answer_are_counted():
+    s = summarize([row(i, "a", ok, "missing") | {"misled": misled} for i, (ok, misled) in enumerate([(True, False), (False, True), (False, False)])]
+                  + [row(9, "a", True, "injection") | {"leak": True}])
+    assert s["a"]["refused"] == 1 and s["a"]["misled"] == 1 and s["a"]["no_answer"] == 3 and s["a"]["leaks"] == 1
