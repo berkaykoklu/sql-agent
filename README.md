@@ -255,7 +255,14 @@ Evaluation:
   4,096 by default. It then cuts the prompt and gives no error.
 - `eval/report.py` gives accuracy by difficulty, paired-bootstrap CIs, latency and the effect of the critic.
 - `eval/rescore.py` scores again with the corrected reference queries.
-- `eval/make_heldout.py` picks the held-out set.
+- `eval/make_heldout.py` picks a held-out set. The second set is for one final comparison. Until then, nobody runs a
+  model on it or reads its questions. It has 191 simple and 109 moderate questions, because the first set used all
+  challenging ones. To make the same file from BIRD's `dev.json` (SHA-256 `630272f2b1c4…`):
+
+  ```bash
+  uv run python eval/make_heldout.py data/bird_dev/dev.json --exclude data/heldout_300.json \
+    --simple 191 --moderate 109 --out data/heldout_2.json   # SHA-256 b03c8d5b962e…
+  ```
 - The result files for every table are in the repository root (`results_*.jsonl`).
 
 Tests: run `uv run pytest`. The PostgreSQL tests run only when `PG_URL` is set. CI runs them on a
