@@ -144,6 +144,17 @@ def test_a_local_run_uses_the_given_model_and_resumes_without_new_calls(database
     assert [(r["condition"], r["model"], r["correct"]) for r in rows] == [("one_shot_notes:local-7b", "local-7b", True)]
 
 
+@pytest.mark.parametrize("mode", [(), ("--one-shot",)])
+def test_no_hint_hides_the_hint_from_the_model_and_shows_in_the_run_name(database, tmp_path, monkeypatch, mode):
+    client = FakeClient([reply("<sql>SELECT 1</sql>")])
+    monkeypatch.setattr(ModelConfig, "client", lambda self: client)
+    monkeypatch.setattr("eval.run.database_for", lambda db_id, url: database)
+    run_main(monkeypatch, tmp_path, [question("SELECT 1") | {"evidence": "SECRET HINT"}], "--no-hint", *mode)
+    assert len(client.calls) == 1 and "SECRET HINT" not in str(client.calls)
+    row = json.loads((tmp_path / "out.jsonl").read_text())
+    assert row["condition"] == ("one_shot_notes:no_hint" if mode else "explorer:no_hint")
+
+
 @pytest.mark.parametrize("flags", [("--model", "gpt-6-luna"), ("--base-url", "http://localhost:9/v1")])
 def test_a_model_without_its_server_is_refused(monkeypatch, tmp_path, flags):
     # the run would go to the paid API: with --model it would report a cost of $0

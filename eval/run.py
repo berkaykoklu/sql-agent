@@ -91,6 +91,7 @@ def main() -> None:
     # critic off by default: on 300 held-out questions it fixed 2 answers and broke 5
     mode.add_argument("--critic", action="store_true", help="also run the critic (condition explorer_critic)")
     mode.add_argument("--one-shot", action="store_true", help="one call without tools (condition one_shot_notes)")
+    p.add_argument("--no-hint", action="store_true", help="hide the BIRD hint; real users do not give one")
     p.add_argument("--model", help="model name on an OpenAI-compatible server; needs --base-url")
     p.add_argument("--base-url", help="address of that server, e.g. http://localhost:11434/v1 for Ollama")
     p.add_argument("--db-url", help="run on this database (e.g. PostgreSQL) instead of the BIRD SQLite files")
@@ -107,11 +108,13 @@ def main() -> None:
         questions = sample_by_difficulty(questions, a.sample)
     elif a.limit:
         questions = questions[: a.limit]
+    if a.no_hint:
+        questions = [q | {"evidence": ""} for q in questions]
 
     out = Path(a.out)
     done = load_done(out)
     condition = "one_shot_notes" if a.one_shot else "explorer_critic" if a.critic else "explorer"
-    name = run_name(condition, model, a.label)
+    name = run_name(f"{condition}:no_hint" if a.no_hint else condition, model, a.label)
     jobs = [q for q in questions if (q["question_id"], name) not in done]
     client = model.client()
     lock = threading.Lock()
