@@ -28,6 +28,7 @@ INSERT INTO district VALUES (1, 'Town 1', 'Prague'), (2, 'Town 2', 'east Bohemia
 INSERT INTO account SELECT i, i % 3 + 1, 'monthly', DATE '1995-01-01' + i % 365 FROM generate_series(1, 4500) AS i;
 INSERT INTO client VALUES (1, 'F', '1970-12-13', 1), (2, 'M', '1945-02-04', 2);
 INSERT INTO trans VALUES (1, 1);
+ANALYZE client;  -- fills pg_stats, which holds sample values of each column
 
 -- same SELECT-only role as scripts/pg_bird.sh; this password is only for a throwaway test database
 CREATE ROLE agent_ro LOGIN PASSWORD 'agent_ro';

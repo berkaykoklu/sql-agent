@@ -44,3 +44,4 @@ jobs:
         env:
           PG_URL: postgresql+psycopg://agent_ro:agent_ro@127.0.0.1:5432/postgres
           PG_URL_SUPPORT: postgresql+psycopg://support:support@127.0.0.1:5432/postgres
+          PG_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres

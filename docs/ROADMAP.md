@@ -23,6 +23,7 @@ Known gaps:
 | Gap | Where |
 |---|---|
 | No Dockerfile | repository root |
+| The agent cannot say that the data is missing. It answers a different question. Example: a role without `trans` asks for the number of transactions of account 1. The agent counts the accounts and answers 1. | `sqlagent/agent.py` |
 | `/api/connect` accepts any database URL. In public, a visitor could use the server to reach other hosts. A `sqlite:///` URL can also create a file on the server. | `sqlagent/web/__init__.py` |
 | Sessions stay in memory and are never removed. There is no login and no rate limit. | `sqlagent/web/__init__.py` |
 
@@ -59,7 +60,7 @@ Known gaps:
 - [x] Role-based access: one PostgreSQL login for each role (for example `analyst`, `support`), each with its own grants.
   - Do not use one shared login with `SET ROLE`. The model can call `set_config('role', …)` inside a `SELECT`.
   - The database map must show only the tables of that role.
-- [ ] PII: mark private columns in the catalog. Block them with column grants or masked views.
+- [x] PII: mark private columns in the catalog. Block them with column grants or masked views.
   - Test `column_values`, `run_sql`, aliases, `SELECT *`, sub-queries and string functions.
 - [ ] Prompt injection: put instructions inside table data, column comments and questions. Show that they cannot give more access.
   The database grants are the real defence. The prompt is only a help.
