@@ -23,7 +23,6 @@ Known gaps:
 | Gap | Where |
 |---|---|
 | No Dockerfile | repository root |
-| The one-shot baseline is not in the code now. It was removed in commit `b3d7129`. | `sqlagent/agent.py` |
 | `_query` loads every result row into memory. A test with 2 million rows used about 400 MB. | `sqlagent/db.py` |
 | `/api/connect` accepts any database URL. In public, a visitor could use the server to reach other hosts. A `sqlite:///` URL can also create a file on the server. | `sqlagent/web/__init__.py` |
 | Sessions stay in memory and are never removed. There is no login and no rate limit. | `sqlagent/web/__init__.py` |
@@ -50,7 +49,7 @@ Known gaps:
     When `PG_URL` is set, they fail and do not skip. Load a small SQL seed file first.
 - [x] Add `.claude/settings.json` with a deny rule for reading `.env`.
 - [x] Add a `ModelConfig`: name, base URL, prices, reasoning effort. Keep `gpt-6-luna` as the default.
-- [ ] Bring back the one-shot condition. It must also work with an OpenAI-compatible local server.
+- [x] Bring back the one-shot condition. It must also work with an OpenAI-compatible local server.
 - [ ] Measure the agent on mini-dev **without the hint**. Estimated cost: about $0.55.
 
 **Done when:** CI is green, and the README shows accuracy with and without the hint.

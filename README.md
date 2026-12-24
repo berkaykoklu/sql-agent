@@ -9,6 +9,10 @@ one shot answered 57.7% correctly (+7.3 points, 95% CI [+2.7, +12.0]).** The age
 and PostgreSQL (66.4% and 65.8% on the same 149 questions). A typical answer takes about 6 seconds and costs about
 $0.001.
 
+That one-shot prompt had no column descriptions. When the prompt has them, there is no measurable difference on the
+development set: 63.1% for one shot and 63.9% for the agent. See
+[What did not work](#what-did-not-work-and-why).
+
 ![Held-out accuracy: one-shot and explorer agent](docs/heldout.svg)
 
 ![The local web UI answers a question about the financial database](docs/demo.gif)
@@ -68,6 +72,9 @@ the run (commit `a888462`).
 The largest gain is on moderate questions (+15.8 points). On the 43 challenging questions, one-shot is ahead by 2
 questions. For a sample this small, that difference is inside the noise.
 
+The one-shot prompt in this table has the schema and 3 sample rows, but no column descriptions. The gain is
+therefore the effect of the better prompt and of the tools together.
+
 ### Same agent on SQLite and PostgreSQL
 
 Setup:
@@ -94,11 +101,25 @@ run `uv run python eval/report.py results_v5_sqlite.jsonl results_v5_pg.jsonl --
 | + forced check | the model must run the query before it answers | 55.2% |
 | explorer v2 | map, three tools, column descriptions, XML prompt with examples | 61.9% |
 | explorer v3 | step cap of 15 with a final turn without tools, output rules from the failure review | 63.9% |
+| one-shot with notes | no tools; the map, all column descriptions, and the rules and examples of the current agent | 63.1% |
 
 These rules were tuned on this set. The held-out table above is therefore the honest measure.
 
 ### What did not work, and why
 
+- **The tools, when there is a hint.** One call without tools gets the map, all column descriptions, and the rules
+  and examples of the agent. It scores 63.1%. That is +7.5 points over the first one-shot prompt (95% CI
+  [+3.6, +11.3]). On this set, the gain comes from the prompt and not from the tools.
+  - Explorer v3 is +0.8 points ahead (95% CI [−2.6, +4.2]). There is no measurable difference.
+  - Three rules changed after explorer v3. The current agent answered 149 of the questions. On these, it is +4.0
+    points ahead (95% CI [−2.7, +10.7]). There is no measurable difference here either.
+  - One shot with notes costs $0.0003 per question and takes 1.0 s (median). The current agent costs $0.0011 and
+    takes 5.7 s.
+  - The hint is a possible reason. In 406 questions, the reference query needs a text value. The question alone
+    contains every value exactly in 46% of them. With the hint, it is 87%, so there is little to look up. Real
+    users give no hint. We have not measured that case yet.
+  - To get these numbers again, run `eval/report.py` with `--baseline one_shot_notes` on `results_v1.jsonl
+    results_one_shot_notes.jsonl results_v3.jsonl`, and on `results_one_shot_notes.jsonl results_v5_sqlite.jsonl`.
 - **A self-correction loop.** The model could run its own query and fix it. Accuracy changed by −0.8 points (95% CI
   [−3.2, +1.6]). This is inside the noise floor of ±2 points, which a second baseline run measured.
   - 87% of the wrong answers (192 of 220) ran without an error and returned wrong rows that looked correct. The
@@ -159,7 +180,18 @@ To run PostgreSQL with the BIRD dump in Docker:
 
 Evaluation:
 - `eval/run.py` runs the questions. You can stop and resume it. Flags: `--questions`, `--sample`, `--db-url`,
-  `--critic`.
+  `--critic`, `--one-shot`. `--label` adds text to the condition name.
+- To test a model on your own server, add `--model` and `--base-url`. The server must accept the OpenAI API format.
+  The report then shows a cost of $0. Example with Ollama:
+
+  ```bash
+  OLLAMA_CONTEXT_LENGTH=8192 ollama serve   # in a second terminal
+  uv run python eval/run.py --one-shot --model qwen2.5:3b --base-url http://localhost:11434/v1 \
+    --sample 60 --workers 1 --out results_qwen.jsonl
+  ```
+
+  Set the context length. The longest one-shot prompt has about 4,800 tokens. On a Mac with 16 GB, Ollama uses
+  4,096 by default. It then cuts the prompt and gives no error.
 - `eval/report.py` gives accuracy by difficulty, paired-bootstrap CIs, latency and the effect of the critic.
 - `eval/rescore.py` scores again with the corrected reference queries.
 - `eval/make_heldout.py` picks the held-out set.

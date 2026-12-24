@@ -10,13 +10,14 @@ class ModelConfig:
     usd_per_m_input: float
     usd_per_m_output: float
     reasoning_effort: str | None = None
+    temperature: float | None = None
     base_url: str | None = None  # an OpenAI-compatible server; None is the OpenAI API
 
     @property
     def request(self) -> dict:
-        """Arguments for chat.completions.create. Not every model accepts reasoning_effort, so None leaves it out."""
-        effort = {"reasoning_effort": self.reasoning_effort} if self.reasoning_effort else {}
-        return {"model": self.name} | effort
+        """Arguments for chat.completions.create. Not every model accepts every setting, so None leaves it out."""
+        settings = {"reasoning_effort": self.reasoning_effort, "temperature": self.temperature}
+        return {"model": self.name} | {k: v for k, v in settings.items() if v is not None}
 
     def cost(self, input_tokens: int, output_tokens: int) -> float:
         return (input_tokens * self.usd_per_m_input + output_tokens * self.usd_per_m_output) / 1_000_000

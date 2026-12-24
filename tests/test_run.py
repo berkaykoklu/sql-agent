@@ -1,8 +1,10 @@
 import json
 from types import SimpleNamespace as NS
 
-from eval.run import evaluate, load_done, sample_by_difficulty
-from sqlagent.model import ModelConfig
+import pytest
+
+from eval.run import evaluate, load_done, main, run_name, sample_by_difficulty
+from sqlagent.model import LUNA, ModelConfig
 
 
 def reply(content):
@@ -104,6 +106,49 @@ def test_rows_name_the_model_that_answered(database):
     client = FakeClient([reply("<sql>SELECT 1</sql>")])
     row = evaluate(client, question("SELECT 1"), "explorer", database, ModelConfig("local-7b", 0, 0))
     assert row["model"] == client.calls[0]["model"] == "local-7b"
+
+
+def test_one_shot_condition_is_scored_without_tools(database):
+    client = FakeClient([reply("<sql>SELECT name FROM items WHERE id = 1</sql>")])
+    q = question("SELECT name FROM items WHERE id = 1")
+    row = evaluate(client, q, "one_shot_notes", database, ModelConfig("local-7b", 0, 0))
+    assert row["correct"] is True and row["steps"] == [] and "tools" not in client.calls[0]
+    assert row["model"] == client.calls[0]["model"] == "local-7b"
+
+
+def test_run_name_always_shows_the_condition_and_another_model():
+    # load_done and report.py find a row by question and run name, so two setups must never share one
+    local = ModelConfig("local-7b", 0, 0)
+    assert run_name("explorer", LUNA, None) == "explorer"
+    assert run_name("explorer", LUNA, "pg") == "explorer:pg"
+    assert run_name("one_shot_notes", local, None) == "one_shot_notes:local-7b"
+    assert run_name("one_shot_notes", local, "pg") == "one_shot_notes:local-7b:pg"
+
+
+def run_main(monkeypatch, tmp_path, questions, *flags):
+    (tmp_path / "q.json").write_text(json.dumps(questions))
+    paths = ["--questions", str(tmp_path / "q.json"), "--out", str(tmp_path / "out.jsonl")]
+    monkeypatch.setattr("sys.argv", ["run.py", *paths, *flags])
+    main()
+
+
+def test_a_local_run_uses_the_given_model_and_resumes_without_new_calls(database, tmp_path, monkeypatch):
+    client = FakeClient([reply("<sql>SELECT 1</sql>")])
+    monkeypatch.setattr(ModelConfig, "client", lambda self: client)
+    monkeypatch.setattr("eval.run.database_for", lambda db_id, url: database)
+    for _ in range(2):
+        run_main(monkeypatch, tmp_path, [question("SELECT 1")],
+                 "--one-shot", "--model", "local-7b", "--base-url", "http://localhost:9/v1")
+    assert [(c["model"], c["temperature"]) for c in client.calls] == [("local-7b", 0)]
+    rows = [json.loads(line) for line in (tmp_path / "out.jsonl").read_text().splitlines()]
+    assert [(r["condition"], r["model"], r["correct"]) for r in rows] == [("one_shot_notes:local-7b", "local-7b", True)]
+
+
+@pytest.mark.parametrize("flags", [("--model", "gpt-6-luna"), ("--base-url", "http://localhost:9/v1")])
+def test_a_model_without_its_server_is_refused(monkeypatch, tmp_path, flags):
+    # the run would go to the paid API: with --model it would report a cost of $0
+    with pytest.raises(SystemExit):
+        run_main(monkeypatch, tmp_path, [], *flags)
 
 
 def test_rows_record_how_long_the_agent_took(database):

@@ -7,20 +7,7 @@ from sqlagent import critic
 from sqlagent.db import Database, QueryError
 from sqlagent.model import LUNA, ModelConfig
 
-SYSTEM = """<role>You are an expert <DIALECT> analyst.</role>
-
-<task>Write one <DIALECT> SELECT statement that answers the <question>. The <database> block only
-lists tables and joins; use the tools to learn the columns and values you need.</task>
-
-<tools_usage>
-- describe_table: columns, types, keys and what each column means. Call it for every table you plan to use.
-- column_values: how values are actually written. Pass search for any value taken from the question
-  (names, places, categories); omit search to see a column's categories.
-- run_sql: run your query and check the result before answering.
-You may call several tools in one turn.
-</tools_usage>
-
-<rules>
+_RULES = """<rules>
 - Return exactly the columns the question asks for, in the order the question mentions them.
   No extra columns (no IDs, counts or helper columns unless the question asks for them).
 - Use the <hint>'s definitions of columns, values and formulas. Write a formula with its SQL meaning:
@@ -38,11 +25,9 @@ You may call several tools in one turn.
   check the candidates with describe_table and pick the one that matches the question's meaning.
 - Copy literal values exactly as they are written in the data (spelling and case).
 - Use only tables and columns that exist.
-</rules>
+</rules>"""
 
-<output>When you are done, reply with only the final SQL inside <sql></sql> tags.</output>
-
-<examples>
+_EXAMPLES = """<examples>
 <example>
 <question>Which author wrote the most books?</question>
 <hint>most books refers to MAX(COUNT(book_id))</hint>
@@ -65,6 +50,37 @@ JOIN loans AS l ON l.book_id = b.book_id
 WHERE a.country = 'UK' AND l.loan_date >= '2023-01-01' AND l.loan_date < '2024-01-01'</sql>
 </example>
 </examples>"""
+
+SYSTEM = f"""<role>You are an expert <DIALECT> analyst.</role>
+
+<task>Write one <DIALECT> SELECT statement that answers the <question>. The <database> block only
+lists tables and joins; use the tools to learn the columns and values you need.</task>
+
+<tools_usage>
+- describe_table: columns, types, keys and what each column means. Call it for every table you plan to use.
+- column_values: how values are actually written. Pass search for any value taken from the question
+  (names, places, categories); omit search to see a column's categories.
+- run_sql: run your query and check the result before answering.
+You may call several tools in one turn.
+</tools_usage>
+
+{_RULES}
+
+<output>When you are done, reply with only the final SQL inside <sql></sql> tags.</output>
+
+{_EXAMPLES}"""
+
+# the same rules and examples without the tools, so a comparison with the agent measures the tools
+ONE_SHOT_SYSTEM = f"""<role>You are an expert <DIALECT> analyst.</role>
+
+<task>Write one <DIALECT> SELECT statement that answers the <question>. The <database> block lists tables
+and joins; the <columns> block describes every column. You cannot run queries.</task>
+
+{_RULES.replace("check the candidates with describe_table and pick", "compare the candidates and pick")}
+
+<output>Reply with only the final SQL inside <sql></sql> tags.</output>
+
+{re.sub("<learned>.*</learned>\n", "", _EXAMPLES)}"""
 
 
 def _tool(name: str, description: str, properties: dict, required: list[str]) -> dict:
@@ -136,9 +152,9 @@ def call_tool(db: Database, name: str, raw_args: str) -> tuple[dict | None, str]
 FINAL_TURN = "Step limit reached. Reply now with your final SQL inside <sql></sql> tags."
 
 
-def _messages(question: str, evidence: str, overview: str, dialect: str = "SQLite") -> list[dict]:
+def _messages(question: str, evidence: str, overview: str, dialect: str = "SQLite", system: str = SYSTEM) -> list[dict]:
     user = f"{overview}\n<hint>{evidence or 'none'}</hint>\n<question>{question}</question>"
-    return [{"role": "system", "content": SYSTEM.replace("<DIALECT>", dialect)}, {"role": "user", "content": user}]
+    return [{"role": "system", "content": system.replace("<DIALECT>", dialect)}, {"role": "user", "content": user}]
 
 
 def _explore(client, messages: list[dict], db: Database, result: Result, max_steps: int, on_step=None) -> None:
@@ -177,6 +193,17 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
         queries = [s["args"]["query"] for s in result.steps
                    if s["tool"] == "run_sql" and isinstance(s["args"], dict) and "query" in s["args"]]
         result.sql = str(queries[-1]) if queries else ""
+
+
+def one_shot(client, question: str, evidence: str, db: Database, model: ModelConfig = LUNA) -> Result:
+    """One call without tools: the prompt holds the map and the description of every column."""
+    columns = "\n\n".join(db.describe_table(t) for t in db.table_names)
+    schema = f"{db.overview()}\n<columns>\n{columns}\n</columns>"
+    resp = client.chat.completions.create(
+        **model.request, messages=_messages(question, evidence, schema, db.dialect, ONE_SHOT_SYSTEM))
+    result = Result(model=model, sql=extract_sql(resp.choices[0].message.content or ""))
+    result.add_usage(resp)
+    return result
 
 
 def _returns_rows(db: Database, sql: str) -> bool:

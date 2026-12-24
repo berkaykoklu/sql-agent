@@ -8,12 +8,10 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 
-from sqlagent.agent import agent
+from sqlagent.agent import agent, one_shot
 from sqlagent.db import QUESTIONS, Database, QueryError, bird, same_result
 from sqlagent.model import LUNA, ModelConfig
 
-# critic off by default: on 300 held-out questions it fixed 2 answers and broke 5
-CONDITIONS = ("explorer",)
 CRITIC_ROUNDS = {"explorer": 0, "explorer_critic": 2}
 
 
@@ -29,6 +27,11 @@ def sample_by_difficulty(questions: list[dict], n: int, seed: int = 0) -> list[d
     rng = random.Random(seed)
     return [q for group in by_difficulty.values()
             for q in rng.sample(group, round(n * len(group) / len(questions)))]
+
+
+def run_name(condition: str, model: ModelConfig, label: str | None) -> str:
+    """The condition name in the rows. It shows the condition and another model, so two setups never share a row key."""
+    return ":".join(filter(None, (condition, model.name if model != LUNA else None, label)))
 
 
 def load_done(path: Path) -> set[tuple[int, str]]:
@@ -52,7 +55,10 @@ def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig =
         return row | {"status": "gold_failed", "error": str(e)}
     try:
         start = time.monotonic()
-        r = agent(client, q["question"], q["evidence"], db, critic_rounds=CRITIC_ROUNDS[condition], model=model)
+        if condition == "one_shot_notes":
+            r = one_shot(client, q["question"], q["evidence"], db, model)
+        else:
+            r = agent(client, q["question"], q["evidence"], db, critic_rounds=CRITIC_ROUNDS[condition], model=model)
         seconds = time.monotonic() - start
     except Exception as e:  # noqa: BLE001 - API failure after SDK retries; the next run retries this row
         return row | {"status": "error", "error": repr(e)}
@@ -75,16 +81,25 @@ def _matches(db: Database, sql: str, gold: list[tuple]) -> bool:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Run the explorer agent on BIRD mini-dev.")
+    p = argparse.ArgumentParser(description="Run the explorer agent or the one-shot baseline on BIRD mini-dev.")
     p.add_argument("--questions", default=str(QUESTIONS), help="question file in BIRD format")
     p.add_argument("--sample", type=int, help="N questions stratified by difficulty")
     p.add_argument("--limit", type=int, help="first N questions only")
     p.add_argument("--out", default="results.jsonl")
     p.add_argument("--workers", type=int, default=8)
-    p.add_argument("--critic", action="store_true", help="also run the critic (condition explorer_critic)")
+    mode = p.add_mutually_exclusive_group()
+    # critic off by default: on 300 held-out questions it fixed 2 answers and broke 5
+    mode.add_argument("--critic", action="store_true", help="also run the critic (condition explorer_critic)")
+    mode.add_argument("--one-shot", action="store_true", help="one call without tools (condition one_shot_notes)")
+    p.add_argument("--model", help="model name on an OpenAI-compatible server; needs --base-url")
+    p.add_argument("--base-url", help="address of that server, e.g. http://localhost:11434/v1 for Ollama")
     p.add_argument("--db-url", help="run on this database (e.g. PostgreSQL) instead of the BIRD SQLite files")
-    p.add_argument("--label", help="condition name written to the rows (e.g. explorer_pg), so runs can be compared")
+    p.add_argument("--label", help="text added to the condition name in the rows (e.g. pg), so runs can be compared")
     a = p.parse_args()
+    if bool(a.model) != bool(a.base_url):
+        p.error("--model and --base-url go together")
+    # temperature 0, so that two runs of a local model can be compared
+    model = ModelConfig(a.model, 0, 0, temperature=0, base_url=a.base_url) if a.model else LUNA
 
     # mini-dev ships items 137 and 138 twice, byte-identical; 498 unique questions
     questions = list({q["question_id"]: q for q in json.loads(Path(a.questions).read_text())}.values())
@@ -95,15 +110,15 @@ def main() -> None:
 
     out = Path(a.out)
     done = load_done(out)
-    conditions = ("explorer_critic",) if a.critic else CONDITIONS
-    label = lambda c: a.label or c
-    jobs = [(q, c) for q in questions for c in conditions if (q["question_id"], label(c)) not in done]
-    client = LUNA.client()
+    condition = "one_shot_notes" if a.one_shot else "explorer_critic" if a.critic else "explorer"
+    name = run_name(condition, model, a.label)
+    jobs = [q for q in questions if (q["question_id"], name) not in done]
+    client = model.client()
     lock = threading.Lock()
 
-    def work(job: tuple[dict, str]) -> tuple[str, float]:
-        q, condition = job
-        row = evaluate(client, q, condition, database_for(q["db_id"], a.db_url)) | {"condition": label(condition)}
+    def work(q: dict) -> tuple[str, float]:
+        row = evaluate(client, q, condition, database_for(q["db_id"], a.db_url), model)
+        row["condition"] = name
         with lock, out.open("a") as f:
             f.write(json.dumps(row) + "\n")
         return row["status"], row.get("cost", 0.0)

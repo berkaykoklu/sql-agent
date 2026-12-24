@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from sqlagent.agent import agent, extract_sql
+from sqlagent.agent import TOOLS, agent, extract_sql, one_shot
 from sqlagent.model import LUNA, ModelConfig
 
 LOCAL = ModelConfig("local-7b", usd_per_m_input=1.0, usd_per_m_output=2.0)
@@ -111,11 +111,35 @@ def test_every_call_of_a_run_uses_the_given_model(database):
     assert r.cost == pytest.approx(0.00048)  # 400 tokens in at $1 and 40 out at $2 per million
 
 
-@pytest.mark.parametrize(("model", "sent"), [(LUNA, {"reasoning_effort": "none"}), (LOCAL, {})])
-def test_reasoning_effort_is_sent_only_when_the_model_has_one(database, model, sent):
+@pytest.mark.parametrize(("model", "sent"), [
+    (LUNA, {"model": "gpt-6-luna", "reasoning_effort": "none"}),
+    (LOCAL, {"model": "local-7b"}),
+    (ModelConfig("greedy-7b", 0, 0, temperature=0), {"model": "greedy-7b", "temperature": 0}),
+])
+def test_only_the_settings_that_a_model_has_are_sent(database, model, sent):
     client = FakeClient([reply("<sql>SELECT 1</sql>")])
     agent(client, "q", "", database, model=model)
-    assert {k: v for k, v in client.calls[0].items() if k == "reasoning_effort"} == sent
+    assert {k: v for k, v in client.calls[0].items() if k not in ("messages", "tools")} == sent
+
+
+def test_one_shot_is_one_call_without_tools(database):
+    client = FakeClient([reply("<sql>SELECT 1</sql>")])
+    r = one_shot(client, "q", "a hint", database, LOCAL)
+    assert (r.sql, r.steps, len(client.calls)) == ("SELECT 1", [], 1)
+    assert r.cost == pytest.approx(0.00012)  # 100 tokens in at $1 and 10 out at $2 per million
+    assert client.calls[0]["model"] == "local-7b" and "tools" not in client.calls[0]
+
+
+def test_one_shot_prompt_has_the_rules_and_every_column_but_no_tool(database):
+    database.dialect = "PostgreSQL"
+    client = FakeClient([reply("<sql>SELECT 1</sql>")])
+    one_shot(client, "which fruit?", "a hint", database)
+    system, user = (m["content"] for m in client.calls[0]["messages"])
+    assert "expert PostgreSQL analyst" in system and "<DIALECT>" not in system
+    assert "<rules>" in system and "<examples>" in system
+    assert not [t["function"]["name"] for t in TOOLS if t["function"]["name"] in system + user]
+    assert all(database.describe_table(t) in user for t in database.table_names)
+    assert database.overview() in user and "<hint>a hint</hint>" in user and "<question>which fruit?</question>" in user
 
 
 def test_extract_sql_unescapes_xml_entities_inside_sql_tags():
