@@ -213,6 +213,20 @@ def test_sqlite_table_scope_is_enforced_for_model_sql(db):
     assert Database.sqlite(db).run("SELECT COUNT(*) FROM regions") == "(5,)"
 
 
+def test_big_values_cannot_fill_the_memory(database):
+    assert database.run("SELECT hex(zeroblob(1000000))") == "ERROR: string or blob too big"
+    wide = "SELECT " + ", ".join(["zeroblob(900000)"] * 12)
+    assert database.run(wide) == "ERROR: the result is too big; select fewer or shorter values"
+    with pytest.raises(QueryError, match="the result is too big"):
+        database.fetch(wide)
+    assert len(database.execute(wide)[0]) == 12  # scoring reads the full result
+
+
+def test_a_long_like_pattern_is_refused(database):
+    # the time limit cannot stop a function call, and LIKE with a long pattern on a long text takes 40 seconds
+    assert database.run(f"SELECT 'a' LIKE '{'a' * 1001}'") == "ERROR: LIKE or GLOB pattern too complex"
+
+
 def private(table, column):
     return {"tables": {table: {"private": [column]}}}
 

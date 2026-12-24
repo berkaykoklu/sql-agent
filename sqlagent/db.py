@@ -23,6 +23,10 @@ QUESTIONS = ROOT / "data/minidev/MINIDEV/mini_dev_sqlite.json"
 MAX_ROWS = 20
 MAX_LOADED = 10_000  # rows that the agent and the web UI read from one query; only scoring reads them all
 MAX_LINE = 300
+MAX_RESULT = 10_000_000  # characters in the rows that a tool or the web UI holds
+# One function call in SQLite does not stop at the time limit, and its time grows with the length of its values.
+MAX_VALUE = 1_000_000  # bytes; https://sqlite.org/security.html gives this number
+MAX_PATTERN = 1000  # bytes in a LIKE pattern
 DIALECTS = {"sqlite": "SQLite", "postgresql": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB"}
 # mode=ro stops writes to the database, but VACUUM INTO and ATTACH can still create files elsewhere
 _READ_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
@@ -32,6 +36,10 @@ _READ_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNC
 _READABLE = """SELECT c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
 WHERE pg_table_is_visible(c.oid) AND a.attnum > 0 AND NOT a.attisdropped
   AND has_column_privilege(c.oid, a.attnum, 'SELECT')"""
+
+# True for a superuser, for replication (it reads the changes of every table), and for a login that can switch to one
+_SERVER_RIGHTS = """SELECT bool_or(rolreplication OR has_function_privilege(oid, 'pg_catalog.pg_read_file(text)', 'EXECUTE'))
+FROM pg_roles WHERE pg_has_role(oid, 'MEMBER')"""
 
 # Finds a marked column that the login can read, also in another place: a table with the same name in another schema,
 # a partition, a view that keeps the column name, or through a role that set_config('role', ...) can switch to.
@@ -113,7 +121,14 @@ def _line(row: tuple) -> str:
 def _read(source, limit: int | None, keep: int | None) -> tuple[list[tuple], int]:
     """Read at most `limit` rows. Hold the first `keep` of them, and only count the others."""
     rows = islice(source, limit)
-    held = [tuple(r) for r in islice(rows, keep)]
+    held: list[tuple] = []
+    size = 0
+    for row in islice(rows, keep):
+        held.append(tuple(row))
+        if limit is not None:  # scoring has no limit and needs every row
+            size += sum(len(v if isinstance(v, (str, bytes)) else repr(v)) for v in row)
+            if size > MAX_RESULT:
+                raise QueryError("the result is too big; select fewer or shorter values")
     return held, len(held) + sum(1 for _ in rows)
 
 
@@ -145,6 +160,10 @@ class Database:
         self.name = _name or self.engine.url.database or self.kind
         self.catalog = catalog
         self.timeout = timeout
+
+        if self.kind == "postgresql" and self._rows(_SERVER_RIGHTS)[0][0]:
+            raise QueryError("this login has rights on the server (superuser or replication); "
+                             "use a login that has only SELECT grants")
 
         # reflect once: tool calls never touch the Inspector (thread-safe for parallel eval workers)
         insp = inspect(self.engine)
@@ -211,6 +230,8 @@ class Database:
         # sqlite3's own timeout only covers lock waits; the progress handler aborts a running query
         raw.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)
         raw.set_authorizer(self._authorize)
+        raw.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE)
+        raw.setlimit(sqlite3.SQLITE_LIMIT_LIKE_PATTERN_LENGTH, MAX_PATTERN)
         try:
             yield
         finally:  # the Inspector needs PRAGMA, so the guard only lives around one query
@@ -237,7 +258,7 @@ class Database:
                         # execute() loads every row before the first one can be read; stream() stops the query on close
                         raw = conn.connection.driver_connection
                         assert isinstance(raw, psycopg.Connection)
-                        with raw.cursor() as cur, closing(cur.stream(statement, size=100)) as stream:  # type: ignore[type-var]
+                        with raw.cursor() as cur, closing(cur.stream(statement, size=10)) as stream:  # type: ignore[type-var]
                             rows, total = _read(stream, limit, keep)
                             return [c.name for c in cur.description or []], rows, total
                     if isinstance(statement, str):
