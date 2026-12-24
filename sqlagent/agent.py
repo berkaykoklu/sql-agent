@@ -3,8 +3,9 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from sqlagent import critic, prices
+from sqlagent import critic
 from sqlagent.db import Database, QueryError
+from sqlagent.model import LUNA, ModelConfig
 
 SYSTEM = """<role>You are an expert <DIALECT> analyst.</role>
 
@@ -88,6 +89,7 @@ TOOLS = [
 
 @dataclass
 class Result:
+    model: ModelConfig
     sql: str = ""
     steps: list[dict] = field(default_factory=list)
     input_tokens: int = 0
@@ -99,7 +101,7 @@ class Result:
 
     @property
     def cost(self) -> float:
-        return prices.cost(self.input_tokens, self.output_tokens)
+        return self.model.cost(self.input_tokens, self.output_tokens)
 
     def add_usage(self, resp) -> None:
         self.input_tokens += resp.usage.prompt_tokens
@@ -142,7 +144,7 @@ def _messages(question: str, evidence: str, overview: str, dialect: str = "SQLit
 def _explore(client, messages: list[dict], db: Database, result: Result, max_steps: int, on_step=None) -> None:
     for _ in range(max_steps + 1):
         resp = client.chat.completions.create(
-            model=prices.MODEL, reasoning_effort=prices.REASONING_EFFORT, messages=messages, tools=TOOLS)
+            **result.model.request, messages=messages, tools=TOOLS)
         result.add_usage(resp)
         msg = resp.choices[0].message
         if not msg.tool_calls:
@@ -168,8 +170,7 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
     result.exhausted = True
     messages.append({"role": "user", "content": FINAL_TURN})
     resp = client.chat.completions.create(
-        model=prices.MODEL, reasoning_effort=prices.REASONING_EFFORT, messages=messages,
-        tools=TOOLS, tool_choice="none")
+        **result.model.request, messages=messages, tools=TOOLS, tool_choice="none")
     result.add_usage(resp)
     result.sql = extract_sql(resp.choices[0].message.content or "")
     if not result.sql:
@@ -186,10 +187,10 @@ def _returns_rows(db: Database, sql: str) -> bool:
 
 
 def agent(client, question: str, evidence: str, db: Database,
-          max_steps: int = 15, critic_rounds: int = 0, on_step=None) -> Result:
+          max_steps: int = 15, critic_rounds: int = 0, on_step=None, model: ModelConfig = LUNA) -> Result:
     overview = db.overview()
     messages = _messages(question, evidence, overview, db.dialect)
-    result = Result()
+    result = Result(model=model)
     _explore(client, messages, db, result, max_steps, on_step)
     if critic_rounds:
         result.sql_before_critic = result.sql
@@ -201,7 +202,7 @@ def agent(client, question: str, evidence: str, db: Database,
         else:
             columns = "\n\n".join(dict.fromkeys(s["output"] for s in result.steps if s["tool"] == "describe_table"))
             verdict, feedback, resp = critic.review(
-                client, question, evidence, overview, columns, result.sql, output)
+                client, model, question, evidence, overview, columns, result.sql, output)
             result.add_usage(resp)
             result.critic.append({"verdict": verdict, "feedback": feedback})
             if verdict != "REVISE":

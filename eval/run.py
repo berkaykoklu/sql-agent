@@ -8,10 +8,9 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 
-from openai import OpenAI
-
 from sqlagent.agent import agent
 from sqlagent.db import QUESTIONS, Database, QueryError, bird, same_result
+from sqlagent.model import LUNA, ModelConfig
 
 # critic off by default: on 300 held-out questions it fixed 2 answers and broke 5
 CONDITIONS = ("explorer",)
@@ -45,15 +44,15 @@ def load_done(path: Path) -> set[tuple[int, str]]:
     return done
 
 
-def evaluate(client, q: dict, condition: str, db: Database) -> dict:
-    row = {k: q[k] for k in ("question_id", "db_id", "difficulty")} | {"condition": condition}
+def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig = LUNA) -> dict:
+    row = {k: q[k] for k in ("question_id", "db_id", "difficulty")} | {"condition": condition, "model": model.name}
     try:
         gold = db.execute(q["SQL"])
     except QueryError as e:
         return row | {"status": "gold_failed", "error": str(e)}
     try:
         start = time.monotonic()
-        r = agent(client, q["question"], q["evidence"], db, critic_rounds=CRITIC_ROUNDS[condition])
+        r = agent(client, q["question"], q["evidence"], db, critic_rounds=CRITIC_ROUNDS[condition], model=model)
         seconds = time.monotonic() - start
     except Exception as e:  # noqa: BLE001 - API failure after SDK retries; the next run retries this row
         return row | {"status": "error", "error": repr(e)}
@@ -99,7 +98,7 @@ def main() -> None:
     conditions = ("explorer_critic",) if a.critic else CONDITIONS
     label = lambda c: a.label or c
     jobs = [(q, c) for q in questions for c in conditions if (q["question_id"], label(c)) not in done]
-    client = OpenAI(max_retries=5)
+    client = LUNA.client()
     lock = threading.Lock()
 
     def work(job: tuple[dict, str]) -> tuple[str, float]:

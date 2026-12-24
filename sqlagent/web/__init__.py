@@ -15,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 import sqlagent.db as dbmod
 from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError, bird
+from sqlagent.model import LUNA
 
 PAGE = Path(__file__).with_name("index.html")
 
@@ -48,10 +49,7 @@ def _open(body: Connect) -> Database:
     raise ValueError("give a source or a url")
 
 
-def create_app(client_factory=None) -> FastAPI:
-    if client_factory is None:
-        from openai import OpenAI
-        client_factory = lambda: OpenAI(max_retries=5)
+def create_app(client_factory=LUNA.client) -> FastAPI:
     app = FastAPI(title="sql-agent")
     # binding to 127.0.0.1 is not enough: a rebinding DNS name could make any web page same-origin with this API
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])

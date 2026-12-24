@@ -35,7 +35,7 @@ Plan and current status: `docs/ROADMAP.md`. Read it before you start a task.
 - `evidence` in the eval is a hint that BIRD gives with each question. Real users do not give one.
 - A table list on a server database only focuses the agent. It does not protect data. Only database grants do that.
 - Tool outputs go to the model provider. Mask private data before the tool returns, not in the final answer.
-- The model name and prices are constants in `sqlagent/prices.py`. They were verified on 2026-10-04.
+- The default model and its prices are in `sqlagent/model.py`. They were verified on 2026-10-04.
 
 ## Way of working
 

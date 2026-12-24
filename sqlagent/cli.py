@@ -1,11 +1,10 @@
 import argparse
 import json
 
-from openai import OpenAI
-
 from sqlagent import catalog
 from sqlagent.agent import agent
 from sqlagent.db import Database, bird_sqlite
+from sqlagent.model import LUNA
 
 
 def main() -> None:
@@ -25,7 +24,7 @@ def main() -> None:
         db = bird_sqlite(a.db, tables=tables)
     else:
         db = Database(a.url, catalog=catalog.load(a.catalog) if a.catalog else None, tables=tables)
-    r = agent(OpenAI(max_retries=5), a.question, a.evidence, db, critic_rounds=2 if a.critic else 0)
+    r = agent(LUNA.client(), a.question, a.evidence, db, critic_rounds=2 if a.critic else 0)
     for i, step in enumerate(r.steps, 1):
         print(f"--- step {i}: {step['tool']}({json.dumps(step['args'])})\n{step['output']}\n")
     for review in r.critic:

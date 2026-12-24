@@ -1,8 +1,12 @@
 import json
 from types import SimpleNamespace as NS
 
-from sqlagent import prices
+import pytest
+
 from sqlagent.agent import agent, extract_sql
+from sqlagent.model import LUNA, ModelConfig
+
+LOCAL = ModelConfig("local-7b", usd_per_m_input=1.0, usd_per_m_output=2.0)
 
 
 def reply(content=None, tool_calls=None, prompt=100, completion=10):
@@ -90,8 +94,28 @@ def test_extract_sql_unescapes_backslash_quotes_inside_sql_tags():
 def test_usage_and_cost_accumulate(database):
     client = FakeClient([reply(tool_calls=[call("run_sql", {"query": "SELECT 1"})]), reply("<sql>SELECT 1</sql>")])
     r = agent(client, "q", "", database)
-    assert (r.input_tokens, r.output_tokens) == (200, 20) and r.cost == prices.cost(200, 20)
-    assert client.calls[0]["model"] == prices.MODEL
+    assert (r.input_tokens, r.output_tokens) == (200, 20) and r.cost == pytest.approx(0.00003)
+    assert client.calls[0]["model"] == "gpt-6-luna"
+
+
+def test_every_call_of_a_run_uses_the_given_model(database):
+    client = FakeClient([
+        reply(tool_calls=[call("run_sql", {"query": "SELECT 1"})]),
+        reply(tool_calls=[call("run_sql", {"query": "SELECT 2"})]),  # over the step cap: forces the final turn
+        reply("<sql>SELECT 1</sql>"),
+        reply("<verdict>OK</verdict>"),  # the critic
+    ])
+    r = agent(client, "q", "", database, max_steps=1, critic_rounds=1, model=LOCAL)
+    assert r.exhausted and r.critic[0]["verdict"] == "OK"
+    assert [c["model"] for c in client.calls] == ["local-7b"] * 4
+    assert r.cost == pytest.approx(0.00048)  # 400 tokens in at $1 and 40 out at $2 per million
+
+
+@pytest.mark.parametrize(("model", "sent"), [(LUNA, {"reasoning_effort": "none"}), (LOCAL, {})])
+def test_reasoning_effort_is_sent_only_when_the_model_has_one(database, model, sent):
+    client = FakeClient([reply("<sql>SELECT 1</sql>")])
+    agent(client, "q", "", database, model=model)
+    assert {k: v for k, v in client.calls[0].items() if k == "reasoning_effort"} == sent
 
 
 def test_extract_sql_unescapes_xml_entities_inside_sql_tags():

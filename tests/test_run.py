@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace as NS
 
 from eval.run import evaluate, load_done, sample_by_difficulty
+from sqlagent.model import ModelConfig
 
 
 def reply(content):
@@ -97,6 +98,12 @@ def test_critic_condition_scores_the_answer_before_and_after_the_critic(database
     row = evaluate(client, q, "explorer_critic", database)
     assert row["correct"] is True and row["correct_before_critic"] is False
     assert [c["verdict"] for c in row["critic"]] == ["REVISE", "OK"] and row["reverted"] is False
+
+
+def test_rows_name_the_model_that_answered(database):
+    client = FakeClient([reply("<sql>SELECT 1</sql>")])
+    row = evaluate(client, question("SELECT 1"), "explorer", database, ModelConfig("local-7b", 0, 0))
+    assert row["model"] == client.calls[0]["model"] == "local-7b"
 
 
 def test_rows_record_how_long_the_agent_took(database):

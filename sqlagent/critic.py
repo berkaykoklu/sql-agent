@@ -1,6 +1,6 @@
 import re
 
-from sqlagent import prices
+from sqlagent.model import ModelConfig
 
 SYSTEM = """<role>You audit a SQL query that another analyst wrote to answer a question.</role>
 
@@ -70,11 +70,12 @@ def parse_review(text: str, question: str, evidence: str) -> tuple[str, str]:
     return "REVISE", f"Requirement: {requirement}\nProblem: {problem}\nFix: {fix}"
 
 
-def review(client, question: str, evidence: str, overview: str, columns: str, sql: str, result: str):
+def review(client, model: ModelConfig, question: str, evidence: str, overview: str, columns: str, sql: str,
+           result: str):
     user = (f"<question>{question}</question>\n<hint>{evidence or 'none'}</hint>\n{overview}\n"
             f"<columns>\n{columns or '(none looked up)'}\n</columns>\n<query>{sql}</query>\n<result>\n{result}\n</result>")
     resp = client.chat.completions.create(
-        model=prices.MODEL, reasoning_effort=prices.REASONING_EFFORT,
+        **model.request,
         messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}])
     verdict, feedback = parse_review(resp.choices[0].message.content or "", question, evidence)
     return verdict, feedback, resp
