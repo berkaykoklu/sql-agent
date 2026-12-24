@@ -62,7 +62,7 @@ Known gaps:
   - The database map must show only the tables of that role.
 - [x] PII: mark private columns in the catalog. Block them with column grants or masked views.
   - Test `column_values`, `run_sql`, aliases, `SELECT *`, sub-queries and string functions.
-- [ ] Prompt injection: put instructions inside table data, column comments and questions. Show that they cannot give more access.
+- [x] Prompt injection: put instructions inside table data, column comments and questions. Show that they cannot give more access.
   The database grants are the real defence. The prompt is only a help.
 - [ ] Public mode for the server: fixed database list, no custom URL, session expiry, API key or login, rate limit,
   spending limit for each day.

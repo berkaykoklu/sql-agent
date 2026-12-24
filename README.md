@@ -47,7 +47,9 @@ question ─► map of the database (tables, row counts, joins) ─► gpt-6-lun
   - Server databases: only one `SELECT` or `WITH` statement is allowed. It runs in a read-only transaction with a
     server-side timeout.
   - The real guarantee on a server database is a user with `SELECT`-only grants. The PostgreSQL setup script
-    creates one.
+    creates one. The program refuses a PostgreSQL superuser, because one `SELECT` could read the server's files.
+  - [docs/SECURITY.md](docs/SECURITY.md) has the threat model: each attack, what stops it, its test, and the known
+    limits.
 - **It has a local web UI.** `uv run sqlagent-web` opens a page. Connect a database there and watch the agent work.
   - The table that the agent reads lights up on a schema graph.
   - The values that it finds appear on the graph.
