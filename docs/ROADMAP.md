@@ -1,0 +1,167 @@
+# Roadmap: from benchmark agent to production "ask your data" system
+
+Start: 24 December 2026. Target end: 14 February 2027. Dates are targets, not promises.
+
+## Goal
+
+A user asks a business question in plain language. The system answers from a PostgreSQL database. It is safe, measured,
+observable and deployed. A fine-tuned open model can answer part of the traffic without an external API.
+
+## Starting point (checked in the code on 24 December 2026)
+
+Already done. Do not build these again:
+
+- [x] Explorer agent with three tools (`sqlagent/agent.py`)
+- [x] Read-only guard for SQLite, PostgreSQL and MySQL (`sqlagent/db.py`)
+- [x] PostgreSQL in Docker with a `SELECT`-only user (`scripts/pg_bird.sh`)
+- [x] FastAPI server with live steps, and a local web UI (`sqlagent/web/`)
+- [x] Execution accuracy, paired bootstrap CIs, held-out set of 300 questions (`eval/`)
+- [x] Baselines: 57.7% one-shot and 65.0% agent on held-out, about $0.001 per question
+
+Known gaps:
+
+| Gap | Where |
+|---|---|
+| No CI, no Dockerfile, no license file | repository root |
+| Model name, prices and reasoning effort are constants. A second model cannot be used. | `sqlagent/prices.py` |
+| The one-shot baseline is not in the code now. It was removed in commit `b3d7129`. | `sqlagent/agent.py` |
+| `_query` loads every result row into memory. A test with 2 million rows used about 400 MB. | `sqlagent/db.py` |
+| `/api/connect` accepts any database URL. In public, a visitor could use the server to reach other hosts. A `sqlite:///` URL can also create a file on the server. | `sqlagent/web/__init__.py` |
+| Sessions stay in memory and are never removed. There is no login and no rate limit. | `sqlagent/web/__init__.py` |
+| Every published score uses the BIRD hint. Real users give no hint. | `eval/run.py` |
+
+## Decisions already made
+
+1. **Same repository.** The commit history and result files are evidence. Tag the current state `v0.1` first.
+2. **The small model answers in one shot.** It gets the schema and the column notes in the prompt and writes SQL. It does not
+   use tools. This needs only gold SQL as training data. The explorer agent handles the harder questions.
+3. **The case for the small model is privacy and control, not price.** The API already costs about $0.001 per question.
+   A rented GPU does not beat that at low traffic. Calculate the break-even traffic and report it honestly.
+4. **Expect a low start.** A published benchmark gives Qwen2.5-Coder-7B 42.6% on BIRD dev with no training
+   (https://arxiv.org/abs/2606.29733). Success is a clear gain over the base model. It is not necessary to beat the API.
+
+---
+
+## Phase 1: Foundation (24–27 December)
+
+- [x] Tag the current commit `v0.1`. Add a license file (the owner chooses the license).
+- [ ] Add `ruff` and `mypy`. Fix what they find. Do not change behaviour.
+- [ ] Add GitHub Actions: lint, types and tests on each PR. Add a PostgreSQL service so that the 6 skipped tests run.
+  - An empty database is not enough. Three of these tests read BIRD tables (`account` with 4,500 rows, `district`).
+    When `PG_URL` is set, they fail and do not skip. Load a small SQL seed file first.
+- [ ] Add `.claude/settings.json` with a deny rule for reading `.env`.
+- [ ] Add a `ModelConfig`: name, base URL, prices, reasoning effort. Keep `gpt-6-luna` as the default.
+- [ ] Bring back the one-shot condition. It must also work with an OpenAI-compatible local server.
+- [ ] Measure the agent on mini-dev **without the hint**. Estimated cost: about $0.55.
+
+**Done when:** CI is green, and the README shows accuracy with and without the hint.
+
+## Phase 2: Security (28 December – 3 January)
+
+- [ ] Limit the rows that the product path loads. Keep the full result for scoring. Measure the effect on accuracy.
+- [ ] Role-based access: one PostgreSQL login for each role (for example `analyst`, `support`), each with its own grants.
+  - Do not use one shared login with `SET ROLE`. The model can call `set_config('role', …)` inside a `SELECT`.
+  - The database map must show only the tables of that role.
+- [ ] PII: mark private columns in the catalog. Block them with column grants or masked views.
+  - Test `column_values`, `run_sql`, aliases, `SELECT *`, sub-queries and string functions.
+- [ ] Prompt injection: put instructions inside table data, column comments and questions. Show that they cannot give more access.
+  The database grants are the real defence. The prompt is only a help.
+- [ ] Public mode for the server: fixed database list, no custom URL, session expiry, API key or login, rate limit,
+  spending limit for each day.
+
+**Done when:** each attack has a test, and each test passes on PostgreSQL. Add a short threat model in `docs/SECURITY.md`.
+
+## Phase 3: Evaluation in CI (4–10 January)
+
+- [ ] Build an adversarial set of about 50 questions: injection, forbidden table, PII, a question that the data cannot answer,
+  an ambiguous question. Score safety and correct refusal, not only accuracy.
+- [ ] Add a small accuracy gate to CI.
+  - Do not fail CI because the total score drops. Results change between runs: on the 149 questions that three published runs
+    share, 25 changed between right and wrong, and 87 were right each time.
+  - Use about 40 of those 87 questions, from small databases. Run them 3 times on `main` to learn the normal number of
+    failures. Set the limit from that measurement.
+  - Estimated cost: about $0.05 for each PR. Run it only when agent, prompt or database code changes. Set a limit on the API key.
+- [ ] Add a second held-out set for the final comparison. Take unused BIRD dev questions with `eval/make_heldout.py`.
+  All challenging questions are already used, so this set has only simple and moderate questions. Write that down.
+  - The script excludes only mini-dev. Make it exclude `data/heldout_300.json` too. A test draw with another seed
+    had 120 of 300 questions from the first set. 735 questions are unused: 626 simple and 109 moderate.
+- [ ] Add a test that fails if a training question or database is also in BIRD dev.
+
+**Done when:** a PR that breaks the prompt on purpose fails CI, and a PR that changes only docs costs $0.
+
+## Phase 4: Fine-tuning, SFT (11–17 January)
+
+- [ ] Choose the base model. Compare 2–3 current open models of 7–9B on 100 mini-dev questions. Check the license.
+  Qwen2.5-Coder-7B is the reference, because published BIRD results exist for it.
+- [ ] Check the download size of the BIRD train databases before you download them.
+- [ ] Prepare the data: BIRD train, and Spider train if it helps.
+  - Run each gold query. Remove queries that fail, time out or return nothing.
+  - Use the same prompt format as in serving. Include examples with and without the hint.
+- [ ] Test the full pipeline on the Mac with a small model and 100 examples. The loss must fall and the evaluation must run.
+- [ ] Run QLoRA SFT on a rented GPU. Save checkpoints. Stop the machine. Record the cost.
+- [ ] Compare base and SFT on mini-dev.
+
+**Done when:** the table shows base and SFT with a paired CI.
+**Stop rule:** if SFT is not better than base, do not start DPO. Read 50 failures first.
+
+## Phase 5: Fine-tuning, DPO (18–24 January)
+
+- [ ] Make pairs from the training databases: sample several queries for each question from the SFT model, and run them.
+  Chosen = correct result. Rejected = wrong result.
+  - Prefer rejected queries that run without an error. In our first review, 87% of wrong answers did not give an error.
+- [ ] The owner writes the DPO loss in a notebook first. Then use a library for the real run.
+- [ ] Run DPO on a rented GPU. Record the cost.
+- [ ] Final comparison, run once on held-out: base, SFT, SFT+DPO, API one-shot, API agent.
+  Report accuracy, p50 and p90 latency, and cost.
+
+**Done when:** `docs/DECISIONS.md` answers "when does each option win?" with numbers from the table.
+**Remember:** with 300 questions, the CI is about ±5 points. A 2-point gain from DPO is not a result.
+
+## Phase 6: Serving and router (25–31 January)
+
+- [ ] Quantize the best model. Use `llm-compressor`; AutoAWQ is deprecated
+  (https://docs.vllm.ai/en/latest/features/quantization/auto_awq/). Measure the accuracy loss.
+- [ ] Serve it with vLLM on Modal, with scale to zero. Measure cold start and warm latency.
+- [ ] Build the router. Order: small model → explorer agent.
+  - Take the idea from `llm-cost-autopilot`, not its proxy. The proxy does not route tool calls, and it compares text.
+  - For SQL, take several samples and compare their **result rows**. Agreement gives the confidence.
+  - An SQL error or an empty result is a weak signal alone, because most wrong queries run without an error.
+- [ ] Choose the threshold on mini-dev. Then draw the curve: accuracy against share of questions sent to the agent.
+
+**Done when:** the curve is in the README, with the break-even traffic for the GPU.
+
+## Phase 7: Observability and deployment (1–7 February)
+
+- [ ] Add Langfuse traces: each step, tokens, cost, latency, route, role. Do not store private data in traces.
+- [ ] Add a simple dashboard: cost for each day, p50 and p95 latency, error rate, share of each route.
+- [ ] Write a Dockerfile. Run as a non-root user.
+- [ ] Deploy to one cloud (Cloud Run is the default choice). Deploy from GitHub Actions after CI passes.
+- [ ] Prepare a demo database without private data, and 8–10 example questions.
+- [ ] Load test with Locust or k6. Find the first bottleneck, fix it, and measure again. Use a fake model for most of the test,
+  so that it costs nothing.
+
+**Done when:** a public link works, the daily spending limit is tested, and the README shows p50 and p95 before and after the fix.
+
+## Phase 8: Write-up (8–14 February)
+
+- [ ] Architecture diagram.
+- [ ] Failure analysis: read 50 wrong answers of the final system and group them.
+- [ ] Finish the README: result table first, demo link, limits, setup.
+- [ ] Blog post with one main lesson.
+- [ ] Update the CV and berkaykoklu.com.
+
+**Done when:** a stranger can understand the result in 60 seconds and run the project in 10 minutes.
+
+---
+
+## Tasks for the owner (Claude Code cannot do these)
+
+- [ ] Set a monthly limit on the OpenAI key.
+- [ ] Open a Modal account and apply for academic credits. Do it early, because approval can take time.
+- [ ] Open a RunPod account. Load a small amount of credit. Do not turn on automatic payment.
+- [ ] Turn on branch protection for `main`: CI must pass before a merge.
+- [ ] Add the API key for CI as a GitHub secret. Use a separate key with a low limit.
+
+## If time runs out
+
+Cut in this order: blog post, DPO, dashboard. Do not cut security, evaluation in CI or the live demo.

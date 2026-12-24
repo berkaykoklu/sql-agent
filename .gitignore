@@ -7,3 +7,4 @@ results_pilot.jsonl
 *.fixed.jsonl
 .superpowers/
 .DS_Store
+CLAUDE.local.md
