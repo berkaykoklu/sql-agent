@@ -49,7 +49,7 @@ Known gaps:
 - [x] Add GitHub Actions: lint, types and tests on each PR. Add a PostgreSQL service so that the 6 skipped tests run.
   - An empty database is not enough. Three of these tests read BIRD tables (`account` with 4,500 rows, `district`).
     When `PG_URL` is set, they fail and do not skip. Load a small SQL seed file first.
-- [ ] Add `.claude/settings.json` with a deny rule for reading `.env`.
+- [x] Add `.claude/settings.json` with a deny rule for reading `.env`.
 - [ ] Add a `ModelConfig`: name, base URL, prices, reasoning effort. Keep `gpt-6-luna` as the default.
 - [ ] Bring back the one-shot condition. It must also work with an OpenAI-compatible local server.
 - [ ] Measure the agent on mini-dev **without the hint**. Estimated cost: about $0.55.
