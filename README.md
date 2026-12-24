@@ -199,6 +199,20 @@ To give each role its own access on PostgreSQL:
 2. Put the URL of each login in the environment as `PG_URL_<ROLE>`, for example `PG_URL_SUPPORT`.
 3. The web UI then lists each role as a source. The agent sees only the tables and columns that the login can read.
 
+To keep a private column away from the model, mark it in the catalog:
+
+```json
+{"tables": {"client": {"columns": {"gender": "F or M"}, "private": ["birth_date"]}}}
+```
+
+- SQLite: the program refuses each query that reads the column, also through an alias or `SELECT *`. It also refuses
+  views, `NATURAL JOIN` and `USING`, because SQLite does not report every column that they read.
+- PostgreSQL: the database must refuse it. Give the login `SELECT` on the other columns only, as in
+  `scripts/pg_roles.sql`. The program does not start if the login can read a marked column. This check also finds
+  partitions, views that keep the column name, and roles that the login can switch to.
+- Other databases: the program does not start.
+- A view or a generated column can show the value under another name. Mark that column too, or do not grant it.
+
 Evaluation:
 - `eval/run.py` runs the questions. You can stop and resume it. Flags: `--questions`, `--sample`, `--db-url`,
   `--critic`, `--one-shot`, `--no-hint`. `--label` adds text to the condition name.

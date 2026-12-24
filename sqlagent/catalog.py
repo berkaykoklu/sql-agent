@@ -1,4 +1,5 @@
-"""What the user tells the agent about their data: {"tables": {name: {"description": str, "columns": {col: str}}}}."""
+"""What the user tells the agent about their data:
+{"tables": {name: {"description": str, "columns": {col: str}, "private": [col]}}}."""
 import csv
 import io
 import json
@@ -24,6 +25,17 @@ def table_note(catalog: Catalog | None, table: str) -> str:
 def column_note(catalog: Catalog | None, table: str, column: str) -> str:
     columns = _entry(catalog, table).get("columns", {})
     return next((v for k, v in columns.items() if k.lower() == column.lower()), "")
+
+
+def private_columns(catalog: Catalog | None) -> set[tuple[str, str]]:
+    """(table, column) pairs in lower case that no query may read."""
+    tables = (catalog or {}).get("tables", {})
+    # a misspelled key must not leave a private column open
+    unknown = (catalog or {}).keys() - {"tables"}
+    unknown = unknown.union(*(entry.keys() - {"description", "columns", "private"} for entry in tables.values()))
+    if unknown:
+        raise ValueError(f"unknown catalog key: {', '.join(sorted(unknown))}")
+    return {(t.lower(), c.lower()) for t, entry in tables.items() for c in entry.get("private", [])}
 
 
 def from_bird_csv(folder: Path | str) -> Catalog:
