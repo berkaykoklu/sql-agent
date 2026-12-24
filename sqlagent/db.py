@@ -28,6 +28,12 @@ DIALECTS = {"sqlite": "SQLite", "postgresql": "PostgreSQL", "mysql": "MySQL", "m
 _READ_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
 
 
+# PostgreSQL shows the names of all tables to every login; this lists the columns that the login may read
+_READABLE = """SELECT c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+WHERE pg_table_is_visible(c.oid) AND a.attnum > 0 AND NOT a.attisdropped
+  AND has_column_privilege(c.oid, a.attnum, 'SELECT')"""
+
+
 class QueryError(Exception):
     pass
 
@@ -104,10 +110,11 @@ def _type_name(col: ReflectedColumn) -> str:
 class Database:
     def __init__(self, url: str, catalog: cat.Catalog | None = None, tables: list[str] | None = None,
                  timeout: float = 10.0, *, _creator=None, _name: str | None = None):
+        # a new connection for each query: a setting or a lock that one query leaves cannot reach the next question
         if _creator is not None:
             self.engine = create_engine("sqlite://", creator=_creator, poolclass=NullPool)
         else:
-            self.engine = create_engine(_normalize(url), pool_pre_ping=True)
+            self.engine = create_engine(_normalize(url), poolclass=NullPool)
         self.kind = self.engine.dialect.name
         if self.kind in ("mysql", "mariadb"):
             event.listen(self.engine, "connect", self._mysql_session)
@@ -130,6 +137,16 @@ class Database:
         self._pks = {t: set(pk.get("constrained_columns") or [])
                      for (_, t), pk in insp.get_multi_pk_constraint(filter_names=self.table_names).items()}
         self._fks = {t: fks for (_, t), fks in insp.get_multi_foreign_keys(filter_names=self.table_names).items()}
+        if self.kind == "postgresql":
+            readable = set(self._rows(_READABLE))
+            self._columns = {t: [c for c in cols if (t, c["name"]) in readable] for t, cols in self._columns.items()}
+            self.table_names = [t for t in self.table_names if self._columns[t]]
+            self._fks = {t: [fk for fk in fks if readable.issuperset(
+                             [(t, c) for c in fk["constrained_columns"]]
+                             + [(fk["referred_table"], c) for c in fk["referred_columns"]])]
+                         for t, fks in self._fks.items()}
+        shown = {t.lower() for t in self.table_names}  # a join must not name a table that is not in the map
+        self._fks = {t: [fk for fk in fks if fk["referred_table"].lower() in shown] for t, fks in self._fks.items()}
         self._map: dict | None = None
 
     @classmethod
@@ -173,7 +190,8 @@ class Database:
             with self.engine.connect() as conn:
                 if self.kind == "postgresql":
                     conn = conn.execution_options(postgresql_readonly=True)
-                with conn.begin(), self._guard(conn, deadline):
+                # never committed: a read-only transaction can call pg_notify(), which sends its message at commit
+                with self._guard(conn, deadline):
                     if self.kind == "postgresql":
                         conn.exec_driver_sql(f"SET LOCAL statement_timeout = {int(self.timeout * 1000)}")
                     if isinstance(statement, str) and limit is not None and self.kind == "postgresql":
