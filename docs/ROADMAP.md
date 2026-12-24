@@ -45,7 +45,7 @@ Known gaps:
 ## Phase 1: Foundation (24–27 December)
 
 - [x] Tag the current commit `v0.1`. Add a license file (the owner chooses the license).
-- [ ] Add `ruff` and `mypy`. Fix what they find. Do not change behaviour.
+- [x] Add `ruff` and `mypy`. Fix what they find. Do not change behaviour.
 - [ ] Add GitHub Actions: lint, types and tests on each PR. Add a PostgreSQL service so that the 6 skipped tests run.
   - An empty database is not enough. Three of these tests read BIRD tables (`account` with 4,500 rows, `district`).
     When `PG_URL` is set, they fail and do not skip. Load a small SQL seed file first.

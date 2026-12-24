@@ -3,11 +3,14 @@ import sqlite3
 import time
 import warnings
 from contextlib import contextmanager
-from datetime import date, datetime, time as dtime
+from datetime import date, datetime
+from datetime import time as dtime
 from decimal import Decimal
+from itertools import repeat
 from pathlib import Path
 
 from sqlalchemy import bindparam, column, create_engine, distinct, event, func, inspect, select, table
+from sqlalchemy.engine.interfaces import ReflectedColumn
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
 
@@ -27,7 +30,7 @@ class QueryError(Exception):
     pass
 
 
-_LEADING = re.compile(r"^\s*(?:(?:--[^\n]*\n|/\*.*?\*/)\s*)*\(*\s*(SELECT|WITH)\b", re.I | re.S)
+_LEADING = re.compile(r"^\s*(?:(?:--[^\n]*\n|/\*.*?\*/)\s*)*\(*\s*(SELECT|WITH)\b", re.IGNORECASE | re.DOTALL)
 
 
 def check_single_select(sql: str) -> None:
@@ -82,15 +85,15 @@ def _line(row: tuple) -> str:
     return _clip(repr(tuple(_plain(v) for v in row)))
 
 
-def _type_name(col: dict) -> str:
+def _type_name(col: ReflectedColumn) -> str:
     try:
         return str(col["type"]) or "ANY"
-    except Exception:  # NullType (no declared type) cannot be rendered
+    except Exception:  # noqa: BLE001 - NullType (no declared type) cannot be rendered
         return "ANY"
 
 
 class Database:
-    def __init__(self, url: str | None, catalog: cat.Catalog | None = None, tables: list[str] | None = None,
+    def __init__(self, url: str, catalog: cat.Catalog | None = None, tables: list[str] | None = None,
                  timeout: float = 10.0, *, _creator=None, _name: str | None = None):
         if _creator is not None:
             self.engine = create_engine("sqlite://", creator=_creator, poolclass=NullPool)
@@ -124,7 +127,7 @@ class Database:
     def sqlite(cls, path: Path | str, catalog: cat.Catalog | None = None, tables: list[str] | None = None,
                timeout: float = 10.0) -> "Database":
         path = Path(path)
-        return cls(None, catalog, tables, timeout, _creator=lambda: _connect(path), _name=path.stem)
+        return cls("", catalog, tables, timeout, _creator=lambda: _connect(path), _name=path.stem)
 
     # --- execution -------------------------------------------------------------------------------
 
@@ -207,26 +210,27 @@ class Database:
 
     # --- what the agent can look at --------------------------------------------------------------
 
-    def _resolve(self, table_name: str, column_name: str | None = None) -> tuple[str, str | None]:
+    def _resolve_table(self, table_name: str) -> str:
         # model-supplied identifiers are only ever used after matching a reflected name
         tables = {t.lower(): t for t in self.table_names}
         real = tables.get(str(table_name).lower())
         if real is None:
             raise QueryError(f"unknown table '{table_name}'; tables: {', '.join(self.table_names)}")
-        if column_name is None:
-            return real, None
+        return real
+
+    def _resolve_column(self, real: str, column_name: str) -> str:
         columns = {c["name"].lower(): c["name"] for c in self._columns[real]}
         col = columns.get(str(column_name).lower())
         if col is None:
             raise QueryError(f"unknown column '{column_name}' in {real}; columns: {', '.join(columns.values())}")
-        return real, col
+        return col
 
     def schema_map(self) -> dict:
         """Tables with row counts and joins as (table, column) pairs: feeds the overview text and the UI graph."""
         if self._map is None:
             joins = [{"from": [t, src], "to": [fk["referred_table"], dst]}
                      for t in self.table_names for fk in self._fks.get(t, [])
-                     for src, dst in zip(fk["constrained_columns"], fk["referred_columns"] or [None] * 99)]
+                     for src, dst in zip(fk["constrained_columns"], fk["referred_columns"] or repeat(None))]
             self._map = {"name": self.name, "dialect": self.dialect, "joins": joins,
                          "tables": [{"name": t, "rows": self._count(t)} for t in self.table_names]}
         return self._map
@@ -247,12 +251,12 @@ class Database:
 
     def describe_table(self, table_name: str) -> str:
         try:
-            real, _ = self._resolve(table_name)
+            real = self._resolve_table(table_name)
         except QueryError as e:
             return f"ERROR: {e}"
         fks = {src: f"{fk['referred_table']}.{dst}" if dst else fk["referred_table"]
                for fk in self._fks.get(real, [])
-               for src, dst in zip(fk["constrained_columns"], fk["referred_columns"] or [None] * 99)}
+               for src, dst in zip(fk["constrained_columns"], fk["referred_columns"] or repeat(None))}
         lines = [f"table {real}:"]
         if note := cat.table_note(self.catalog, real):
             lines.append(f"  {note}")
@@ -270,8 +274,10 @@ class Database:
 
     def column_values(self, table_name: str, column_name: str, search: str | None = None) -> str:
         try:
-            real, col = self._resolve(table_name, column_name)
-            c = table(real, column(col)).c[col]
+            real = self._resolve_table(table_name)
+            col = self._resolve_column(real, column_name)
+            t = table(real, column(col))
+            c = t.c[col]
             if search:
                 literal = str(search).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
                 rows = self._rows(select(c, func.count())
@@ -280,7 +286,7 @@ class Database:
                 header = f"values of {real}.{col} matching '{search}':"
             else:
                 rows = self._rows(select(c, func.count()).group_by(c).order_by(func.count().desc()).limit(10))
-                n = self._rows(select(func.count(distinct(c))).select_from(c.table))[0][0]
+                n = self._rows(select(func.count(distinct(c))).select_from(t))[0][0]
                 header = f"most common values of {real}.{col} ({n} distinct):"
         except QueryError as e:
             return f"ERROR: {e}"

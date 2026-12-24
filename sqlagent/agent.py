@@ -107,11 +107,11 @@ class Result:
 
 
 def extract_sql(text: str) -> str:
-    match = re.search(r"<sql>(.*?)</sql>", text, re.S | re.I)
+    match = re.search(r"<sql>(.*?)</sql>", text, re.DOTALL | re.IGNORECASE)
     if match:
         # inside XML tags the model sometimes writes > as &gt; and " as \"
         return html.unescape(match.group(1)).replace('\\"', '"').strip()
-    match = re.search(r"```(?:sql)?\s*(.*?)```", text, re.S | re.I)
+    match = re.search(r"```(?:sql)?\s*(.*?)```", text, re.DOTALL | re.IGNORECASE)
     return (match.group(1) if match else text).strip()
 
 

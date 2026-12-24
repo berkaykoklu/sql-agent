@@ -5,7 +5,7 @@ import threading
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 from openai import OpenAI
@@ -18,7 +18,7 @@ CONDITIONS = ("explorer",)
 CRITIC_ROUNDS = {"explorer": 0, "explorer_critic": 2}
 
 
-@lru_cache(maxsize=None)
+@cache
 def database_for(db_id: str, url: str | None = None) -> Database:
     return bird(db_id, url)  # one per db_id, so each is reflected once
 
@@ -55,7 +55,7 @@ def evaluate(client, q: dict, condition: str, db: Database) -> dict:
         start = time.monotonic()
         r = agent(client, q["question"], q["evidence"], db, critic_rounds=CRITIC_ROUNDS[condition])
         seconds = time.monotonic() - start
-    except Exception as e:  # API failure after SDK retries; the next run retries this row
+    except Exception as e:  # noqa: BLE001 - API failure after SDK retries; the next run retries this row
         return row | {"status": "error", "error": repr(e)}
     row |= {
         "status": "ok", "correct": _matches(db, r.sql, gold), "sql": r.sql, "steps": r.steps,
@@ -97,7 +97,7 @@ def main() -> None:
     out = Path(a.out)
     done = load_done(out)
     conditions = ("explorer_critic",) if a.critic else CONDITIONS
-    label = lambda c: a.label or c  # noqa: E731
+    label = lambda c: a.label or c
     jobs = [(q, c) for q in questions for c in conditions if (q["question_id"], label(c)) not in done]
     client = OpenAI(max_retries=5)
     lock = threading.Lock()

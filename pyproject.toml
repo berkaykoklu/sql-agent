@@ -30,5 +30,15 @@ testpaths = ["tests"]
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "mypy>=2.5.0",
     "pytest>=9.1.1",
+    "ruff>=0.17.8",
 ]
+
+[tool.ruff]
+line-length = 120  # for import sorting only: E501 is off, because some prompt lines are longer
+
+[tool.mypy]
+files = ["sqlagent", "eval", "tests"]
+explicit_package_bases = true  # eval/ and tests/ have no __init__.py
+check_untyped_defs = true

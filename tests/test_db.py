@@ -142,7 +142,7 @@ def test_plain_makes_driver_types_readable():
     from decimal import Decimal
 
     from sqlagent.db import _plain
-    assert _plain(Decimal("2.50")) == 2.5 and _plain(Decimal("10")) == 10
+    assert _plain(Decimal("2.50")) == 2.5 and _plain(Decimal(10)) == 10
     assert _plain(date(2020, 1, 2)) == "2020-01-02" and _plain(datetime(2020, 1, 2, 3, 4)) == "2020-01-02T03:04:00"
     assert _plain(b"\xffok") == "�ok" and _plain("x") == "x"
 
@@ -188,6 +188,7 @@ def test_sqlite_table_scope_is_enforced_for_model_sql(db):
 
 def test_bird_databases_on_a_server_keep_their_bird_name(db, tmp_path, monkeypatch):
     import shutil
+
     import sqlagent.db as dbmod
     (tmp_path / "shop").mkdir()
     shutil.copy(db, tmp_path / "shop" / "shop.sqlite")

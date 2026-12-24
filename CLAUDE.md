@@ -8,6 +8,7 @@ Plan and current status: `docs/ROADMAP.md`. Read it before you start a task.
 - Install: `uv sync`
 - All tests: `uv run pytest -q` (PostgreSQL tests run only when `PG_URL` is set)
 - One test file: `uv run pytest tests/test_db.py -q`
+- Lint and types: `uv run ruff check . && uv run mypy`
 - Web UI: `uv run --env-file .env sqlagent-web`
 - Eval on 60 questions: `uv run --env-file .env python eval/run.py --sample 60 --out results_x.jsonl`
 - Report: `uv run python eval/report.py A.jsonl B.jsonl --baseline <condition>`

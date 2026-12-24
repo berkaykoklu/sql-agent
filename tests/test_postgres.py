@@ -5,7 +5,7 @@ import pytest
 
 from sqlagent.db import Database, QueryError
 
-PG_URL = os.environ.get("PG_URL")
+PG_URL = os.environ.get("PG_URL", "")
 pytestmark = pytest.mark.skipif(not PG_URL, reason="set PG_URL to run PostgreSQL tests")
 
 

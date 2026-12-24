@@ -117,7 +117,9 @@ def test_sql_highlighting_keeps_literals_readable_and_escaped():
     if node is None:
         pytest.skip("node not installed")
     page = Path("sqlagent/web/index.html").read_text()
-    code = re.search(r"// --- highlight\n(.*?)// --- end highlight", page, re.S).group(1)
+    match = re.search(r"// --- highlight\n(.*?)// --- end highlight", page, re.DOTALL)
+    assert match
+    code = match.group(1)
     out = subprocess.run([node, "-e", code + "console.log(highlight(process.argv[1]))", "--",
                           "SELECT a FROM t WHERE x = 'east Bohemia' AND y = '<b>' LIMIT 3"],
                          capture_output=True, text=True, check=True).stdout

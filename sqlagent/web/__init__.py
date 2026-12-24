@@ -8,9 +8,9 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import sqlagent.db as dbmod
 from sqlagent.agent import agent
@@ -51,7 +51,7 @@ def _open(body: Connect) -> Database:
 def create_app(client_factory=None) -> FastAPI:
     if client_factory is None:
         from openai import OpenAI
-        client_factory = lambda: OpenAI(max_retries=5)  # noqa: E731
+        client_factory = lambda: OpenAI(max_retries=5)
     app = FastAPI(title="sql-agent")
     # binding to 127.0.0.1 is not enough: a rebinding DNS name could make any web page same-origin with this API
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
@@ -70,7 +70,7 @@ def create_app(client_factory=None) -> FastAPI:
         try:
             db = _open(body)
             schema = db.schema_map()
-        except (Exception, SystemExit) as e:  # bad URL, unreachable server, unknown BIRD id
+        except (Exception, SystemExit) as e:  # noqa: BLE001 - bad URL, unreachable server, unknown BIRD id
             raise HTTPException(400, str(getattr(e, "orig", None) or e).strip()) from None
         session = uuid.uuid4().hex
         sessions[session] = db
@@ -94,7 +94,7 @@ def create_app(client_factory=None) -> FastAPI:
                 except QueryError as e:
                     final["error"] = str(e)
                 events.put(("final", final))
-            except Exception as e:  # model or network failure must end the stream, not hang it
+            except Exception as e:  # noqa: BLE001 - model or network failure must end the stream, not hang it
                 events.put(("error", {"message": str(e)}))
             finally:
                 events.put(None)

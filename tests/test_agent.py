@@ -107,7 +107,7 @@ def test_system_prompt_names_the_dialect_and_has_no_sqlite_only_functions(databa
 
 
 def test_on_step_sees_every_tool_call_in_order(database):
-    seen = []
+    seen: list[dict] = []
     client = FakeClient([
         reply(tool_calls=[call("describe_table", {"table": "regions"}, "a"),
                           call("column_values", {"table": "regions", "column": "name", "search": "x"}, "b")]),

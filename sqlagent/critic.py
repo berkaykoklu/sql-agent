@@ -52,16 +52,18 @@ def _norm(text: str) -> str:
 
 
 def parse_review(text: str, question: str, evidence: str) -> tuple[str, str]:
-    verdicts = re.findall(r"<verdict>\s*(OK|REVISE|UNSURE)\s*</verdict>", text, re.I)
+    verdicts = re.findall(r"<verdict>\s*(OK|REVISE|UNSURE)\s*</verdict>", text, re.IGNORECASE)
     if len(verdicts) != 1:
         return "INVALID", ""
     verdict = verdicts[0].upper()
     if verdict != "REVISE":
         return verdict, ""
-    fields = {k: re.search(rf"<{k}>(.*?)</{k}>", text, re.S | re.I) for k in ("requirement", "problem", "fix")}
-    if not all(m and m.group(1).strip() for m in fields.values()):
+    found = [re.search(rf"<{k}>(.*?)</{k}>", text, re.DOTALL | re.IGNORECASE)
+             for k in ("requirement", "problem", "fix")]
+    fields = [m.group(1).strip() if m else "" for m in found]
+    if not all(fields):
         return "INVALID", ""
-    requirement, problem, fix = (fields[k].group(1).strip() for k in ("requirement", "problem", "fix"))
+    requirement, problem, fix = fields
     # the critic must point at words that really are in the question or hint; invented requirements are dropped
     if not _norm(requirement) or _norm(requirement) not in _norm(f"{question} {evidence}"):
         return "INVALID", ""
