@@ -12,9 +12,10 @@ CREATE TABLE account (
     date date
 );
 -- not in the table list of the tests: the agent must not see it
+-- no foreign key to account: it would block the DELETE in the write test and hide a broken guard
 CREATE TABLE trans (
     trans_id bigint PRIMARY KEY,
-    account_id bigint REFERENCES account
+    account_id bigint
 );
 
 INSERT INTO district VALUES (1, 'Town 1', 'Prague'), (2, 'Town 2', 'east Bohemia'), (3, 'Town 3', 'north Moravia');

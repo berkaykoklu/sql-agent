@@ -6,7 +6,8 @@ import pytest
 from sqlagent.db import Database, QueryError
 
 PG_URL = os.environ.get("PG_URL", "")
-pytestmark = pytest.mark.skipif(not PG_URL, reason="set PG_URL to run PostgreSQL tests")
+# in CI a missing PG_URL must fail: skipped tests would leave the check green
+pytestmark = pytest.mark.skipif(not PG_URL and "CI" not in os.environ, reason="set PG_URL to run PostgreSQL tests")
 
 
 @pytest.fixture(scope="module")
