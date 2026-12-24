@@ -26,7 +26,6 @@ Known gaps:
 | `_query` loads every result row into memory. A test with 2 million rows used about 400 MB. | `sqlagent/db.py` |
 | `/api/connect` accepts any database URL. In public, a visitor could use the server to reach other hosts. A `sqlite:///` URL can also create a file on the server. | `sqlagent/web/__init__.py` |
 | Sessions stay in memory and are never removed. There is no login and no rate limit. | `sqlagent/web/__init__.py` |
-| Every published score uses the BIRD hint. Real users give no hint. | `eval/run.py` |
 
 ## Decisions already made
 
@@ -50,7 +49,8 @@ Known gaps:
 - [x] Add `.claude/settings.json` with a deny rule for reading `.env`.
 - [x] Add a `ModelConfig`: name, base URL, prices, reasoning effort. Keep `gpt-6-luna` as the default.
 - [x] Bring back the one-shot condition. It must also work with an OpenAI-compatible local server.
-- [ ] Measure the agent on mini-dev **without the hint**. Estimated cost: about $0.55.
+- [x] Measure the agent on mini-dev **without the hint**. Measure one shot too, because only the pair shows what the
+  tools do. Cost of the three runs: $1.26.
 
 **Done when:** CI is green, and the README shows accuracy with and without the hint.
 

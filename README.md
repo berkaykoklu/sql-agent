@@ -9,9 +9,10 @@ one shot answered 57.7% correctly (+7.3 points, 95% CI [+2.7, +12.0]).** The age
 and PostgreSQL (66.4% and 65.8% on the same 149 questions). A typical answer takes about 6 seconds and costs about
 $0.001.
 
-That one-shot prompt had no column descriptions. When the prompt has them, there is no measurable difference on the
-development set: 63.1% for one shot and 63.9% for the agent. See
-[What did not work](#what-did-not-work-and-why).
+These scores use the hint that BIRD gives with each question. Real users give no hint. Without it, the agent answers
+55.4% of the development questions correctly, and one shot 48.4% (+7.1 points, 95% CI [+3.4, +10.7]). With the hint,
+the tools make no measurable difference when both prompts describe the columns. See
+[With and without the hint](#with-and-without-the-hint).
 
 ![Held-out accuracy: one-shot and explorer agent](docs/heldout.svg)
 
@@ -72,8 +73,35 @@ the run (commit `a888462`).
 The largest gain is on moderate questions (+15.8 points). On the 43 challenging questions, one-shot is ahead by 2
 questions. For a sample this small, that difference is inside the noise.
 
-The one-shot prompt in this table has the schema and 3 sample rows, but no column descriptions. The gain is
-therefore the effect of the better prompt and of the tools together.
+Both runs use the BIRD hint. The one-shot prompt in this table has the schema and 3 sample rows, but no column
+descriptions. The gain is therefore the effect of the better prompt and of the tools together. The next section
+separates the two.
+
+### With and without the hint
+
+BIRD gives a hint with each question. The hint often names the column, the value or the formula. This test has four
+runs on mini-dev (496 questions, SQLite). One shot and the agent get the same rules, examples and column
+descriptions. Only the agent has tools.
+
+| | with the hint | without the hint | effect of the hint |
+|---|---|---|---|
+| one shot with notes | 63.1% | 48.4% | −14.7 points, 95% CI [−19.0, −10.5] |
+| explorer agent | 64.7% | **55.4%** | −9.3 points, 95% CI [−12.9, −5.6] |
+| effect of the tools | +1.6 points, 95% CI [−1.8, +5.0]: no measurable difference | **+7.1 points, 95% CI [+3.4, +10.7]** | |
+
+- The tools do the work of a missing hint. They help more without it than with it: +5.4 points, 95% CI [+1.0, +10.1].
+- In 406 questions, the reference query needs a text value. The question alone contains every value exactly in 46%
+  of them. With the hint, it is 87%, so there is little to look up.
+- Without the hint, the agent costs $0.0012 per question and takes 4.5 s (median). One shot costs $0.0003 and takes
+  1.1 s.
+- With the hint, the better prompt alone adds +7.5 points to the first one-shot prompt (95% CI [+3.6, +11.3]).
+
+To get these numbers again:
+
+```bash
+uv run python eval/report.py results_one_shot_notes.jsonl results_explorer.jsonl --baseline one_shot_notes
+uv run python eval/report.py results_one_shot_no_hint.jsonl results_explorer_no_hint.jsonl --baseline one_shot_notes:no_hint
+```
 
 ### Same agent on SQLite and PostgreSQL
 
@@ -101,25 +129,13 @@ run `uv run python eval/report.py results_v5_sqlite.jsonl results_v5_pg.jsonl --
 | + forced check | the model must run the query before it answers | 55.2% |
 | explorer v2 | map, three tools, column descriptions, XML prompt with examples | 61.9% |
 | explorer v3 | step cap of 15 with a final turn without tools, output rules from the failure review | 63.9% |
+| explorer, current version | three rules corrected, catalog for any database | 64.7% |
 | one-shot with notes | no tools; the map, all column descriptions, and the rules and examples of the current agent | 63.1% |
 
 These rules were tuned on this set. The held-out table above is therefore the honest measure.
 
 ### What did not work, and why
 
-- **The tools, when there is a hint.** One call without tools gets the map, all column descriptions, and the rules
-  and examples of the agent. It scores 63.1%. That is +7.5 points over the first one-shot prompt (95% CI
-  [+3.6, +11.3]). On this set, the gain comes from the prompt and not from the tools.
-  - Explorer v3 is +0.8 points ahead (95% CI [−2.6, +4.2]). There is no measurable difference.
-  - Three rules changed after explorer v3. The current agent answered 149 of the questions. On these, it is +4.0
-    points ahead (95% CI [−2.7, +10.7]). There is no measurable difference here either.
-  - One shot with notes costs $0.0003 per question and takes 1.0 s (median). The current agent costs $0.0011 and
-    takes 5.7 s.
-  - The hint is a possible reason. In 406 questions, the reference query needs a text value. The question alone
-    contains every value exactly in 46% of them. With the hint, it is 87%, so there is little to look up. Real
-    users give no hint. We have not measured that case yet.
-  - To get these numbers again, run `eval/report.py` with `--baseline one_shot_notes` on `results_v1.jsonl
-    results_one_shot_notes.jsonl results_v3.jsonl`, and on `results_one_shot_notes.jsonl results_v5_sqlite.jsonl`.
 - **A self-correction loop.** The model could run its own query and fix it. Accuracy changed by −0.8 points (95% CI
   [−3.2, +1.6]). This is inside the noise floor of ±2 points, which a second baseline run measured.
   - 87% of the wrong answers (192 of 220) ran without an error and returned wrong rows that looked correct. The
@@ -180,7 +196,7 @@ To run PostgreSQL with the BIRD dump in Docker:
 
 Evaluation:
 - `eval/run.py` runs the questions. You can stop and resume it. Flags: `--questions`, `--sample`, `--db-url`,
-  `--critic`, `--one-shot`. `--label` adds text to the condition name.
+  `--critic`, `--one-shot`, `--no-hint`. `--label` adds text to the condition name.
 - To test a model on your own server, add `--model` and `--base-url`. The server must accept the OpenAI API format.
   The report then shows a cost of $0. Example with Ollama:
 
