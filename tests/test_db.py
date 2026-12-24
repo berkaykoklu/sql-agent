@@ -2,9 +2,11 @@ import time
 
 import pytest
 
+from sqlagent.agent import _returns_rows
 from sqlagent.db import MAX_LINE, Database, QueryError, same_result
 
 COUNT_TO_25 = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<25) SELECT x FROM c"
+ENDLESS = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c) SELECT x FROM c"
 
 
 def test_execute_returns_all_rows(database):
@@ -44,6 +46,20 @@ def test_run_caps_rows_and_line_width(database):
     lines = database.run(COUNT_TO_25).splitlines()
     assert len(lines) == 21 and lines[-1] == "... (25 rows total)"
     assert len(database.run("SELECT note FROM items WHERE id = 6")) <= MAX_LINE + 3
+
+
+def test_only_the_rows_that_are_shown_stay_in_memory(database):
+    _, rows, total = database._query("SELECT value FROM json_each('[1,2,3,4,5]')", limit=4, keep=2)
+    assert rows == [(1,), (2,)] and total == 4
+
+
+def test_only_scoring_reads_every_row(db):
+    database = Database.sqlite(db, timeout=1)
+    assert database.run(ENDLESS).splitlines()[-1] == "... (more than 10,000 rows)"
+    assert database.fetch(ENDLESS, limit=3) == (["x"], [[1], [2], [3]])
+    assert _returns_rows(database, ENDLESS)
+    with pytest.raises(QueryError, match="timeout"):
+        database.execute(ENDLESS)
 
 
 def test_literals_with_colons_and_percent_reach_the_driver_unchanged(database):

@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from sqlagent.agent import TOOLS, agent, extract_sql, one_shot
+from sqlagent.agent import TOOLS, _returns_rows, agent, extract_sql, one_shot
 from sqlagent.model import LUNA, ModelConfig
 
 LOCAL = ModelConfig("local-7b", usd_per_m_input=1.0, usd_per_m_output=2.0)
@@ -164,3 +164,8 @@ def test_on_step_sees_every_tool_call_in_order(database):
     agent(client, "q", "", database, on_step=seen.append)
     assert [s["tool"] for s in seen] == ["describe_table", "column_values"]
     assert seen[0]["output"].startswith("table regions:")
+
+
+def test_a_query_that_fails_after_some_rows_returns_no_rows(database):
+    sql = "SELECT abs(CASE WHEN value < 9 THEN value ELSE -9223372036854775808 END) FROM json_each('[1,2,3,9]')"
+    assert not _returns_rows(database, sql)

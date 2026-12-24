@@ -2,13 +2,14 @@ import re
 import sqlite3
 import time
 import warnings
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date, datetime
 from datetime import time as dtime
 from decimal import Decimal
-from itertools import repeat
+from itertools import islice, repeat
 from pathlib import Path
 
+import psycopg
 from sqlalchemy import bindparam, column, create_engine, distinct, event, func, inspect, select, table
 from sqlalchemy.engine.interfaces import ReflectedColumn
 from sqlalchemy.exc import SQLAlchemyError
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DB_DIR = ROOT / "data/minidev/MINIDEV/dev_databases"
 QUESTIONS = ROOT / "data/minidev/MINIDEV/mini_dev_sqlite.json"
 MAX_ROWS = 20
+MAX_LOADED = 10_000  # rows that the agent and the web UI read from one query; only scoring reads them all
 MAX_LINE = 300
 DIALECTS = {"sqlite": "SQLite", "postgresql": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB"}
 # mode=ro stops writes to the database, but VACUUM INTO and ATTACH can still create files elsewhere
@@ -83,6 +85,13 @@ def _plain(value):
 
 def _line(row: tuple) -> str:
     return _clip(repr(tuple(_plain(v) for v in row)))
+
+
+def _read(source, limit: int | None, keep: int | None) -> tuple[list[tuple], int]:
+    """Read at most `limit` rows. Hold the first `keep` of them, and only count the others."""
+    rows = islice(source, limit)
+    held = [tuple(r) for r in islice(rows, keep)]
+    return held, len(held) + sum(1 for _ in rows)
 
 
 def _type_name(col: ReflectedColumn) -> str:
@@ -155,11 +164,10 @@ class Database:
             raw.set_progress_handler(None, 0)
             raw.set_authorizer(None)
 
-    def _query(self, statement) -> tuple[list[str], list[tuple]]:
+    def _query(self, statement, limit: int | None = None,
+               keep: int | None = None) -> tuple[list[str], list[tuple], int]:
         if isinstance(statement, str) and self.kind != "sqlite":
             check_single_select(statement)  # SQLite has the authorizer and its driver runs one statement only
-        if isinstance(statement, str) and self.engine.dialect.paramstyle in ("format", "pyformat"):
-            statement = statement.replace("%", "%%")  # psycopg/pymysql read a bare % in LIKE '%x%' as a placeholder
         deadline = time.monotonic() + self.timeout
         try:
             with self.engine.connect() as conn:
@@ -168,10 +176,25 @@ class Database:
                 with conn.begin(), self._guard(conn, deadline):
                     if self.kind == "postgresql":
                         conn.exec_driver_sql(f"SET LOCAL statement_timeout = {int(self.timeout * 1000)}")
-                    # model SQL goes to the driver untouched: text() would read ':23' in '1:23' as a parameter
-                    result = conn.exec_driver_sql(statement) if isinstance(statement, str) else conn.execute(statement)
-                    return list(result.keys()), [tuple(r) for r in result.all()]
-        except SQLAlchemyError as e:
+                    if isinstance(statement, str) and limit is not None and self.kind == "postgresql":
+                        # execute() loads every row before the first one can be read; stream() stops the query on close
+                        raw = conn.connection.driver_connection
+                        assert isinstance(raw, psycopg.Connection)
+                        with raw.cursor() as cur, closing(cur.stream(statement, size=100)) as stream:  # type: ignore[type-var]
+                            rows, total = _read(stream, limit, keep)
+                            return [c.name for c in cur.description or []], rows, total
+                    if isinstance(statement, str):
+                        if self.engine.dialect.paramstyle in ("format", "pyformat"):
+                            statement = statement.replace("%", "%%")  # a bare % in LIKE '%x%' would be a placeholder
+                        # model SQL goes to the driver untouched: text() would read ':23' in '1:23' as a parameter
+                        result = conn.exec_driver_sql(statement)
+                    else:
+                        result = conn.execute(statement)
+                    rows, total = _read(result, limit, keep)
+                    columns = list(result.keys())
+                    result.close()
+                    return columns, rows, total
+        except (SQLAlchemyError, psycopg.Error) as e:
             message = str(getattr(e, "orig", None) or e)
             if time.monotonic() > deadline or "statement timeout" in message or "execution time exceeded" in message:
                 raise QueryError("timeout") from e
@@ -193,19 +216,21 @@ class Database:
 
     def fetch(self, sql: str, limit: int = 50) -> tuple[list[str], list[list]]:
         """Column names and the first rows, JSON-ready, for the result table in the web UI."""
-        columns, rows = self._query(sql)
-        return columns, [[_plain(v) for v in r] for r in rows[:limit]]
+        columns, rows, _ = self._query(sql, limit)
+        return columns, [[_plain(v) for v in r] for r in rows]
 
     def run(self, sql: str) -> str:
         try:
-            rows = self.execute(sql)
+            _, rows, total = self._query(sql, MAX_LOADED + 1, MAX_ROWS)
         except QueryError as e:
             return f"ERROR: {e}"
         if not rows:
             return "(0 rows)"
-        text = "\n".join(_line(r) for r in rows[:MAX_ROWS])
-        if len(rows) > MAX_ROWS:
-            text += f"\n... ({len(rows)} rows total)"
+        text = "\n".join(_line(r) for r in rows)
+        if total > MAX_LOADED:
+            text += f"\n... (more than {MAX_LOADED:,} rows)"
+        elif total > MAX_ROWS:
+            text += f"\n... ({total} rows total)"
         return text
 
     # --- what the agent can look at --------------------------------------------------------------

@@ -1,5 +1,6 @@
 """Runs against the BIRD PostgreSQL dump (scripts/pg_bird.sh) with the read-only role; skipped without PG_URL."""
 import os
+import time
 
 import pytest
 
@@ -39,8 +40,26 @@ def test_server_side_timeout(pg):
         pg.execute("SELECT pg_sleep(3)")
 
 
+def test_a_huge_result_is_not_loaded(pg):
+    endless = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT x FROM c"
+    assert pg.run(endless).splitlines()[-1] == "... (more than 10,000 rows)"
+    assert pg.fetch(endless, limit=2) == (["x"], [[1], [2]])
+
+
+def test_an_error_shows_only_the_query_of_the_model(pg):
+    assert pg.run("SELECT nothing FROM account") == (
+        'ERROR: column "nothing" does not exist\nLINE 1: SELECT nothing FROM account\n               ^')
+
+
+def test_the_time_limit_covers_all_rows_together(pg):
+    start = time.monotonic()
+    assert pg.run("SELECT pg_sleep(0.7) FROM generate_series(1, 5)") == "ERROR: timeout"
+    assert time.monotonic() - start < 1.5
+
+
 def test_literals_reach_the_server_unchanged(pg):
     assert pg.run("SELECT '1:23%' AS t") == "('1:23%',)"
+    assert pg.execute("SELECT '1:23%' AS t") == [("1:23%",)]
 
 
 def test_tool_output_shows_plain_values(pg):

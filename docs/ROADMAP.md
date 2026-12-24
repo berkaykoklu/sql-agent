@@ -23,7 +23,6 @@ Known gaps:
 | Gap | Where |
 |---|---|
 | No Dockerfile | repository root |
-| `_query` loads every result row into memory. A test with 2 million rows used about 400 MB. | `sqlagent/db.py` |
 | `/api/connect` accepts any database URL. In public, a visitor could use the server to reach other hosts. A `sqlite:///` URL can also create a file on the server. | `sqlagent/web/__init__.py` |
 | Sessions stay in memory and are never removed. There is no login and no rate limit. | `sqlagent/web/__init__.py` |
 
@@ -56,7 +55,7 @@ Known gaps:
 
 ## Phase 2: Security (28 December – 3 January)
 
-- [ ] Limit the rows that the product path loads. Keep the full result for scoring. Measure the effect on accuracy.
+- [x] Limit the rows that the product path loads. Keep the full result for scoring. Measure the effect on accuracy.
 - [ ] Role-based access: one PostgreSQL login for each role (for example `analyst`, `support`), each with its own grants.
   - Do not use one shared login with `SET ROLE`. The model can call `set_config('role', …)` inside a `SELECT`.
   - The database map must show only the tables of that role.

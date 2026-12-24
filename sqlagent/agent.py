@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, field
 
 from sqlagent import critic
-from sqlagent.db import Database, QueryError
+from sqlagent.db import Database
 from sqlagent.model import LUNA, ModelConfig
 
 _RULES = """<rules>
@@ -207,10 +207,7 @@ def one_shot(client, question: str, evidence: str, db: Database, model: ModelCon
 
 
 def _returns_rows(db: Database, sql: str) -> bool:
-    try:
-        return bool(sql.strip()) and bool(db.execute(sql))
-    except QueryError:
-        return False
+    return bool(sql.strip()) and not db.run(sql).startswith(("ERROR", "(0 rows)"))
 
 
 def agent(client, question: str, evidence: str, db: Database,
