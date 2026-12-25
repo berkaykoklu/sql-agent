@@ -326,3 +326,9 @@ def test_a_lost_connection_does_not_show_the_address_of_the_server(database):
     # the web UI shows each tool output to the visitor; nothing listens on port 1
     database.kind, database.engine = "postgresql", create_engine("postgresql+psycopg://admin:pw@127.0.0.1:1/x")
     assert database.run("SELECT 1") == "ERROR: no connection to the database"
+
+
+def test_a_column_that_does_not_exist_is_an_error_also_in_double_quotes(database):
+    # by default SQLite reads "average salary" as a text, and AVG of a text is 0.0
+    assert database.run('SELECT AVG("average salary") FROM items').startswith("ERROR: no such column")
+    assert database.run('SELECT "name" FROM items WHERE id = 1') == "('apple',)"

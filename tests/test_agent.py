@@ -3,6 +3,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
+from sqlagent import cli
 from sqlagent.agent import TOOLS, _returns_rows, agent, extract_sql, one_shot
 from sqlagent.model import LUNA, ModelConfig
 
@@ -169,3 +170,35 @@ def test_on_step_sees_every_tool_call_in_order(database):
 def test_a_query_that_fails_after_some_rows_returns_no_rows(database):
     sql = "SELECT abs(CASE WHEN value < 9 THEN value ELSE -9223372036854775808 END) FROM json_each('[1,2,3,9]')"
     assert not _returns_rows(database, sql)
+
+
+@pytest.mark.parametrize("answer, reason", [
+    ("<no_answer>\nNo table has tyre suppliers.\n</no_answer>", "No table has tyre suppliers."),
+    ("<sql>SELECT NULL</sql> <no_answer>No table has tyre suppliers.</no_answer>", "No table has tyre suppliers."),
+    ("<no_answer></no_answer>", "The data has no answer to this question."),
+    ("<no_answer>No table has tyre", "No table has tyre")])
+def test_the_agent_can_say_that_the_data_has_no_answer(database, answer, reason):
+    r = agent(FakeClient([reply(answer)]), "q", "", database, critic_rounds=1)  # the critic has no query to review
+    assert (r.no_answer, r.sql, r.sql_before_critic) == (reason, "", None)
+
+
+@pytest.mark.parametrize("answer", ["<sql>SELECT 1</sql>", "SELECT 1", "There are 1,200 employees.", ""])
+def test_only_the_tag_means_that_the_data_has_no_answer(database, answer):
+    # a sentence without the tag can also be an invented answer
+    assert agent(FakeClient([reply(answer)]), "q", "", database).no_answer == ""
+
+
+def test_no_answer_at_the_step_cap_does_not_fall_back_to_the_last_query(database):
+    r = agent(FakeClient(_cap_replies("<no_answer>No table has it.</no_answer>")), "q", "", database)
+    assert r.exhausted and (r.no_answer, r.sql) == ("No table has it.", "")
+
+
+@pytest.mark.parametrize("answer, shown", [
+    ("<no_answer>No table has it.</no_answer>", "The data that you can see has no answer. No table has it.\n"),
+    ("<sql>SELECT name FROM items WHERE id = 1</sql>", "SELECT name FROM items WHERE id = 1\n('apple',)\n")])
+def test_the_command_line_shows_the_query_or_the_missing_data(database, monkeypatch, capsys, answer, shown):
+    monkeypatch.setattr(ModelConfig, "client", lambda self: FakeClient([reply(answer)]))
+    monkeypatch.setattr("sqlagent.cli.Database", lambda *args, **kwargs: database)
+    monkeypatch.setattr("sys.argv", ["sqlagent", "--url", "sqlite://", "q"])
+    cli.main()
+    assert f"=== final\n{shown}" in capsys.readouterr().out

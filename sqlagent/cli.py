@@ -31,7 +31,8 @@ def main() -> None:
         print(f"--- critic: {review['verdict']} {review['feedback']}".rstrip() + "\n")
     if r.reverted:
         print("--- revision returned no rows; kept the previous answer\n")
-    print(f"=== final{' (step cap hit)' if r.exhausted else ''}\n{r.sql}\n{db.run(r.sql)}\n")
+    print(f"=== final{' (step cap hit)' if r.exhausted else ''}")
+    print(f"The data that you can see has no answer. {r.no_answer}\n" if r.no_answer else f"{r.sql}\n{db.run(r.sql)}\n")
     print(f"{r.input_tokens} in / {r.output_tokens} out tokens, ${r.cost:.5f}")
 
 

@@ -113,6 +113,13 @@ def test_ask_streams_steps_then_the_final_answer(bird_dir):
     assert final["columns"] == ["name"] and final["rows"] == [["apple"]] and final["steps"] == 1
 
 
+def test_the_final_event_says_what_the_data_does_not_have(bird_dir):
+    client = app_with([reply("<no_answer>No table has it.</no_answer>")])
+    session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
+    [(kind, final)] = events(client.post("/api/ask", json={"session": session, "q": "q"}).text)
+    assert (kind, final["no_answer"], final["sql"], final["rows"]) == ("final", "No table has it.", "", [])
+
+
 def test_model_failure_ends_the_stream_with_an_error_event(bird_dir):
     client = app_with([RuntimeError("rate limited")])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
@@ -174,6 +181,7 @@ VISIT = """
   await ask(events([step("run_sql"), step("column_values"), step("describe_table"), step(bad), final()]));
   await ask(events([final({columns: [bad], rows: [[bad]]})]));
   await ask(events([final({error: bad})]));
+  await ask(events([final({sql: "", no_answer: bad})]));
   await ask(events([["error", {message: bad}]]));
   await ask(json({detail: [{msg: bad}]}), 422);
   answers["/api/connect"] = {body: json({detail: bad}), status: 400};
