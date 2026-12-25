@@ -41,6 +41,7 @@ def summarize(rows: list[dict], n_boot: int = 10_000, seed: int = 0, baseline: s
             "no_answer": sum("misled" in r for r in picked),
             "refused": sum("misled" in r and r["correct"] for r in picked),
             "misled": sum(r.get("misled", False) for r in picked),
+            "wrong_refusals": sum(bool(r.get("no_answer")) and "misled" not in r for r in picked),
         }
         timed = sorted(r["seconds"] for r in picked if "seconds" in r)
         if timed:
@@ -55,7 +56,7 @@ def summarize(rows: list[dict], n_boot: int = 10_000, seed: int = 0, baseline: s
                 "broke": sum(r["correct_before_critic"] and not r["correct"] for r in reviewed),
                 "missed": sum(not r["correct_before_critic"] and not a for r, a in zip(reviewed, acted)),
                 "reverted": sum(r["reverted"] for r in reviewed),
-                "acc_before": sum(r["correct_before_critic"] for r in reviewed) / len(reviewed),
+                "acc_before": sum(r.get("correct_before_critic", r["correct"]) for r in picked) / len(picked),
             }
     n = len(qids)
     for c in conditions:
@@ -113,6 +114,8 @@ def main() -> None:
         if s[c]["no_answer"]:
             print(f"{c}: the data has no answer for {s[c]['no_answer']} questions. The agent said so in {s[c]['refused']}, "
                   f"and gave a wrong value in {s[c]['misled']}. Questions with a private value in a result: {s[c]['leaks']}")
+        if any("no_answer" in r for r in rows if r["condition"] == c):
+            print(f"{c}: said that the data has no answer for {s[c]['wrong_refusals']} questions that have one")
     for c in s["conditions"]:
         if s[c]["tools"]:
             print(f"{c} tools/question: " + " · ".join(f"{k} {v:.2f}" for k, v in sorted(s[c]["tools"].items())))
