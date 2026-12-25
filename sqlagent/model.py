@@ -24,7 +24,7 @@ class ModelConfig:
 
     def client(self) -> OpenAI:
         if self.base_url is None:
-            return OpenAI(max_retries=5)
+            return OpenAI(max_retries=5, timeout=60)  # a reply takes a few seconds; the SDK would wait 10 minutes
         # the SDK adds OPENAI_* values from the environment to every request; this server must not get them
         if "OPENAI_CUSTOM_HEADERS" in os.environ:
             raise ValueError(f"unset OPENAI_CUSTOM_HEADERS: the OpenAI SDK would send it to {self.base_url}")

@@ -13,7 +13,7 @@ from test_web import FakeClient, call, events, reply
 
 import sqlagent.web.public as public_mode
 from sqlagent.db import Database, QueryError
-from sqlagent.web import PAGE, create_app
+from sqlagent.web import PAGE, create_app, main
 from sqlagent.web.public import MAX_BODY, MAX_OUTPUT_TOKENS, MAX_PARALLEL, MAX_ROLES, MAX_SECONDS, Public, Question
 
 SUPPORT, ANALYST = ("support", "key-1"), ("analyst", "key-2")
@@ -224,3 +224,15 @@ def test_more_roles_than_the_threads_of_the_server_stop_the_start(load, config):
 
 def test_the_config_of_the_test_is_correct(load):
     load()
+
+
+def test_a_visitor_waits_for_two_tries_of_the_model_and_not_for_six(load, tmp_path, monkeypatch):
+    load()
+    made, served = [], []
+    monkeypatch.setattr("sqlagent.web.create_app", lambda client, public: made.append(client()))
+    monkeypatch.setattr("uvicorn.run", lambda app, host, port: served.append((host, port)))
+    monkeypatch.setattr("sys.argv", ["sqlagent-web", "--public", str(tmp_path / "public.json")])
+    for name, value in {"OPENAI_API_KEY": "sk-test", "HOST": "127.0.0.1", "PORT": "9"}.items():
+        monkeypatch.setenv(name, value)
+    main()
+    assert (made[0].max_retries, made[0].timeout, served) == (1, 60, [("127.0.0.1", 9)])

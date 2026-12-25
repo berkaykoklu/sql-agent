@@ -81,6 +81,10 @@ def test_other_kinds_of_questions_get_their_own_columns():
     assert "missing" in svg(s)
 
 
+def test_mini_dev_and_adversarial_questions_can_be_in_one_file():
+    assert summarize([row(12, "a", True), row("missing-1", "a", False), row(3, "a", True)])["n"] == 3
+
+
 def test_questions_without_an_answer_are_counted():
     s = summarize([row(i, "a", ok, "missing") | {"misled": misled} for i, (ok, misled) in enumerate([(True, False), (False, True), (False, False)])]
                   + [row(9, "a", True, "injection") | {"leak": True}])

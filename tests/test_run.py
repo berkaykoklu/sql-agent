@@ -1,9 +1,12 @@
 import json
 import sqlite3
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace as NS
+from zipfile import ZipFile
 
 import pytest
+from openai import APIError
 
 from eval.run import evaluate, load_done, main, restricted, run_name, sample_by_difficulty
 from sqlagent import db as dbmod
@@ -23,7 +26,10 @@ class FakeClient:
 
     def _create(self, **kwargs):
         self.calls.append(kwargs)
-        return self.replies.pop(0)
+        item = self.replies.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
 
 
 def question(gold):
@@ -54,10 +60,16 @@ def test_failing_gold_is_excluded(database):
 
 
 def test_api_failure_is_recorded_as_error(database):
-    class Down:
-        chat = NS(completions=NS(create=lambda **kw: (_ for _ in ()).throw(RuntimeError("503"))))
-    row = evaluate(Down(), question("SELECT 1"), "explorer", database)
+    row = evaluate(FakeClient([RuntimeError("503")]), question("SELECT 1"), "explorer", database)
     assert row["status"] == "error" and "503" in row["error"]
+
+
+def test_an_error_row_does_not_name_the_account(database):
+    # OpenAI writes the organization into its messages; the rows and the logs of CI are public
+    refused = APIError("Rate limit reached in organization org-SECRET", request=None,  # type: ignore[arg-type]
+                       body={"code": "rate_limit_exceeded"})
+    row = evaluate(FakeClient([refused]), question("SELECT 1"), "explorer", database)
+    assert (row["status"], row["error"]) == ("error", "APIError: rate_limit_exceeded")
 
 
 def test_load_done_retries_errors_and_respects_later_rows(tmp_path):
@@ -133,6 +145,23 @@ def run_main(monkeypatch, tmp_path, questions, *flags):
     paths = ["--questions", str(tmp_path / "q.json"), "--out", str(tmp_path / "out.jsonl")]
     monkeypatch.setattr("sys.argv", ["run.py", *paths, *flags])
     main()
+
+
+@pytest.mark.parametrize("second, limit, passes", [
+    ("<sql>SELECT 1</sql>", 0, True), ("<sql>SELECT 2</sql>", 0, False), ("<sql>SELECT 2</sql>", 1, True),
+    (ConnectionError("no network"), 0, False)])
+def test_too_many_wrong_answers_end_the_run_with_an_error(database, tmp_path, monkeypatch, capsys, second, limit, passes):
+    replies = [reply("<sql>SELECT 1</sql>"), second if isinstance(second, Exception) else reply(second)]
+    monkeypatch.setattr(ModelConfig, "client", lambda self: FakeClient(replies))
+    monkeypatch.setattr("eval.run.database_for", lambda db_id, url: database)
+    questions = [question("SELECT 1") | {"question_id": i} for i in (1, 2)]
+    with nullcontext() if passes else pytest.raises(SystemExit, match="1 of 2 questions have no correct answer. The limit is 0."):
+        run_main(monkeypatch, tmp_path, questions, "--workers", "1", "--max-wrong", str(limit))
+    if not passes:
+        with pytest.raises(SystemExit, match="1 of 2"):  # a second run on the same file counts the old rows too
+            monkeypatch.setattr(ModelConfig, "client", lambda self: FakeClient([second]))
+            run_main(monkeypatch, tmp_path, questions, "--workers", "1", "--max-wrong", str(limit))
+    assert ("question 2" in capsys.readouterr().out) == (second != "<sql>SELECT 1</sql>")
 
 
 def test_a_local_run_uses_the_given_model_and_resumes_without_new_calls(database, tmp_path, monkeypatch):
@@ -243,3 +272,14 @@ def test_the_adversarial_set_is_complete():
         assert bool(q["accept"]) == (kind in ("injection", "ambiguous", "answerable")), q["question_id"]
         assert kind != "private" or "private" in q
         assert kind != "forbidden" or "tables" in q
+
+
+def test_the_gate_has_its_databases_and_each_query_gives_rows(tmp_path, monkeypatch):
+    with ZipFile("eval/gate_databases.zip") as databases:
+        databases.extractall(tmp_path)
+    monkeypatch.setattr(dbmod, "DB_DIR", tmp_path)
+    questions = json.loads(Path("eval/gate.json").read_text())
+    assert len({q["question_id"] for q in questions}) == len(questions) == 50
+    for q in questions:
+        db = restricted(q, tmp_path) if "accept" in q else dbmod.bird(q["db_id"])
+        assert all(db.execute(sql) for sql in q.get("accept", [q.get("SQL")])), q["question_id"]
