@@ -83,7 +83,9 @@ Known gaps:
 - [x] Add a second held-out set for the final comparison. Take unused BIRD dev questions with `eval/make_heldout.py`.
   All challenging questions are already used, so this set has only simple and moderate questions. Write that down.
   - Done: `data/heldout_2.json`, 300 questions. 435 simple questions stay unused.
-- [ ] Add a test that fails if a training question or database is also in BIRD dev.
+- [x] Add a test that fails if a training question or database is also in BIRD dev.
+  - Done: `eval/check_training_data.py`. BIRD train is clean. Spider train has two databases of BIRD dev, one of them under
+    another name.
 
 **Done when:** a PR that breaks the prompt on purpose fails CI, and a PR that changes only docs costs $0.
 
@@ -91,8 +93,10 @@ Known gaps:
 
 - [ ] Choose the base model. Compare 2–3 current open models of 7–9B on 100 mini-dev questions. Check the license.
   Qwen2.5-Coder-7B is the reference, because published BIRD results exist for it.
-- [ ] Check the download size of the BIRD train databases before you download them.
+- [x] Check the download size of the BIRD train databases before you download them.
+  - The zip has 8.9 GB. The questions and the schemas alone are a download of 1 MB.
 - [ ] Prepare the data: BIRD train, and Spider train if it helps.
+  - Remove `formula_1` and `soccer_1` from Spider train. Then run `eval/check_training_data.py` on the final file.
   - Run each gold query. Remove queries that fail, time out or return nothing.
   - Use the same prompt format as in serving. Include examples with and without the hint.
 - [ ] Test the full pipeline on the Mac with a small model and 100 examples. The loss must fall and the evaluation must run.

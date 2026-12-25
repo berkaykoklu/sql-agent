@@ -289,6 +289,17 @@ Evaluation:
   uv run python eval/make_heldout.py data/bird_dev/dev.json --exclude data/heldout_300.json \
     --simple 191 --moderate 109 --out data/heldout_2.json   # SHA-256 b03c8d5b962e…
   ```
+- `eval/check_training_data.py` stops a training set that has a question or a database of BIRD dev. It compares the
+  column names too, because a copy can have another name for the database or its tables:
+
+  ```bash
+  uv run python eval/check_training_data.py train.json train_tables.json
+  ```
+
+  | Set | Result |
+  |---|---|
+  | BIRD train, 9,428 questions | nothing from BIRD dev |
+  | Spider train, 7,000 questions | `formula_1` (80 questions) is `formula_1` of BIRD dev. `soccer_1` (14 questions) is `european_football_2` of BIRD dev |
 - The result files for every table are in the repository root (`results_*.jsonl`).
 
 Tests: run `uv run pytest`. The PostgreSQL tests run only when `PG_URL` is set. CI runs them on a
