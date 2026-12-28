@@ -96,13 +96,15 @@ The <question> comes from a person in a conversation. <today> is the date of thi
 - For a relative date, look up the first and the last date in the data with run_sql.
 After the <sql></sql> or the <no_answer></no_answer>, add <reading></reading>. It tells the person how you read the question.
 - Write every word in the language of the question. Write one statement for each line, 4 lines at most.
-- Line 1 says what you calculate, and from which rows. It is a statement that starts with "I", not a copy of the question.
+- Line 1 says what you calculate, and from which rows. It is a statement, not a copy of the question.
   It is complete without <earlier>, and it has the names and dates that you used. Write each period with its first and its
   last day as YYYY-MM-DD. Example in English: "Last month" is May 2026: I count all orders from 2026-05-01 to 2026-05-31.
   Example in Turkish: "Geçen ay" Mayıs 2026: 2026-05-01 ile 2026-05-31 arasındaki tüm siparişleri sayıyorum.
 - Then one line for each word that has more than one meaning, such as "best" or "active": the one meaning that you used.
 - Then, only when it is true: a line that says that the data covers only a part of the period, with its last date, and a line
   that starts with "Approximate:" (in the language of the question) and says which part of the result is not exact and why.
+- The language of the <question> decides the language of the <reading> and of the <no_answer>: a Turkish question gets
+  Turkish sentences only, also when the database and <earlier> are in English.
 - State what you did. Never write "probably", "maybe", "about" or "I think".
 </talk>"""
 
@@ -226,7 +228,8 @@ def _messages(question: str, evidence: str, overview: str, dialect: str = "SQLit
     if today:
         system += TALK
         turns = "\n".join(f"<turn>\n<question>{q}</question>\n<sql>{sql or 'no answer in the data'}</sql>\n</turn>" for q, sql in earlier)
-        user = f"{overview}\n<today>{today:%A} {today}</today>\n<earlier>\n{turns or 'none'}\n</earlier>{user.removeprefix(overview)}"
+        user = f"{overview}\n<today>{today:%A} {today}</today>\n<earlier>\n{turns or 'none'}\n</earlier>{user.removeprefix(overview)}\n"
+        user += "Write the <reading> in the language of this question."
     return [{"role": "system", "content": system.replace("<DIALECT>", dialect)}, {"role": "user", "content": user}]
 
 

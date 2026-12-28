@@ -3,6 +3,7 @@
     uv run --env-file .env python demo/check.py
 """
 import json
+import re
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -61,6 +62,8 @@ def main() -> None:
                 ok = False
             ok = ok and bool(r.reading) and dates_agree(r.reading, r.sql) if sql else ok
             ok = ok and not any("?" in line for line in r.reading)  # a statement, not the question again
+            if not question.isascii():  # the Turkish questions of the conversation
+                ok = ok and not re.search(r"\b(I|the|from|to|and|orders)\b", " ".join(r.reading))
             ok = ok and all(day in r.reading[0] for day in dates)
             wrong += not ok
             print("ok   " if ok else "WRONG", question, "=>", r.no_answer or " ".join(r.sql.split()), "\n        ", " | ".join(r.reading))
