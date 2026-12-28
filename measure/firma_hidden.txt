@@ -1,0 +1,16 @@
+1 of 3 firma-11 2025'te kaç satış faturasını dövizle kestik?
+2 of 3 firma-15 Dün kaç satış faturası kesildi?
+2 of 3 firma-23 2025'te bir satış faturasının ortalama tutarı kaç TL, KDV hariç?
+2 of 3 firma-28 Vadesi geçmiş ve hâlâ tamamı ödenmemiş kaç satış faturası var?
+2 of 3 firma-29 Toplam açık alacağımız ne kadar?
+0 of 3 firma-31 Bereket Marketçilik'in 2025 cirosu ne kadar?
+2 of 3 firma-34 2025'te en çok satış faturası kestiğimiz ayda kaç satış faturası kestik?
+1 of 3 firma-41 Vadesi üzerinden 90 günden fazla geçmiş açık alacak toplamı nedir?
+2 of 3 firma-42 Bize en çok borcu olan 5 müşteri kim? Açık alacağa göre sırala.
+1 of 3 firma-43 Açık alacağı risk limitini aşan kaç aktif cari var?
+2 of 3 firma-45 2025 cirosunun yüzde kaçı en çok ciro yapılan 10 müşteriden geldi?
+simple: 45 of 48
+moderate: 53 of 60
+challenging: 42 of 48
+missing: 24 of 24
+all: 164 of 180, cost $0.0790
