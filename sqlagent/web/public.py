@@ -22,8 +22,8 @@ from sqlagent.model import LUNA
 MAX_SECONDS = 120  # for one question
 MAX_OUTPUT_TOKENS = 4000  # for one model call
 MAX_BODY = 50_000  # bytes in one request
-# Each running question holds one of the 40 threads of FastAPI, so all roles together must need fewer.
-MAX_PARALLEL = 4  # questions of one role at the same time
+# scripts/load_test.py: with 72 questions at the same time, the server adds 0.3 s to 95% of them. With 144, one CPU core is full.
+MAX_PARALLEL = 8  # questions of one role at the same time
 MAX_ROLES = 9
 
 

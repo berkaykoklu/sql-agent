@@ -1,16 +1,17 @@
 """Web UI: connect a database, ask a question, watch the agent explore. Only for this computer, or public with --public."""
 import argparse
+import asyncio
 import base64
 import hashlib
 import json
 import logging
 import os
-import queue
 import re
 import threading
 import time
 import uuid
 from datetime import date
+from functools import cache
 from pathlib import Path
 from typing import Annotated
 
@@ -138,13 +139,18 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
 
     # POST with JSON: a browser does not send it to another web site, and the question is not in the log of a proxy
     @app.post("/api/ask")
-    def ask(body: Ask, role: str = Depends(visitor)):
+    async def ask(body: Ask, role: str = Depends(visitor)):
         db = (public.databases[role] if public else sessions).get(body.session)
         if db is None:
             raise HTTPException(404, "unknown session; connect again")
         if public:
             public.start(role)
-        events: queue.Queue = queue.Queue()
+        # the answer takes seconds: a normal generator would hold one of the 40 threads of FastAPI for all of them
+        events: asyncio.Queue = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+
+        def send(item) -> None:
+            loop.call_soon_threadsafe(events.put_nowait, item)
 
         def work():
             try:
@@ -152,7 +158,7 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                 client = Question(public, role, client_factory()) if public else client_factory()
 
                 def on_step(step):
-                    events.put(("step", step))
+                    send(("step", step))
                     if public:  # one reply of the model can hold many tool calls
                         client.check_time()
 
@@ -166,22 +172,22 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                     final["sources"] = sources_of(r.sql, db)
                 except QueryError as e:
                     final["error"] = str(e)
-                events.put(("final", final))
+                send(("final", final))
             except Exception as e:  # a model or network failure must end the stream, not hang it
                 message = str(e)
                 if public and not isinstance(e, Refused):
                     logging.getLogger(__name__).exception("a question failed")
                     message = "the question failed; try again later"
-                events.put(("error", {"message": message}))
+                send(("error", {"message": message}))
             finally:
                 if public:
                     public.done(role)
-                events.put(None)
+                send(None)
 
         threading.Thread(target=work, daemon=True).start()
 
-        def stream():
-            while (item := events.get()) is not None:
+        async def stream():
+            while (item := await events.get()) is not None:
                 kind, data = item
                 yield f"event: {kind}\ndata: {json.dumps(data, default=str)}\n\n"
 
@@ -195,9 +201,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Web UI for this computer. With --public, a server for other people.")
     parser.add_argument("--public", type=Path, metavar="CONFIG.json", help="roles, databases and limits (see README.md)")
     args = parser.parse_args()
+    # cache(): all questions share one client; a new one reads the certificates again and opens a new connection
     port = int(os.environ.get("PORT", "8000"))
     if args.public:
-        app = create_app(lambda: LUNA.client().with_options(max_retries=1), Public(args.public))
+        app = create_app(cache(lambda: LUNA.client().with_options(max_retries=1)), Public(args.public))
         uvicorn.run(app, host=os.environ.get("HOST", "0.0.0.0"), port=port)
     else:
-        uvicorn.run(create_app(), host="127.0.0.1", port=port)
+        uvicorn.run(create_app(cache(LUNA.client)), host="127.0.0.1", port=port)

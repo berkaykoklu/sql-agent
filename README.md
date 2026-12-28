@@ -297,6 +297,26 @@ uv run --env-file .env sqlagent-web --public public.json
   same machine, set `HOST=127.0.0.1`.
 - There are no sessions that can expire. To close the access of a role, change its key and start the server again.
 
+### How many people can use it at the same time?
+
+`scripts/load_test.py` starts the real server with the demo shop. A fake model server answers each call after 1 second, so the
+test costs nothing. Each visitor asks a question with 4 model calls, waits for the answer and asks again. One more person opens
+the page during this. This is the result for 72 questions at the same time, on 4 CPU cores:
+
+| | Before | After |
+|---|---|---|
+| Time that our server adds to a question, p50 | 693 ms | 102 ms |
+| Time that our server adds to a question, p95 | 979 ms | 298 ms |
+| Time to open the page, p95 | 1,670 ms | 44 ms |
+| Memory | 329 MB | 159 MB |
+
+- **The first bottleneck** was the number of threads. Each answer held one of the 40 threads of the web framework until it
+  ended. The answers now wait without a thread.
+- Each question also made a new client for the model. All questions now share one.
+- **The limit now:** 8 questions at the same time for each role, 72 in all. The server refuses more with a clear message.
+- With 144 questions at the same time, one CPU core is full and the server adds 1.3 s (p50).
+- These numbers do not include the speed of the real model. In our evaluation, a question took 5.2 s (p50) and 11.1 s (p95).
+
 ### Run it in Docker
 
 The image runs the public mode only, as a user without root rights. Make a folder `config` with `public.json` and its

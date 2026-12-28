@@ -91,7 +91,7 @@ On PostgreSQL, the map shows only what the login can read. Each query uses a new
 | For | You, on your computer | Other people |
 | Who can open it | Only this computer (`127.0.0.1`) | A person with the key of a role |
 | Databases | Any URL that you enter | A fixed list for each role |
-| Limits | None | Questions for each minute, 4 at the same time, 120 seconds, a daily budget |
+| Limits | None | Questions for each minute, 8 at the same time, 120 seconds, a daily budget |
 | Docker | No | Yes, see the [README](../README.md#run-it-in-docker) |
 
 ```mermaid
