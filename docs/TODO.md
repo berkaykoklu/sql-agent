@@ -75,3 +75,8 @@ unseen until the next start (`docs/SECURITY.md`).
       Before each question. It adds 8 ms, or 18 ms with a private column, on a local PostgreSQL 18.
 - [x] When a check fails, close that database for questions and write the reason to the log (fail closed).
 - [x] Update the known limits in `docs/SECURITY.md`.
+
+## 10. Test on a company database in Turkish
+
+- [x] Make an invented Turkish company with business rules, and 60 questions with reference queries: `eval/firma`.
+- [ ] Run the 60 questions three times (about $0.10) and write the result in the README. Read each wrong answer.

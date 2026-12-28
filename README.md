@@ -202,6 +202,20 @@ We asked the demo shop 28 questions with such a value, four times each, with the
 uv run python eval/report.py results_language.jsonl results_similar.jsonl --baseline explorer:no_hint:talk:language
 ```
 
+### A Turkish company that no model saw before
+
+BIRD is in English and public, so a model can know its questions. `eval/firma` is our own test: an invented Turkish wholesaler with
+8 tables (branches, staff, customers, products, invoices, invoice lines, payments, targets), 8,123 invoices and 60 Turkish questions.
+
+- 16 simple, 20 moderate and 16 challenging questions, and 8 questions that the data cannot answer.
+- The rules are those of a real company: returns and cancelled invoices, three currencies, VAT, discounts, due dates and part payments.
+  The table descriptions give each rule, as a company would.
+- 24 questions also have queries with a usual mistake, for example cancelled invoices in the sales. A test makes sure that each of
+  these gets a different result. Another test makes sure that no "top 5" ends in a tie.
+- One author wrote the data, the descriptions and the questions, so they agree more than in a real company. With 60 questions, the
+  accuracy can be wrong by about ±12 points.
+- We have no result yet. `eval/firma/run.py` runs the questions (about $0.03).
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`
