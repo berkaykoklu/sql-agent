@@ -114,7 +114,7 @@ We assume that the model can write any query. The cause can be a mistake, or an 
 | No writes | `mode=ro` and an authorizer | read-only transaction |
 | Time limit of 10 seconds | progress handler | `statement_timeout` |
 | Forbidden tables | the authorizer, if you give a table list | **the grants of the login** |
-| Private columns | the authorizer. It also refuses views, `NATURAL JOIN` and `USING` | **the grants of the login**. The program does not start if they are too wide |
+| Private columns | the authorizer. It also refuses views, `NATURAL JOIN` and `USING` | **the grants of the login**. The program checks them at the start and before each question |
 
 - On PostgreSQL, a table list only focuses the agent. It does not protect data. Give each role its own login.
 - The program refuses a login with superuser rights.

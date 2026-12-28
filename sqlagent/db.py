@@ -165,9 +165,8 @@ class Database:
 
         # reflect once: tool calls never touch the Inspector (thread-safe for parallel eval workers)
         insp = inspect(self.engine)
-        if self.kind == "postgresql" and self._rows(_SERVER_RIGHTS)[0][0]:
-            raise QueryError("this login has rights on the server (superuser or replication); "
-                             "use a login that has only SELECT grants")
+        self._private = cat.private_columns(catalog)
+        self.check_grants()
         names = insp.get_table_names()
         if tables is not None:
             wanted = {t.lower() for t in tables}
@@ -180,15 +179,10 @@ class Database:
         self._pks = {t: set(pk.get("constrained_columns") or [])
                      for (_, t), pk in insp.get_multi_pk_constraint(filter_names=self.table_names).items()}
         self._fks = {t: fks for (_, t), fks in insp.get_multi_foreign_keys(filter_names=self.table_names).items()}
-        self._private = cat.private_columns(catalog)
         if self._private:
             known = {(t.lower(), c["name"].lower()) for (_, t), cols in insp.get_multi_columns().items() for c in cols}
             if unknown := self._private - known:  # a typing error would leave the real column open
                 raise QueryError(f"private columns that do not exist: {_pairs(unknown)}")
-        if self._private and self.kind == "postgresql":
-            rows = self._rows(_EXPOSED.bindparams(tables=[t for t, _ in self._private]))
-            if exposed := {(where, c) for t, c, where in rows if (t, c) in self._private}:
-                raise QueryError(f"this login can read private columns: {_pairs(exposed)}")
         readable = set(self._rows(_READABLE)) if self.kind == "postgresql" else None
 
         def shown(t: str, c: str) -> bool:
@@ -204,6 +198,18 @@ class Database:
         # a view can hide a silent join, so no view is open on a database with hidden data
         self._views = {v.lower() for v in insp.get_view_names()} if self._private or self._scope is not None else set()
         self._map: dict | None = None
+
+    def check_grants(self) -> None:
+        """Refuse a login that can read too much. An admin can change a grant at any time, so each question starts with this."""
+        if self.kind != "postgresql":
+            return  # SQLite has no grants; the authorizer checks each query
+        if self._rows(_SERVER_RIGHTS)[0][0]:
+            raise QueryError("this login has rights on the server (superuser or replication); "
+                             "use a login that has only SELECT grants")
+        if self._private:
+            rows = self._rows(_EXPOSED.bindparams(tables=[t for t, _ in self._private]))
+            if exposed := {(where, c) for t, c, where in rows if (t, c) in self._private}:
+                raise QueryError(f"this login can read private columns: {_pairs(exposed)}")
 
     @classmethod
     def sqlite(cls, path: Path | str, catalog: cat.Catalog | None = None, tables: list[str] | None = None,

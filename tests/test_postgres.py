@@ -6,7 +6,9 @@ from urllib.parse import quote
 
 import psycopg
 import pytest
+from test_agent import FakeClient, reply
 
+from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError
 
 PG_URL = os.environ.get("PG_URL", "")
@@ -120,6 +122,23 @@ def test_the_start_finds_a_wrong_grant_on_a_private_column(admin, mistake, found
     else:
         with pytest.raises(QueryError, match=f"can read private columns: {found}$"):
             Database(url, catalog=private)
+
+
+@pytest.mark.parametrize(("mistake", "repair", "reason"), [
+    ("GRANT SELECT ON mistakes.staff TO support", "REVOKE SELECT ON mistakes.staff FROM support", "private columns: staff.pay"),
+    ("ALTER ROLE boss SUPERUSER; GRANT boss TO support", "REVOKE boss FROM support", "rights on the server"),
+])
+def test_a_wrong_grant_after_the_start_closes_the_database_until_it_is_repaired(admin, mistake, repair, reason):
+    db = Database(f"{login('PG_URL_SUPPORT')}?options={quote('-csearch_path=mistakes')}",
+                  catalog={"tables": {"staff": {"private": ["pay"]}}})
+    client = FakeClient([reply("<sql>SELECT 1</sql>")])
+    admin.execute(mistake)
+    with pytest.raises(QueryError, match=reason):
+        agent(client, "q", "", db)
+    assert client.calls == []  # the model got nothing
+    admin.execute(repair)
+    admin.execute("GRANT SELECT (id) ON mistakes.staff TO support")  # REVOKE on the table also removes this one
+    assert agent(client, "q", "", db).sql == "SELECT 1"
 
 
 def test_every_schema_in_the_search_path_is_listed():

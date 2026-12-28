@@ -231,6 +231,7 @@ def _returns_rows(db: Database, sql: str) -> bool:
 
 def agent(client, question: str, evidence: str, db: Database,
           max_steps: int = 15, critic_rounds: int = 0, on_step=None, model: ModelConfig = LUNA) -> Result:
+    db.check_grants()  # before the model gets anything
     overview = db.overview()
     messages = _messages(question, evidence, overview, db.dialect)
     result = Result(model=model)
