@@ -317,6 +317,8 @@ uv run --env-file .env sqlagent-web --public public.json
   `spending_file` on a disk that survives a restart. Set a monthly limit at the model provider too.
 - Put the server behind a proxy with HTTPS, because the browser sends the key with each request. If the proxy is on the
   same machine, set `HOST=127.0.0.1`.
+- `admin_key` is optional. With it, `/admin` shows the numbers of the server. The name is `admin`. See
+  [Watch the server](#watch-the-server).
 - There are no sessions that can expire. To close the access of a role, change its key and start the server again.
 
 ### How many people can use it at the same time?
@@ -338,6 +340,19 @@ the page during this. This is the result for 72 questions at the same time, on 4
 - **The limit now:** 8 questions at the same time for each role, 72 in all. The server refuses more with a clear message.
 - With 144 questions at the same time, one CPU core is full and the server adds 1.3 s (p50).
 - These numbers do not include the speed of the real model. In our evaluation, a question took 5.2 s (p50) and 11.1 s (p95).
+
+### Watch the server
+
+Add `"admin_key": "$ADMIN_KEY"` to the config file and open `/admin`. The page shows, for today, for each role and for each of
+the last 30 days: the number of questions, the cost, the time (p50 and p95), the failed and the refused questions, and the
+questions that the data cannot answer.
+
+![The monitoring page with invented numbers](docs/monitor.png)
+
+- The numbers are in the spending file. The server keeps them for 90 days.
+- It does not store the text of a question, a query or a result, because they can have private data.
+- The admin key opens only this page, and the key of a role does not open it.
+- The numbers come from our program, not from OpenAI. The bill of OpenAI is the correct cost.
 
 ### Run it in Docker
 
@@ -363,9 +378,9 @@ has no personal data. The names and the email addresses of the customers are pri
 
 ```bash
 python3 demo/make_demo.py
-export DEMO_KEY=$(openssl rand -hex 32); echo "$DEMO_KEY"
+export DEMO_KEY=$(openssl rand -hex 32) ADMIN_KEY=$(openssl rand -hex 32); echo "demo $DEMO_KEY"; echo "admin $ADMIN_KEY"
 docker run --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8000:8000 \
-  -v "$PWD/demo:/config:ro" -v sql-agent-data:/data --env-file .env -e DEMO_KEY sql-agent
+  -v "$PWD/demo:/config:ro" -v sql-agent-data:/data --env-file .env -e DEMO_KEY -e ADMIN_KEY sql-agent
 ```
 
 Open http://127.0.0.1:8000. The name is `demo` and the password is the key. The page offers 10 example questions. Two of them have

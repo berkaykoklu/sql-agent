@@ -16,9 +16,10 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import sqlagent.db as dbmod
@@ -26,6 +27,7 @@ from sqlagent.agent import agent, dates_agree
 from sqlagent.db import Database, QueryError, bird
 from sqlagent.model import LUNA
 from sqlagent.sources import sources as sources_of
+from sqlagent.web.monitor import POLICY
 from sqlagent.web.public import MAX_BODY, Public, Question, Refused
 
 PAGE = Path(__file__).with_name("index.html")
@@ -92,13 +94,16 @@ def _open(body: Connect) -> Database:
 
 
 def create_app(client_factory=LUNA.client, public: Public | None = None) -> FastAPI:
-    def visitor(login: Annotated[HTTPBasicCredentials | None, Depends(HTTPBasic(auto_error=False))]) -> str:
+    def visitor(request: Request, login: Annotated[HTTPBasicCredentials | None, Depends(HTTPBasic(auto_error=False))]) -> str:
+        if public and request.url.path == "/admin":
+            return public.admin(login)
         return public.role(login) if public else ""
 
     app = FastAPI(title="sql-agent", dependencies=[Depends(visitor)], docs_url=None, redoc_url=None, openapi_url=None)
     if not public:
         # binding to 127.0.0.1 is not enough: a rebinding DNS name could make any web page same-origin with this API
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    app.state.public = public
     sessions: dict[str, Database] = {}
     policy = _policy()
 
@@ -112,6 +117,12 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
     @app.get("/")
     def page():
         return FileResponse(PAGE, headers={"Content-Security-Policy": policy})
+
+    if public:
+        @app.get("/admin")
+        def admin():
+            page = public.monitor.page({name: role.usd_per_day for name, role in public.roles.items()})
+            return HTMLResponse(page, headers={"Content-Security-Policy": POLICY, "Cache-Control": "no-store"})
 
     @app.get("/api/sources")
     def sources(role: str = Depends(visitor)):
@@ -144,7 +155,11 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
         if db is None:
             raise HTTPException(404, "unknown session; connect again")
         if public:
-            public.start(role)
+            try:
+                public.start(role)
+            except HTTPException:
+                await run_in_threadpool(public.record, role, "refused")
+                raise
         # the answer takes seconds: a normal generator would hold one of the 40 threads of FastAPI for all of them
         events: asyncio.Queue = asyncio.Queue()
         loop = asyncio.get_running_loop()
@@ -153,8 +168,8 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
             loop.call_soon_threadsafe(events.put_nowait, item)
 
         def work():
+            start, outcome = time.monotonic(), "failed"
             try:
-                start = time.monotonic()
                 client = Question(public, role, client_factory()) if public else client_factory()
 
                 def on_step(step):
@@ -170,11 +185,13 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                 try:
                     final["columns"], final["rows"] = db.fetch(r.sql) if r.sql.strip() else ([], [])
                     final["sources"] = sources_of(r.sql, db)
+                    outcome = "no_answer" if r.no_answer else "answered" if r.sql.strip() else "failed"
                 except QueryError as e:
                     final["error"] = str(e)
                 send(("final", final))
             except Exception as e:  # a model or network failure must end the stream, not hang it
                 message = str(e)
+                outcome = "refused" if isinstance(e, Refused) else "failed"
                 if public and not isinstance(e, Refused):
                     logging.getLogger(__name__).exception("a question failed")
                     message = "the question failed; try again later"
@@ -182,6 +199,7 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
             finally:
                 if public:
                     public.done(role)
+                    public.record(role, outcome, time.monotonic() - start)
                 send(None)
 
         threading.Thread(target=work, daemon=True).start()

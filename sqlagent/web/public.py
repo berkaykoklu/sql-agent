@@ -1,10 +1,10 @@
 """Public mode: each role has a key, a fixed list of databases, and its own limits for questions and money."""
 import json
+import logging
 import os
 import secrets
 import sqlite3
 from contextlib import closing
-from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
 from time import monotonic
@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt
 
 from sqlagent.db import Database
 from sqlagent.model import LUNA, token_counts
+from sqlagent.web.monitor import Monitor, today
 
 # In 992 measured questions, the longest one took 25 seconds and used 1,210 output tokens in all its calls together.
 MAX_SECONDS = 120  # for one question
@@ -51,11 +52,8 @@ class _Role(_Strict):
 
 class _Config(_Strict):
     spending_file: Path
+    admin_key: str | None = None  # it opens /admin, the page with the numbers
     roles: dict[str, _Role] = Field(min_length=1, max_length=MAX_ROLES)
-
-
-def today() -> str:
-    return datetime.now(UTC).date().isoformat()
 
 
 def _from_env(text: str) -> str:
@@ -84,6 +82,8 @@ class Public:
         self._spending_file = path.parent / config.spending_file
         with closing(sqlite3.connect(self._spending_file)) as conn:
             conn.execute("CREATE TABLE IF NOT EXISTS spending (day TEXT, role TEXT, usd REAL NOT NULL, PRIMARY KEY (day, role))")
+        self.admin_key = _from_env(config.admin_key) if config.admin_key else None
+        self.monitor = Monitor(self._spending_file)
         for name in self.keys:
             self.spend(name, 0)  # a file that the server cannot write must stop the start, not each question
         # ponytail: one process counts the questions; with several processes, move the count next to the spending
@@ -96,6 +96,20 @@ class Public:
                 login.password.encode(), self.keys[login.username].encode()):
             return login.username
         raise HTTPException(401, "wrong name or key", {"WWW-Authenticate": "Basic"})
+
+    def admin(self, login: HTTPBasicCredentials | None) -> str:
+        if not self.admin_key:
+            raise HTTPException(404)
+        if login and login.username == "admin" and secrets.compare_digest(login.password.encode(), self.admin_key.encode()):
+            return login.username
+        raise HTTPException(401, "wrong name or key", {"WWW-Authenticate": 'Basic realm="admin"'})
+
+    def record(self, role: str, outcome: str, seconds: float = 0) -> None:
+        """Count a question. A full disk must not stop the answer."""
+        try:
+            self.monitor.add(role, outcome, seconds)
+        except sqlite3.Error:
+            logging.getLogger(__name__).exception("the monitor cannot count a question")
 
     def start(self, role: str) -> None:
         """Take a place for one question, or refuse it."""
