@@ -228,6 +228,22 @@ def call_tool(db: Database, name: str, raw_args: str) -> tuple[dict | None, str]
         return None, f"ERROR: bad arguments for {name}: {str(raw_args)[:200]}"
 
 
+_FACTOR = re.compile(r"\*\s*\(?\s*(\d*\.\d*[1-9]\d*)|(?<![\w.])(\d*\.\d*[1-9]\d*)\s*\*")
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+RATE_TURN = """Your SQL multiplies by {rates}. No question, hint or note gives this number. If it is a rate, a tax or a price, a table
+can hold it, and it can be different in each row: look for the column, also in a table that you did not open, and correct the SQL.
+If it only converts a unit, keep the SQL. Then reply again in the same form."""
+
+
+def assumed_rates(sql: str, asked: str, notes: str) -> list[str]:
+    """Factors such as 1.20 in the SQL that no text explains. "10%" in the question (`asked`) also explains 0.1, 0.9 and 1.1."""
+    def numbers(text: str) -> set[float]:
+        return {float(n.replace(",", ".")) for n in _NUMBER.findall(text)}
+    explained = {round(f, 6) for n in numbers(asked) for f in (n, n / 100, 1 + n / 100, 1 - n / 100)} | numbers(notes)
+    found = [a or b for a, b in _FACTOR.findall(re.sub(r"'[^']*'", "''", sql))]
+    return [f for f in dict.fromkeys(found) if round(float(f), 6) not in explained]
+
+
 FINAL_TURN = "Step limit reached. Reply now with your final SQL inside <sql></sql> tags, or with <no_answer></no_answer>."
 
 
@@ -242,7 +258,8 @@ def _messages(question: str, evidence: str, overview: str, dialect: str = "SQLit
     return [{"role": "system", "content": system.replace("<DIALECT>", dialect)}, {"role": "user", "content": user}]
 
 
-def _explore(client, messages: list[dict], db: Database, result: Result, max_steps: int, on_step=None) -> None:
+def _explore(client, messages: list[dict], db: Database, result: Result, max_steps: int, on_step=None, asked: str = "") -> None:
+    warned = False
     for _ in range(max_steps + 1):
         resp = client.chat.completions.create(
             **result.model.request, messages=messages, tools=TOOLS)
@@ -251,6 +268,12 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
         if not msg.tool_calls:
             text, result.reading = _reading(msg.content or "")
             result.sql, result.no_answer = _read(text)
+            notes = messages[1]["content"] + "".join(s["output"] for s in result.steps if s["tool"] == "describe_table")
+            if not warned and (rates := assumed_rates(result.sql, asked, notes)):
+                warned = True
+                messages += [{"role": "assistant", "content": msg.content},
+                             {"role": "user", "content": RATE_TURN.format(rates=" and ".join(rates))}]
+                continue
             return
         if len(result.steps) >= max_steps:
             break
@@ -306,7 +329,8 @@ def agent(client, question: str, evidence: str, db: Database,
     overview = db.overview()
     messages = _messages(question, evidence, overview, db.dialect, today=today, earlier=earlier)
     result = Result(model=model)
-    _explore(client, messages, db, result, max_steps, on_step)
+    asked = " ".join([question, evidence, *(f"{q} {sql}" for q, sql in earlier)])
+    _explore(client, messages, db, result, max_steps, on_step, asked)
     if critic_rounds and not result.no_answer:  # the critic reviews only a query
         result.sql_before_critic = result.sql
     for _ in range(critic_rounds):
@@ -328,7 +352,7 @@ def agent(client, question: str, evidence: str, db: Database,
         previous = result.sql
         messages.append({"role": "assistant", "content": f"<sql>{previous}</sql>"})
         messages.append({"role": "user", "content": turn})
-        _explore(client, messages, db, result, len(result.steps) + 5, on_step)
+        _explore(client, messages, db, result, len(result.steps) + 5, on_step, asked)
         if _returns_rows(db, previous) and not _returns_rows(db, result.sql):
             result.sql, result.no_answer, result.reverted = previous, "", True
             break
