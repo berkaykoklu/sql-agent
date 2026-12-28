@@ -91,6 +91,7 @@ All results on BIRD are for English questions. People also ask in Turkish.
 
 - [x] Make an invented Turkish company with business rules, and 60 questions with reference queries: `eval/firma`.
 - [x] Run the 60 questions three times and write the result in the README: 162 of 180. Read each wrong answer.
+<<<<<<< HEAD
 - [ ] Two errors come again and again: cancelled invoices are counted, and one VAT rate is used for all products. Find a general correction
       (not one for this company) and measure it on mini-dev too.
 
@@ -102,3 +103,9 @@ The goal: a company gives a connection, and the program does the rest. The compa
 - [ ] A scanner that writes a first catalog. Our own code finds the sensitive columns before a model sees anything. A larger model writes
       the notes from the structure and from harmless codes, and it says which notes are a guess.
 - [ ] A mode in which the model gets no row of a result.
+=======
+- [x] Two errors come again and again: cancelled invoices are counted, and one VAT rate is used for all products. Find a general correction
+      (not one for this company) and measure it on mini-dev too. Two rules in the prompt: +1.0 points on mini-dev, 95% CI [−1.8, +3.6].
+      On an unseen invented company: 62 of 64, before 52; 95% CI [0, +34] points.
+- [ ] Long queries still use one VAT rate of 20%. Try a check in code: a rate in the SQL that is not in the question or in a note.
+>>>>>>> read-the-notes
