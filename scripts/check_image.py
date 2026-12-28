@@ -76,9 +76,10 @@ def main(image: str, demo: bool) -> None:
         conn = sqlite3.connect(folder / "demo.sqlite")
         conn.executescript("CREATE TABLE t (n INTEGER); INSERT INTO t VALUES (40), (2);")
         conn.close()
+        (folder / "demo.json").write_text(json.dumps({"open": "all"}))
         (folder / "public.json").write_text(json.dumps({"spending_file": "/data/spending.sqlite", "roles": {"demo": {
             "key": "$DEMO_KEY", "usd_per_day": 1, "questions_per_minute": 5,
-            "databases": {"demo": {"url": "sqlite:////config/demo.sqlite"}}}}}))
+            "databases": {"demo": {"url": "sqlite:////config/demo.sqlite", "catalog": "demo.json"}}}}}))
         box = docker("run", "-d", "--network", "host", "--read-only", "--cap-drop", "ALL",
                      "--security-opt", "no-new-privileges", *([] if demo else ["-v", f"{folder}:/config:ro"]), "-v", "/data",
                      "-e", f"PORT={PORT}", "-e", f"DEMO_KEY={KEY}", "-e", "ADMIN_KEY=admin-key", "-e", "OPENAI_API_KEY=fake",
