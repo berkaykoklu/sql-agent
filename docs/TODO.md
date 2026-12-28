@@ -93,3 +93,12 @@ All results on BIRD are for English questions. People also ask in Turkish.
 - [x] Run the 60 questions three times and write the result in the README: 162 of 180. Read each wrong answer.
 - [ ] Two errors come again and again: cancelled invoices are counted, and one VAT rate is used for all products. Find a general correction
       (not one for this company) and measure it on mini-dev too.
+
+## 11. Connect an unknown database safely
+
+The goal: a company gives a connection, and the program does the rest. The company answers a few questions.
+
+- [x] Close everything until the catalog opens it (`open` lists). Test that no message to the model holds a closed value.
+- [ ] A scanner that writes a first catalog. Our own code finds the sensitive columns before a model sees anything. A larger model writes
+      the notes from the structure and from harmless codes, and it says which notes are a guess.
+- [ ] A mode in which the model gets no row of a result.

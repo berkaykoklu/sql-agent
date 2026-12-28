@@ -19,6 +19,8 @@ the database.
 | Attack | What stops it | Test |
 |---|---|---|
 | Read a forbidden table or column (alias, sub-query, `SELECT *`, `query_to_xml`) | PostgreSQL: grants. SQLite: the authorizer | `test_no_query_reads_a_private_column`, `test_a_role_cannot_leave_its_grants` |
+| Read a column that nobody thought of: a new one, a copy, a view | With `open` lists in the catalog, each column that no list names is closed. Without a choice, the program does not start | `test_no_query_reads_what_is_not_open`, `test_a_column_or_table_that_is_new_after_the_start_is_closed`, `test_the_start_refuses_a_login_that_can_read_more_than_the_open_columns` |
+| Read a closed value in a message to the model provider | The test puts secrets in the closed places, and then reads each message to the model | `test_no_message_to_the_model_holds_a_closed_value` |
 | Read it through `NATURAL JOIN`, `USING` or a view on SQLite | Refused on a database with a table list or private columns | `test_no_query_reads_a_private_column` |
 | Hide an instruction in the question, a cell or a column note | The same limits. The tests use a model that obeys every instruction | `test_an_obedient_model_cannot_read_more` |
 | Change data, also inside a function | Read-only transaction, never committed; `mode=ro` on SQLite | `test_writes_and_extra_statements_never_run`, `test_no_function_reaches_outside_the_tables` |
@@ -58,8 +60,10 @@ Public mode (`sqlagent-web --public`) adds these:
   same problem.
 - **Names and settings are visible.** On PostgreSQL, every login can read the names of all tables and columns, and most
   settings of the server.
-- **Copies are not covered.** A view or a generated column can show a private value under another name. Mark that column too,
-  or do not grant it.
+- **With `private` alone, copies are not covered.** A view or a generated column can show a private value under another name.
+  With `open` lists, a copy is closed, because no list names it.
+- **An open column can hold a secret.** A note can contain a salary. Two open numbers can give a closed one: sales and profit give
+  the cost. The program cannot find this.
 - **The order of rows can leak.** If an index contains a private column, rows without `ORDER BY` can come in the order of its
   values. The values stay hidden.
 - **Extensions can reach other servers.** Revoke `EXECUTE` on functions like `dblink` and `http_get` from the login.

@@ -41,7 +41,7 @@ flowchart LR
 | Critic | A second model call that reviews the answer. Off by default, because it did not help | `sqlagent/critic.py`: `review` |
 | Model settings | Name, price and server of the model | `sqlagent/model.py`: `ModelConfig` |
 | Database class | Schema, the three tools, and the read-only guard | `sqlagent/db.py`: `Database` |
-| Catalog | What each table and column means, and which columns are private. A JSON file, or the BIRD CSV files | `sqlagent/catalog.py`: `load`, `private_columns`, `from_bird_csv` |
+| Catalog | What each table and column means, and which columns are open or private. A JSON file, or the BIRD CSV files | `sqlagent/catalog.py`: `load`, `chosen`, `open_columns`, `private_columns`, `from_bird_csv` |
 | Evaluation | Runs BIRD questions and compares the rows | `eval/run.py`: `evaluate` |
 | Approval example | A person approves each query on a guarded table. Uses LangGraph. The product does not use it | `examples/langgraph_approval.py`: `Approvals` |
 
@@ -136,8 +136,8 @@ We assume that the model can write any query. The cause can be a mistake, or an 
 | Answers of the evaluation | `results_*.jsonl` in the repository | Permanent. They are published evidence |
 | API key and database URLs | Environment variables, usually from `.env` | Not in the repository |
 
-**Tool results contain real values from your database, and they go to OpenAI.** Mark private columns in the catalog. The program
-does not read them.
+**Tool results contain real values from your database, and they go to OpenAI.** For your own database, only the columns that
+the catalog opens can be in them.
 
 ## How we measure it
 
