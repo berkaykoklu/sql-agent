@@ -659,7 +659,7 @@ To send no row to the model provider at all, add `"rows": "hidden"`. The scanner
   can spell a value. A text in the data can also ask the model to do this.
 - What still goes to the provider: the question, the names and types of the open columns, the number of rows of each table, and the yes or
   no of each search. If the question holds a name, the provider gets this name.
-- The Turkish wholesaler, three runs: 164 of 180 right with hidden rows, 168 with visible rows. −2.2 points, 95% CI [−7.2, +2.2].
+- The Turkish wholesaler, three runs: 166 of 180 right with hidden rows, 168 with visible rows. −1.1 points, 95% CI [−6.1, +3.3].
   No measurable difference, but 60 questions cannot show a small one.
 
 These rules are for each closed column, with `open` and with `private`:

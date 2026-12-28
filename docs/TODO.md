@@ -104,4 +104,4 @@ The goal: a company gives a connection, and the program does the rest. The compa
 - [x] A scanner that writes a first catalog: `sqlagent-scan`. Our own code finds the sensitive columns before a model sees anything. A
       larger model writes facts, guesses and questions. With the answers: 161 of 180 on the Turkish wholesaler, 133 without any note.
 - [ ] Test the scanner on a database that we did not write.
-- [x] A mode in which the model gets no row of a result: `"rows": "hidden"`. 164 of 180 on the Turkish wholesaler, 168 with visible rows.
+- [x] A mode in which the model gets no row of a result: `"rows": "hidden"`. 166 of 180 on the Turkish wholesaler, 168 with visible rows.
