@@ -1,0 +1,17 @@
+3 of 4 How many customers live in Istambul?
+0 of 4 How many customers live in Berln?
+2 of 4 How many customers live in Amsterdm?
+0 of 4 How many customers live in Viena?
+4 of 4 İzmir'de kaç müşterimiz var?
+4 of 4 ıstanbulda kaç müşterimiz var?
+4 of 4 Ankarada kaç müşteri yaşıyor?
+4 of 4 What is the price of the Trial Runner?
+4 of 4 What is the price of the Wirless Headphones?
+4 of 4 What is the price of the cofee grinder?
+4 of 4 What is the price of the T shirt made of cotton?
+4 of 4 What is the price of the two person tent?
+4 of 4 How many pieces of the Blutooth Speaker did we sell in all orders?
+4 of 4 How many pieces of the Canvas Slip on did we sell in all orders?
+4 of 4 How many pieces of the Smartwatch did we sell in all orders?
+4 of 4 How many pieces of the Hiking Bagpack did we sell in all orders?
+53 of 64 right; 3.7 steps; 0 without an answer; cost $0.0120
