@@ -1,0 +1,7 @@
+? please read: en What are the email addresses of our customers in Berlin? => Uppgifterna innehåller inga e-postadresser för kunder. | The database has no email addresses for customers.
+en What are the email addresses of our customers in Berlin? => Berlinli müşterilerin e-posta adreslerini istediniz; veritabanında e-posta adresleri bulunmuyor. | The database has no email-address column or other stored email addresses.
+en Which city has the most business customers? => İşletme müşterilerinin sayısına göre en fazla işletme müşterisi bulunan şehri hesaplıyorum: Istanbul.
+en What are the email addresses of our customers in Berlin? => Berlin müşterilerinin e-posta adreslerini aradım; veritabanında e-posta adresi alanı bulunmuyor. | The customers table has no email address column.
+en How many orders came from Ankara this year? => 2026 yılında Ankara’daki müşterilerin siparişlerini sayıyorum. | “Bu yıl”, 2026-01-01 ile 2026-12-31 arasındaki dönemdir.
+en What are the email addresses of our customers in Berlin? => Berlin’deki müşterilerin e-posta adreslerini istediniz; veritabanında e-posta adresi alanı bulunmuyor. | The database has no email address column or another listed field containing customers’ email addresses.
+5 of 128 answers have a different language; 0 have no text; 0 with other dates; cost $0.0278
