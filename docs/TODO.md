@@ -1,0 +1,73 @@
+# To do
+
+These tasks are not in a phase of `docs/ROADMAP.md`. They come from a design review on 2026-12-28.
+Each task is one branch and one small PR.
+
+## 1. Compare our loop with LangGraph
+
+Purpose: get a measured answer to "why not a framework?".
+
+- [ ] Read the current LangGraph docs.
+- [ ] On a separate branch, write only the loop (`_explore` in `sqlagent/agent.py`) with LangGraph.
+      Keep the same prompt, tools, database guard and step limit. Keep the last turn without tools.
+- [ ] Compare the requests that the two versions send. A framework can change them.
+- [ ] Run mini-dev with the two versions. Report the paired 95% CI, cost, time, lines of code and number of packages.
+- [ ] Write the result in the README, also if it is bad. Then decide if the branch merges.
+
+One mini-dev run costs about $0.70. Two runs cost more than $1, so they need approval.
+
+## 2. Correct the MySQL claim
+
+The README says that `Database` works on MySQL. A clean install does not have the driver (`pymysql`), so it fails.
+
+- [ ] Remove MySQL support and the claim, or add the driver and a test on a real server.
+
+## 3. Show table descriptions in the map
+
+The model sees a table description only after it opens the table. It must see it when it selects a table.
+
+- [ ] Add a test for table descriptions. There is none now.
+- [ ] Show the description in `overview()`. Without a description, the prompt must not change.
+- [ ] Write the descriptions from the schema only. Do not look at questions or reference queries.
+- [ ] Measure on mini-dev without the hint. The expected gain is small: 2 to 3 points is a rough estimate, not a result.
+
+## 4. Decide about the critic
+
+It is off by default. On the held-out set it corrected 2 answers and broke 5.
+
+- [ ] Delete it, or keep it so that readers can repeat the result.
+
+## 5. Update the architecture document
+
+- [ ] `docs/ARCHITECTURE.md` and `docs/architecture.html` show PRs #9 to #17 as open. They are merged.
+
+## 6. Find values that are written differently
+
+`column_values` finds only values that contain the search text. On SQLite, the search `Yıldız` does not find
+`Yildiz` or `YILDIZ`, and a search with a typing error finds nothing. The model can search again, but it may not.
+
+- [ ] Write tests first: Turkish letters (`ı`, `İ`, `ş`, `ğ`), capital letters and one typing error.
+- [ ] When the search finds nothing, return the most similar values (fuzzy search).
+      Compare the options for SQLite and PostgreSQL (for example `pg_trgm`) before you select one.
+- [ ] Check the time on a column with many different values.
+- [ ] This changes a tool output. Measure it on mini-dev before the merge.
+
+## 7. Masked views
+
+Now a private column is fully closed. A masked view can show a safe part, for example the last two digits.
+
+- [ ] Study first: what a PostgreSQL view is, and whose rights it uses to read the table
+      (the owner by default, or the caller with `security_invoker`).
+- [ ] Try it by hand: a table with an ID number, a view that masks it, and a login that can read only the view.
+- [ ] Add an example to `scripts/pg_roles.sql` and a test: the login reads the view, but not the table.
+- [ ] Check that the start-up check for private columns accepts a masked view and still refuses an open one.
+
+## 8. Check the grants again while the program runs
+
+The program checks at the start only that a login cannot read a private column. A wrong grant after the start stays
+unseen until the next start (`docs/SECURITY.md`).
+
+- [ ] Write a test first: open the database, give a wrong grant, and expect that the next check refuses it.
+- [ ] Select when to check: at a fixed interval, or before each question. Measure the added time.
+- [ ] When a check fails, close that database for questions and write the reason to the log (fail closed).
+- [ ] Update the known limits in `docs/SECURITY.md`.
