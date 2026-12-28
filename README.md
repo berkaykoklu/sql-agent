@@ -321,6 +321,32 @@ uv run --env-file .env sqlagent-web --public public.json
   [Watch the server](#watch-the-server).
 - There are no sessions that can expire. To close the access of a role, change its key and start the server again.
 
+### The path to the answer
+
+Below each answer, the page draws the path of the data: rows of the real tables, which rows belong together, and how many rows stay
+after each step. Each step shows the table before it and the table that it makes: the joined table, the groups, the sorted groups.
+The steps play one after the other, and a person can select one. A query with other queries inside it becomes
+several parts.
+
+![The steps, and the joined rows with lines to the table of the groups](docs/path.png)
+
+- A program makes the picture from the SQL (`sqlagent/path.py`). The model does not see it, so it costs nothing.
+- Each row and each number comes from the database, through the same guard as the answer. A private column cannot be in it.
+- It comes after the answer, so nobody waits for it. It has 3 seconds. When the time is over, some numbers are missing.
+- It shows what the query did. It does not show that the query is right. But a filter that removes no row is easy to see.
+
+We drew all 5,678 different queries of the published results that run (`scripts/check_path.py`, no model calls):
+
+| | Queries |
+|---|---|
+| Complete | 5,610 (98.8%) |
+| A number is missing, because the time was over | 40 (0.7%) |
+| No picture | 28 (0.5%) |
+| A number that does not agree with the real result | 0 |
+
+1,036 of these queries have another query inside. Half of the pictures took 0.02 s or less, and 95% took 0.76 s or less. The check
+compares the last step of each part with its rows, and the last part with the real result. It does not check the steps before them.
+
 ### Where does the time go?
 
 The page shows the time of each step. It divides the time between the model and our side (the database and the program). On a

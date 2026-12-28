@@ -27,6 +27,7 @@ import sqlagent.db as dbmod
 from sqlagent.agent import agent, dates_agree
 from sqlagent.db import Database, QueryError, bird
 from sqlagent.model import LUNA
+from sqlagent.path import path
 from sqlagent.sources import sources as sources_of
 from sqlagent.web.monitor import POLICY
 from sqlagent.web.public import MAX_BODY, Public, Question, Refused
@@ -194,7 +195,7 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
             loop.call_soon_threadsafe(events.put_nowait, item)
 
         def work():
-            start, outcome = time.monotonic(), "failed"
+            start, outcome, answer = time.monotonic(), "failed", None
             try:
                 client = Question(public, role, client_factory()) if public else client_factory()
                 watch = Stopwatch(client)
@@ -210,7 +211,8 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                          "dates_agree": dates_agree(r.reading, r.sql) or not r.sql, "cost": r.cost,
                          "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": [], "sources": None}
                 try:
-                    final["columns"], final["rows"] = db.fetch(r.sql) if r.sql.strip() else ([], [])
+                    final["columns"], rows = db.fetch(r.sql) if r.sql.strip() else ([], [])
+                    final["rows"], answer = rows, (r.sql, rows) if r.sql.strip() else None
                     final["sources"] = sources_of(r.sql, db)
                     outcome = "no_answer" if r.no_answer else "answered" if r.sql.strip() else "failed"
                 except QueryError as e:
@@ -225,9 +227,16 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                 send(("error", {"message": message}))
             finally:
                 if public:
-                    public.done(role)
                     public.record(role, outcome, time.monotonic() - start)
-                send(None)
+                try:  # the visitor has the answer now, so the picture can take some time, and it can fail
+                    if answer and (drawn := path(answer[0], db, answer[1])):
+                        send(("path", drawn))
+                except Exception:
+                    logging.getLogger(__name__).exception("no picture")
+                finally:
+                    if public:
+                        public.done(role)
+                    send(None)
 
         threading.Thread(target=work, daemon=True).start()
 

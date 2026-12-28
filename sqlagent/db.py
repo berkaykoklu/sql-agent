@@ -237,13 +237,14 @@ class Database:
             raw.set_authorizer(None)
 
     def _query(self, statement, limit: int | None = None,
-               keep: int | None = None) -> tuple[list[str], list[tuple], int]:
+               keep: int | None = None, timeout: float | None = None) -> tuple[list[str], list[tuple], int]:
+        timeout = self.timeout if timeout is None else timeout
         if isinstance(statement, str):
             if self.kind != "sqlite":
                 check_single_select(statement)  # SQLite has the authorizer and its driver runs one statement only
             elif (self._private or self._scope is not None) and _SILENT_JOIN.search(statement):
                 raise QueryError("NATURAL JOIN and USING are not allowed on this database; use JOIN ... ON")
-        deadline = time.monotonic() + self.timeout
+        deadline = time.monotonic() + timeout
         try:
             conn = self.engine.connect()
         except SQLAlchemyError as e:  # the text names the server and the login, and the web UI shows each tool output
@@ -256,7 +257,7 @@ class Database:
                 # never committed: a read-only transaction can call pg_notify(), which sends its message at commit
                 with self._guard(conn, deadline):
                     if self.kind == "postgresql":
-                        conn.exec_driver_sql(f"SET LOCAL statement_timeout = {int(self.timeout * 1000)}")
+                        conn.exec_driver_sql(f"SET LOCAL statement_timeout = {max(1, int(timeout * 1000))}")
                     if isinstance(statement, str) and limit is not None and self.kind == "postgresql":
                         # execute() loads every row before the first one can be read; stream() stops the query on close
                         raw = conn.connection.driver_connection
@@ -301,9 +302,9 @@ class Database:
     def execute(self, sql: str) -> list[tuple]:
         return self._rows(sql)
 
-    def fetch(self, sql: str, limit: int = 50) -> tuple[list[str], list[list]]:
+    def fetch(self, sql: str, limit: int = 50, timeout: float | None = None) -> tuple[list[str], list[list]]:
         """Column names and the first rows, JSON-ready, for the result table in the web UI."""
-        columns, rows, _ = self._query(sql, limit)
+        columns, rows, _ = self._query(sql, limit, timeout=timeout)
         return columns, [[_plain(v) for v in r] for r in rows]
 
     def run(self, sql: str) -> str:
