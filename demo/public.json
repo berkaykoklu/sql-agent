@@ -1,0 +1,28 @@
+{
+ "spending_file": "/data/spending.sqlite",
+ "roles": {
+  "demo": {
+   "key": "$DEMO_KEY",
+   "usd_per_day": 0.5,
+   "questions_per_minute": 6,
+   "databases": {
+    "shop": {
+     "url": "sqlite:////config/shop.sqlite",
+     "catalog": "shop.json",
+     "examples": [
+      "How many orders were delivered in 2026?",
+      "Which product category brings the most revenue, without cancelled orders?",
+      "What are the 3 products with the most returned pieces?",
+      "What is the most common reason for returning shoes?",
+      "How many orders did we get in each month of 2026?",
+      "Which city has the most business customers?",
+      "What percentage of the orders in the app was cancelled?",
+      "How many customers never placed an order?",
+      "What are the email addresses of our customers in Berlin?",
+      "Which supplier delivers our shoes?"
+     ]
+    }
+   }
+  }
+ }
+}

@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import Lock
 from time import monotonic
 from types import SimpleNamespace
+from typing import Annotated
 
 from fastapi import HTTPException
 from fastapi.security import HTTPBasicCredentials
@@ -38,6 +39,7 @@ class _Source(_Strict):
     url: str
     tables: list[str] | None = None
     catalog: Path | None = None
+    examples: list[Annotated[str, Field(max_length=200)]] = Field([], max_length=12)  # questions that the page offers
 
 
 class _Role(_Strict):

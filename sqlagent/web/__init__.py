@@ -112,10 +112,12 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
     @app.post("/api/connect")
     def connect(body: Connect, role: str = Depends(visitor)):
         if public:
-            db = public.databases[role].get(body.source or "")
+            name = body.source or ""
+            db = public.databases[role].get(name)
             if db is None or body != Connect(source=body.source):
                 raise HTTPException(400, "choose a database from the list")
-            return {"session": body.source, "schema": db.schema_map()}
+            examples = public.roles[role].databases[name].examples
+            return {"session": name, "schema": db.schema_map(), "examples": examples}
         try:
             db = _open(body)
             schema = db.schema_map()

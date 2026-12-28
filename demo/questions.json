@@ -1,0 +1,20 @@
+{
+ "How many orders were delivered in 2026?":
+  "SELECT count(*) FROM orders WHERE status = 'D' AND order_date LIKE '2026%'",
+ "Which product category brings the most revenue, without cancelled orders?":
+  "SELECT p.category FROM order_items i JOIN products p ON p.product_id = i.product_id JOIN orders o ON o.order_id = i.order_id WHERE o.status <> 'X' GROUP BY p.category ORDER BY sum(i.quantity * i.unit_price) DESC LIMIT 1",
+ "What are the 3 products with the most returned pieces?":
+  "SELECT p.name FROM returns r JOIN products p ON p.product_id = r.product_id GROUP BY p.product_id ORDER BY sum(r.quantity) DESC LIMIT 3",
+ "What is the most common reason for returning shoes?":
+  "SELECT r.reason FROM returns r JOIN products p ON p.product_id = r.product_id WHERE p.category = 'Shoes' GROUP BY r.reason ORDER BY count(*) DESC LIMIT 1",
+ "How many orders did we get in each month of 2026?":
+  "SELECT count(*) FROM orders WHERE order_date LIKE '2026%' GROUP BY substr(order_date, 1, 7)",
+ "Which city has the most business customers?":
+  "SELECT city FROM customers WHERE segment = 'business' GROUP BY city ORDER BY count(*) DESC LIMIT 1",
+ "What percentage of the orders in the app was cancelled?":
+  "SELECT 100.0 * sum(status = 'X') / count(*) FROM orders WHERE channel = 'app'",
+ "How many customers never placed an order?":
+  "SELECT count(*) FROM customers c WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id)",
+ "What are the email addresses of our customers in Berlin?": null,
+ "Which supplier delivers our shoes?": null
+}

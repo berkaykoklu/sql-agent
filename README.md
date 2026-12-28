@@ -281,7 +281,7 @@ uv run --env-file .env sqlagent-web --public public.json
 - A role can open only the databases in its list. A visitor cannot enter a URL.
 - `$NAME` reads an environment variable. The server does not start if a key or the URL of a database server is in the
   file. Make a key with `openssl rand -hex 32`.
-- `tables` and `catalog` are optional.
+- `tables`, `catalog` and `examples` are optional. `examples` is a list of questions that the page offers.
 - When the model cost of a role reaches its `usd_per_day`, the server stops its questions until the next day (UTC). Keep
   `spending_file` on a disk that survives a restart. Set a monthly limit at the model provider too.
 - Put the server behind a proxy with HTTPS, because the browser sends the key with each request. If the proxy is on the
@@ -304,6 +304,22 @@ docker run --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.
 - Run one container. Each container counts the questions of each minute alone.
 - The server speaks HTTP. For other people, put it behind a proxy with HTTPS.
 - `scripts/check_image.py` starts the image with a fake model and checks it from outside. CI runs it on each pull request.
+
+### Try the demo
+
+`demo/` has an invented online shop: 1,200 customers, 6,000 orders and their returns. A random generator made all rows, so it
+has no personal data. The names and the email addresses of the customers are private columns, to show how the program hides them.
+
+```bash
+python3 demo/make_demo.py
+export DEMO_KEY=$(openssl rand -hex 32); echo "$DEMO_KEY"
+docker run --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8000:8000 \
+  -v "$PWD/demo:/config:ro" -v sql-agent-data:/data --env-file .env -e DEMO_KEY sql-agent
+```
+
+Open http://127.0.0.1:8000. The name is `demo` and the password is the key. The page offers 10 example questions. Two of them have
+no answer in the data, so the agent must say so. `demo/check.py` asks all of them to the real model, and CI runs it when the
+agent changes.
 
 ### A person approves a query
 
