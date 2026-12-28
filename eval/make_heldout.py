@@ -32,10 +32,15 @@ def heldout(dev: list[dict], minidev: list[dict], quotas: dict[str, int], seed: 
 def main() -> None:
     p = argparse.ArgumentParser(description="Sample BIRD dev questions that are not in mini-dev")
     p.add_argument("dev_json")
+    p.add_argument("--exclude", nargs="*", default=[], help="question files that are already used")
     p.add_argument("--out", default="data/heldout_300.json")
+    for difficulty, n in QUOTAS.items():
+        p.add_argument(f"--{difficulty}", type=int, default=n, help="number of questions")
     a = p.parse_args()
-    picked = heldout(json.loads(Path(a.dev_json).read_text()), json.loads(QUESTIONS.read_text()), QUOTAS)
-    Path(a.out).write_text(json.dumps(picked, indent=1))
+    used = [q for path in (QUESTIONS, *a.exclude) for q in json.loads(Path(path).read_text())]
+    picked = heldout(json.loads(Path(a.dev_json).read_text()), used, {d: getattr(a, d) for d in QUOTAS})
+    with Path(a.out).open("x") as f:  # never replace a set
+        json.dump(picked, f, indent=1)
     print(f"{len(picked)} questions -> {a.out}")
 
 

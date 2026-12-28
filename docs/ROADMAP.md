@@ -77,10 +77,9 @@ Known gaps:
   - Use about 40 of those 87 questions, from small databases. Run them 3 times on `main` to learn the normal number of
     failures. Set the limit from that measurement.
   - Estimated cost: about $0.05 for each PR. Run it only when agent, prompt or database code changes. Set a limit on the API key.
-- [ ] Add a second held-out set for the final comparison. Take unused BIRD dev questions with `eval/make_heldout.py`.
+- [x] Add a second held-out set for the final comparison. Take unused BIRD dev questions with `eval/make_heldout.py`.
   All challenging questions are already used, so this set has only simple and moderate questions. Write that down.
-  - The script excludes only mini-dev. Make it exclude `data/heldout_300.json` too. A test draw with another seed
-    had 120 of 300 questions from the first set. 735 questions are unused: 626 simple and 109 moderate.
+  - Done: `data/heldout_2.json`, 300 questions. 435 simple questions stay unused.
 - [ ] Add a test that fails if a training question or database is also in BIRD dev.
 
 **Done when:** a PR that breaks the prompt on purpose fails CI, and a PR that changes only docs costs $0.
