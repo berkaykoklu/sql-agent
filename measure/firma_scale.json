@@ -1,0 +1,73 @@
+{
+ "open": "all",
+ "rules": [
+  "Net satış (ciro) = iptal = 0 olan satış faturaları (tur = 'S') eksi iptal = 0 olan iade faturaları (tur = 'I').",
+  "Net satış KDV hariç raporlanır; fatura_satir.birim_fiyat KDV hariçtir.",
+  "Açık alacağa yalnızca iptal = 0 olan satış faturaları (tur = 'S') girer; iadeler düşülmez.",
+  "Açık alacakta tahsilat.tutar, faturanın KDV dahil tutarından düşülür.",
+  "Açık alacakta bütün tahsilatlar düşülür, tarihine bakılmaz.",
+  "tahsilat.tutar TL cinsindendir.",
+  "Dövizli tutar TL'ye çevrilirken fatura.kur ile çarpılır.",
+  "Geçmiş faturalarda da stok.kdv_orani kullanılır.",
+  "hedef.hedef_tutar TL'dir.",
+  "hedef.donem için satış fatura.tarih alanına göre gruplanır."
+ ],
+ "tables": {
+  "cari": {
+   "description": "Her satır bir cari hesabı gösterir.",
+   "columns": {
+    "kayit_tarihi": "YYYY-MM-DD biçiminde metin.",
+    "temsilci_id": "personel.personel_id ile eşleşir; temsilcinin şubesi için personel.sube_kodu kullanılır."
+   }
+  },
+  "fatura": {
+   "description": "Her satır bir fatura başlığını gösterir.",
+   "columns": {
+    "tarih": "YYYY-MM-DD biçiminde metin.",
+    "vade_tarihi": "YYYY-MM-DD biçiminde metin.",
+    "doviz": "Faturalarda görülen para birimi kodları: EUR, TRY, USD."
+   }
+  },
+  "fatura_satir": {
+   "description": "Her satır bir fatura kalemidir; fiyat KDV hariçse indirimli KDV'li tutar = miktar × birim_fiyat × (1 − iskonto_orani/100.0) × (1 + stok.kdv_orani/100.0).",
+   "columns": {
+    "iskonto_orani": "numbers up to 100, not parts of 1; a percent must be divided by 100.0"
+   }
+  },
+  "hedef": {
+   "description": "Her satır bir şubenin aylık hedefini gösterir.",
+   "columns": {
+    "donem": "YYYYMM biçiminde metin; YYYY-MM-DD biçimindeki tarihle doğrudan eşleşmez."
+   }
+  },
+  "personel": {
+   "description": "Her satır bir personel kaydını gösterir.",
+   "columns": {
+    "ise_giris": "YYYY-MM-DD biçiminde metin.",
+    "yonetici_id": "Aynı tablodaki personel_id ile eşleşir; kayıtların yaklaşık %1'inde boştur."
+   },
+   "private": [
+    "maas"
+   ]
+  },
+  "stok": {
+   "description": "Her satır bir stok kalemini gösterir.",
+   "columns": {
+    "pasif": "Gözlenen tek değer 0; pasif kayıt örneği yok.",
+    "kdv_orani": "numbers up to 100, not parts of 1; a percent must be divided by 100.0"
+   }
+  },
+  "sube": {
+   "description": "Her satır bir şubeyi gösterir.",
+   "columns": {}
+  },
+  "tahsilat": {
+   "description": "Her satır bir faturaya bağlı tahsilat kaydını gösterir.",
+   "columns": {
+    "fatura_no": "fatura.fatura_no ile eşleşir. Satır ve tahsilat tutarlarının katlanmaması için iki tabloyu ayrı ayrı fatura bazında toplayıp birleştirin.",
+    "tarih": "YYYY-MM-DD biçiminde metin.",
+    "tutar": "Bu tabloda ayrı bir döviz ya da kur alanı listelenmemiştir; tutarı fatura bakiyesinden düşmeden önce para birimini doğrulayın."
+   }
+  }
+ }
+}

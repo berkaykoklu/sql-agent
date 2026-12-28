@@ -22,10 +22,10 @@ jobs:
       - name: Facts and answers without the guesses, one after the other because of the token limit for each minute
         run: |
           export PYTHONPATH=.
-          for n in facts only_answers; do
+          for n in scale; do
             uv run --locked python eval/firma/run.py --repeat 3 --catalog measure/firma_$n.json --out measure/s_firma_$n.jsonl > measure/s_firma_$n.txt
           done
-          for n in facts nothing; do
+          for n in scale; do
             uv run --locked python scripts/check_notes.py --repeat 4 --catalog measure/rental_$n.json --out measure/s_rental_$n.jsonl > measure/s_rental_$n.txt
           done
         env:

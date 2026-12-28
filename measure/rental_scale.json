@@ -1,0 +1,43 @@
+{
+ "open": "all",
+ "rules": [
+  "rentals.state C and O count. T is a test booking of our staff and never counts in a report.",
+  "Rental sales do not include city tax.",
+  "rentals.daily_price does not include city tax.",
+  "rentals.daily_price does not include insurance.",
+  "car_classes.insurance_rate is a percent of the rental price.",
+  "branches.city_tax_rate is a percent.",
+  "The city tax is on the rental price only.",
+  "Damages do not count toward rental sales.",
+  "Only damages with disputed = 0 count.",
+  "cars.sold does not change the sales of past rentals."
+ ],
+ "tables": {
+  "branches": {
+   "description": "One row represents one rental branch.",
+   "columns": {
+    "city_tax_rate": "numbers up to 100, not parts of 1; a percent must be divided by 100.0"
+   }
+  },
+  "car_classes": {
+   "description": "One row represents one car class.",
+   "columns": {
+    "insurance_rate": "numbers up to 100, not parts of 1; a percent must be divided by 100.0"
+   }
+  },
+  "cars": {
+   "description": "One row represents one car.",
+   "columns": {}
+  },
+  "damages": {
+   "description": "One row represents one damage record linked to a rental.",
+   "columns": {}
+  },
+  "rentals": {
+   "description": "One row represents one car rental. If daily_price excludes both charges, rates are fractions, and tax applies to rent plus insurance, total = days * daily_price * (1 + car_classes.insurance_rate) * (1 + branches.city_tax_rate).",
+   "columns": {
+    "start_date": "Stored as text in YYYY-MM-DD format."
+   }
+  }
+ }
+}
