@@ -1,0 +1,43 @@
+name: Measure
+# one paid run, about $0.25; this branch is not for main
+on:
+  push:
+    branches: [measure-hidden]
+permissions:
+  contents: write # it adds the result file to this branch; that commit starts no new run
+concurrency: measure
+jobs:
+  measure:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: new # it holds the secret OPENAI_KEY
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install
+        run: uv sync --locked
+      - name: The invented company with hidden rows
+        run: |
+          mkdir -p measure
+          python3 - <<'E'
+          import json
+          c = json.load(open("eval/firma/catalog.json"))
+          codes = {"cari": ["sektor", "aktif", "il"], "fatura": ["tur", "doviz", "iptal"], "personel": ["gorev"], "stok": ["birim", "kdv_orani", "pasif"], "tahsilat": ["yontem"]}
+          for t, columns in codes.items():
+              c["tables"][t]["values"] = columns
+          json.dump(c | {"open": "all", "rows": "hidden"}, open("measure/catalog_hidden.json", "w"), ensure_ascii=False, indent=1)
+          E
+          PYTHONPATH=. uv run --locked python eval/firma/run.py --repeat 3 --catalog measure/catalog_hidden.json --out measure/firma_hidden.jsonl > measure/firma_hidden.txt
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
+      - name: Keep the result
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add measure
+          git commit -m "Result of the measurement"
+          git push
