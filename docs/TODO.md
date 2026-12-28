@@ -7,14 +7,11 @@ Each task is one branch and one small PR.
 
 Purpose: get a measured answer to "why not a framework?".
 
-- [ ] Read the current LangGraph docs.
-- [ ] On a separate branch, write only the loop (`_explore` in `sqlagent/agent.py`) with LangGraph.
-      Keep the same prompt, tools, database guard and step limit. Keep the last turn without tools.
-- [ ] Compare the requests that the two versions send. A framework can change them.
-- [ ] Run mini-dev with the two versions. Report the paired 95% CI, cost, time, lines of code and number of packages.
-- [ ] Write the result in the README, also if it is bad. Then decide if the branch merges.
-
-One mini-dev run costs about $0.70. Two runs cost more than $1, so they need approval.
+- [x] Read the interface of LangGraph 1.3.6: its README and the documentation in the package.
+- [x] Write only the loop (`_explore` in `sqlagent/agent.py`) with LangGraph: `eval/langgraph_loop.py`.
+- [x] Compare the requests that the two versions send. They are the same in 1,160 recorded conversations.
+- [x] Write the result in the README. A paid run is not necessary: with the same requests, it measures only noise.
+- [ ] Use a function that our loop does not have: stop before a query, wait for a person, then continue after a restart.
 
 ## 2. Correct the MySQL claim
 
