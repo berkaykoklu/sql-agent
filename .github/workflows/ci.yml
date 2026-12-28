@@ -50,6 +50,7 @@ jobs:
     # a fork does not get the API key
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    environment: new # it holds the secret OPENAI_KEY
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,7 +76,7 @@ jobs:
         # 10 runs of the unchanged agent had 0 to 3 wrong answers; the second try repeats only questions without an answer,
         # for example after a rate limit
         run: |
-          test -n "$OPENAI_API_KEY" || { echo "::error::Add the repository secret OPENAI_KEY"; exit 1; }
+          test -n "$OPENAI_API_KEY" || { echo "::error::Add the secret OPENAI_KEY to the environment new"; exit 1; }
           gate() { uv run --locked python eval/run.py --questions eval/gate.json --no-hint --out data/gate.jsonl --max-wrong 5; }
           rm -f data/gate.jsonl
           gate || gate
