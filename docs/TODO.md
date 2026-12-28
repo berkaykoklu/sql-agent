@@ -40,3 +40,14 @@ It is off by default. On the held-out set it corrected 2 answers and broke 5.
 ## 5. Update the architecture document
 
 - [ ] `docs/ARCHITECTURE.md` and `docs/architecture.html` show PRs #9 to #17 as open. They are merged.
+
+## 6. Find values that are written differently
+
+`column_values` finds only values that contain the search text. On SQLite, the search `Yıldız` does not find
+`Yildiz` or `YILDIZ`, and a search with a typing error finds nothing. The model can search again, but it may not.
+
+- [ ] Write tests first: Turkish letters (`ı`, `İ`, `ş`, `ğ`), capital letters and one typing error.
+- [ ] When the search finds nothing, return the most similar values (fuzzy search).
+      Compare the options for SQLite and PostgreSQL (for example `pg_trgm`) before you select one.
+- [ ] Check the time on a column with many different values.
+- [ ] This changes a tool output. Measure it on mini-dev before the merge.
