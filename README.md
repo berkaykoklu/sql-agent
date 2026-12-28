@@ -597,6 +597,27 @@ The model provider gets values of each open column. So everything in your own da
 - An open text column can hold a secret in one of its values, for example in a note. Do not open such a column.
 - PostgreSQL: the login must not read more than the open columns. If it can, the program does not start.
 
+You do not have to write this file from nothing. `sqlagent-scan` writes the first version:
+
+```bash
+uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db" --out catalog.json --language Turkish
+```
+
+1. Our own code reads the first 10,000 rows of each table on your computer. It closes each column that looks sensitive: by its name (in
+   English and Turkish), by its values (email, phone, IBAN, long numbers), and as a copy of such a column. Free text and names stay closed too.
+2. The program shows the full text for the larger model (`gpt-6.2-sol`), and asks you before it sends the text. The text has the table
+   names, the open columns, their types, and the values of codes such as `S` and `R`. It has no rows and no name of a closed column.
+3. The model writes the notes, says which notes are a guess, and asks 10 questions at most. It cannot open a column.
+4. Read `catalog.review.md`. Decide which columns to open or close, correct the guesses, and write your answers in `rules`:
+
+```json
+{"rules": ["Sales are without tax and minus returns."], "tables": {}}
+```
+
+- The scan of 8 tables cost $0.02. After it, the model that answers the questions is the same small one.
+- The code cannot know every secret. `x7` can hold a salary, and a first name can look like a code. So read the text before you agree.
+- The PostgreSQL grants for the login of the agent are at the end of the review page. Scan with a login that can read more.
+
 These rules are for each closed column, with `open` and with `private`:
 
 - SQLite: the program refuses each query that reads the column, also through an alias or `SELECT *`. It also refuses
