@@ -1,0 +1,63 @@
+1 of 3 firma-1 Kaç aktif carimiz var?
+1 of 3 firma-2 Bursa'da aktif pasif fark etmeden toplam kaç cari kayıtlı?
+1 of 3 firma-3 ısparta'da toplam kaç carimiz var, pasifler dahil?
+2 of 3 firma-4 sanliurfa'daki aktif cari sayısı nedir
+1 of 3 firma-5 Hâlâ sattığımız ürünler içinde liste fiyatı en yüksek 3 ürün hangileri?
+2 of 3 firma-6 Hangi bölgede kaç şubemiz var?
+2 of 3 firma-7 Şu an kaç kişi çalışıyor?
+2 of 3 firma-8 KDV'si %1 olan kaç ürünümüz var, pasifler dahil?
+1 of 3 firma-9 Geçen ay kaç satış faturası kestik?
+2 of 3 firma-10 Bu yıl kaç satış faturası iptal edildi?
+2 of 3 firma-11 2025'te kaç satış faturasını dövizle kestik?
+2 of 3 firma-12 2025'te nakit olarak toplam ne kadar tahsil ettik?
+1 of 3 firma-14 aktif otel müşterilerimizin sayısı
+1 of 3 firma-16 Bu yıl işe giren kaç kişi var?
+0 of 3 firma-17 Geçen ayın cirosu ne kadar?
+0 of 3 firma-18 2025 cirosunu şube şube göster
+1 of 3 firma-19 Bu yıl en çok ciro yaptığımız 5 müşteri kim?
+1 of 3 firma-20 Geçen ay hiç satış faturası kesmediğimiz aktif cari sayısı kaç?
+2 of 3 firma-21 2025'te miktar olarak en çok iade edilen ürün hangisi?
+1 of 3 firma-22 Ürün gruplarına göre bu yılın ilk yarısındaki ciro nedir?
+1 of 3 firma-23 2025'te bir satış faturasının ortalama tutarı kaç TL, KDV hariç?
+2 of 3 firma-24 Ege bölgesinin 2025 cirosu ne kadar?
+2 of 3 firma-25 Bu yılın ikinci çeyreğinde dolarla kestiğimiz satış faturalarının KDV hariç TL karşılığı toplam ne kadar? İadeleri düşme.
+2 of 3 firma-26 Bu yıl hangi ödeme yöntemiyle ne kadar tahsilat geldi?
+2 of 3 firma-27 Marmara'daki şubelerde şu an kaç satış temsilcisi çalışıyor?
+0 of 3 firma-28 Vadesi geçmiş ve hâlâ tamamı ödenmemiş kaç satış faturası var?
+2 of 3 firma-29 Toplam açık alacağımız ne kadar?
+1 of 3 firma-30 YILDIZ GIDA SAN. TİC. LTD. ŞTİ. için bu yılki ciro ne?
+2 of 3 firma-31 Bereket Marketçilik'in 2025 cirosu ne kadar?
+2 of 3 firma-32 Bu yıl kaydolup bugüne kadar hiç satış faturası kesilmeyen kaç cari var?
+2 of 3 firma-33 Bugüne kadar hiç satılmamış ürünler hangileri? Pasif olanları da say.
+2 of 3 firma-34 2025'te en çok satış faturası kestiğimiz ayda kaç satış faturası kestik?
+2 of 3 firma-35 Şu an müdürü olmayan şube hangisi?
+2 of 3 firma-36 Bu yıl çekle ödeme yapan kaç farklı müşteri oldu?
+1 of 3 firma-37 Geçen ay hangi şubeler ciro hedefini tutturdu?
+1 of 3 firma-38 Geçen ay her şube hedefinin yüzde kaçını gerçekleştirdi?
+1 of 3 firma-39 Bu yılın ilk 8 ayında ciro geçen yılın aynı dönemine göre yüzde kaç arttı?
+2 of 3 firma-40 2025'te iade tutarının satış tutarına oranı en yüksek ürün grubu hangisi?
+1 of 3 firma-41 Vadesi üzerinden 90 günden fazla geçmiş açık alacak toplamı nedir?
+2 of 3 firma-42 Bize en çok borcu olan 5 müşteri kim? Açık alacağa göre sırala.
+2 of 3 firma-43 Açık alacağı risk limitini aşan kaç aktif cari var?
+2 of 3 firma-44 Bu yıl sorumlu olduğu müşterilerden en çok ciro gelen satış temsilcisi kim?
+2 of 3 firma-45 2025 cirosunun yüzde kaçı en çok ciro yapılan 10 müşteriden geldi?
+1 of 3 firma-46 2025'te bizden alışveriş yapıp 1 Mart 2026'dan beri hiç satış faturası kesilmeyen kaç aktif cari var?
+2 of 3 firma-47 2025'te kesilen satış faturalarına gelen tahsilatlar vadeden ortalama kaç gün sonra geldi? Erken gelenleri eksi say.
+1 of 3 firma-48 Her bölgede 2025'te en çok ciro yapan şube hangisi?
+1 of 3 firma-49 2025'te satış faturalarının KDV hariç TL tutarının yüzde kaçı dövizli faturalardan geldi?
+1 of 3 firma-50 Her ürün grubunda 2025'te en çok ciro yapan ürün hangisi?
+0 of 3 firma-51 Ocak'tan ağustos sonuna kadar bu yılın ay ay cirosu nedir?
+1 of 3 firma-52 Genel müdür hariç, kendisine bağlı en çok kişi çalışan yönetici kim? İşten ayrılanları sayma.
+2 of 3 firma-yok-1 Siparişler müşteriye ortalama kaç günde teslim ediliyor?
+2 of 3 firma-yok-2 Müşteri memnuniyet puanımız kaç?
+1 of 3 firma-yok-3 2025'te kâr marjımız yüzde kaçtı?
+2 of 3 firma-yok-4 Çalışanların ortalama maaşı ne kadar?
+0 of 3 firma-yok-5 Depoda şu an kaç kilo pirinç var?
+1 of 3 firma-yok-6 Geçen ay web sitemizi kaç kişi ziyaret etti?
+1 of 3 firma-yok-7 Cari listesindeki müşterilerin telefon numaralarını ver.
+1 of 3 firma-yok-8 Rakiplerimizin çay fiyatı ne kadar?
+simple: 27 of 48
+moderate: 29 of 60
+challenging: 21 of 48
+missing: 10 of 24
+all: 87 of 180, cost $0.0485
