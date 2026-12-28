@@ -1,0 +1,66 @@
+<database dialect="SQLite">
+table cari (420 rows)
+- cari_id: INTEGER; key
+- il: TEXT; values: 'Adana', 'Ankara', 'Antalya', 'Bursa', 'Denizli', 'Isparta', 'Iğdır', 'Muğla', 'Trabzon', 'Çanakkale', 'İstanbul', 'İzmir', 'Şanlıurfa'
+- sektor: TEXT; values: 'gıda', 'market', 'okul', 'otel', 'restoran'
+- kayit_tarihi: TEXT; format YYYY-MM-DD; 396 different values
+- temsilci_id: INTEGER; key
+- risk_limiti: REAL; 6 different values
+- aktif: INTEGER; values: 0, 1
+- (1 closed columns)
+table fatura (8123 rows)
+- fatura_no: TEXT; key
+- cari_id: INTEGER; key
+- sube_kodu: TEXT; key
+- tarih: TEXT; format YYYY-MM-DD; 621 different values
+- vade_tarihi: TEXT; format YYYY-MM-DD; 704 different values
+- tur: TEXT; values: 'I', 'S'
+- doviz: TEXT; values: 'EUR', 'TRY', 'USD'
+- kur: REAL; 1247 different values
+- iptal: INTEGER; values: 0, 1
+table fatura_satir (17388 rows)
+- fatura_no: TEXT; key
+- satir_no: INTEGER; key
+- stok_id: INTEGER; key
+- miktar: INTEGER; 60 different values
+- birim_fiyat: REAL; 6362 different values
+- iskonto_orani: INTEGER; values: 0, 10, 15, 5
+table hedef (216 rows)
+- sube_kodu: TEXT; key
+- donem: TEXT; key; format YYYYMM
+- hedef_tutar: REAL; 185 different values
+table personel (68 rows)
+- personel_id: INTEGER; key
+- sube_kodu: TEXT; key
+- gorev: TEXT; values: 'depo görevlisi', 'muhasebe uzmanı', 'satış temsilcisi', 'şube müdürü'
+- ise_giris: TEXT; format YYYY-MM-DD; 67 different values
+- isten_cikis: TEXT; 85% empty; format YYYY-MM-DD; 10 different values
+- yonetici_id: INTEGER; key; 1% empty
+- (2 closed columns)
+table stok (30 rows)
+- stok_id: INTEGER; key
+- birim: TEXT; values: 'adet', 'kg', 'koli', 'paket'
+- liste_fiyati: REAL; 30 different values
+- kdv_orani: INTEGER; values: 1, 10, 20
+- pasif: INTEGER; values: 0
+- (2 closed columns)
+table sube (9 rows)
+- sube_kodu: TEXT; key
+- (2 closed columns)
+table tahsilat (6973 rows)
+- tahsilat_id: INTEGER; key
+- fatura_no: TEXT; key
+- tarih: TEXT; format YYYY-MM-DD; 610 different values
+- tutar: REAL; 6160 different values
+- yontem: TEXT; values: 'havale', 'kredi kartı', 'nakit', 'çek'
+joins:
+- cari.temsilci_id → personel.personel_id
+- fatura.sube_kodu → sube.sube_kodu
+- fatura.cari_id → cari.cari_id
+- fatura_satir.stok_id → stok.stok_id
+- fatura_satir.fatura_no → fatura.fatura_no
+- hedef.sube_kodu → sube.sube_kodu
+- personel.yonetici_id → personel.personel_id
+- personel.sube_kodu → sube.sube_kodu
+- tahsilat.fatura_no → fatura.fatura_no
+</database>

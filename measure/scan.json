@@ -1,0 +1,125 @@
+{
+ "tables": {
+  "cari": {
+   "description": "Her satır bir cari hesabı temsil eder.",
+   "columns": {
+    "kayit_tarihi": "YYYY-MM-DD biçiminde metindir.",
+    "temsilci_id": "personel.personel_id ile eşleşir; temsilciye göre raporlama için bu bağlantıyı kullanın.",
+    "risk_limiti": "not confirmed: Cari hesabın risk üst sınırı olarak yorumlanabilir; para birimi belirtilmemiştir.",
+    "aktif": "not confirmed: Muhtemelen 1 aktif, 0 pasif hesabı gösterir; bu alanın geçmiş faturaları kapsam dışı bıraktığı varsayılmamalıdır."
+   },
+   "open": [
+    "cari_id",
+    "il",
+    "sektor",
+    "kayit_tarihi",
+    "temsilci_id",
+    "risk_limiti",
+    "aktif"
+   ]
+  },
+  "fatura": {
+   "description": "Her satır bir faturanın başlık kaydıdır.",
+   "columns": {
+    "tarih": "YYYY-MM-DD biçiminde metindir.",
+    "vade_tarihi": "YYYY-MM-DD biçiminde metindir.",
+    "tur": "not confirmed: S muhtemelen satış, I iade demektir; tutarların işareti kodlardan tek başına anlaşılamaz.",
+    "doviz": "Gözlenen para birimi kodları EUR (avro), TRY (Türk lirası) ve USD (ABD doları).",
+    "kur": "not confirmed: Fatura satırlarının para birimi dönüşümünde kullanılacak katsayı olarak yorumlanabilir; TRY'ye dönüşümde çarpılacağı mı bölüneceği mi belirtilmemiştir.",
+    "iptal": "not confirmed: Muhtemelen 1 iptal edilmiş, 0 iptal edilmemiş faturayı gösterir; iptal edilen faturaların gerçekleşen satıştan çıkarılması beklenir."
+   },
+   "open": [
+    "fatura_no",
+    "cari_id",
+    "sube_kodu",
+    "tarih",
+    "vade_tarihi",
+    "tur",
+    "doviz",
+    "kur",
+    "iptal"
+   ]
+  },
+  "fatura_satir": {
+   "description": "Her satır bir faturadaki stok kalemini temsil eder. Oranlar yüzde puanıysa iskonto sonrası satır tutarı A = miktar × birim_fiyat × (1 − iskonto_orani / 100.0) olur. Birim fiyat KDV hariçse ve stok.kdv_orani işlem için geçerliyse KDV dahil tutar A × (1 + stok.kdv_orani / 100.0) olur. Birim fiyat fatu",
+   "columns": {
+    "fatura_no": "Fatura başlığına bağlanır. Satırlar ve tahsilatlar aynı sorguda kullanılacaksa, tutarların katlanmaması için iki tabloyu ayrı ayrı fatura_no bazında toplayıp birleştirin.",
+    "miktar": "not confirmed: Ölçü birimi stok.birim alanından alınır; farklı birimlerdeki miktarları dönüşüm yapmadan toplamayın.",
+    "birim_fiyat": "not confirmed: Satır hesabında stok.liste_fiyati yerine faturada saklanan bu fiyatın kullanılması beklenir; fiyatın KDV dahil olup olmadığı ve para birimi doğrulanmalıdır.",
+    "iskonto_orani": "not confirmed: Muhtemelen yüzde puanı olarak tutulur: 0 iskonto yok, 5 %5, 10 %10, 15 %15."
+   },
+   "open": [
+    "fatura_no",
+    "satir_no",
+    "stok_id",
+    "miktar",
+    "birim_fiyat",
+    "iskonto_orani"
+   ]
+  },
+  "hedef": {
+   "description": "Her satır bir şubenin bir aya ait hedef kaydını temsil eder.",
+   "columns": {
+    "donem": "YYYYMM biçiminde metindir; tarih alanlarıyla eşleştirirken ayı aynı biçime dönüştürün.",
+    "hedef_tutar": "Karşılaştırılacağı gerçekleşen tutarın tanımı ve hedefin para birimi gösterilmemiştir."
+   },
+   "open": [
+    "sube_kodu",
+    "donem",
+    "hedef_tutar"
+   ]
+  },
+  "personel": {
+   "description": "Her satır bir personel kaydını temsil eder.",
+   "columns": {
+    "ise_giris": "YYYY-MM-DD biçiminde metindir.",
+    "isten_cikis": "YYYY-MM-DD biçiminde metindir; kayıtların %85'inde boştur.",
+    "yonetici_id": "Aynı tablodaki personel_id alanına bağlanır; yönetici bilgisi boş olan personeli korumak için LEFT JOIN kullanın."
+   },
+   "open": [
+    "personel_id",
+    "sube_kodu",
+    "gorev",
+    "ise_giris",
+    "isten_cikis",
+    "yonetici_id"
+   ]
+  },
+  "stok": {
+   "description": "Her satır bir stok kalemini temsil eder.",
+   "columns": {
+    "birim": "Ölçü birimi adet, kilogram (kg), koli veya pakettir.",
+    "kdv_orani": "not confirmed: Muhtemelen yüzde puanı olarak tutulur: 1 %1, 10 %10, 20 %20. Fatura satırı bu orana stok_id üzerinden erişir; oranın geçmiş işlemler için de geçerli olduğu doğrulanmalıdır.",
+    "pasif": "Gözlenen tek değer 0'dır."
+   },
+   "open": [
+    "stok_id",
+    "birim",
+    "liste_fiyati",
+    "kdv_orani",
+    "pasif"
+   ]
+  },
+  "sube": {
+   "description": "Her satır bir şubeyi temsil eder.",
+   "columns": {},
+   "open": [
+    "sube_kodu"
+   ]
+  },
+  "tahsilat": {
+   "description": "Her satır bir faturaya bağlı tahsilat işlemini temsil eder.",
+   "columns": {
+    "tarih": "YYYY-MM-DD biçiminde metindir; fatura tarihinden ayrı tutulur.",
+    "tutar": "Gösterilen tahsilat alanlarında ayrı bir para birimi veya kur yoktur."
+   },
+   "open": [
+    "tahsilat_id",
+    "fatura_no",
+    "tarih",
+    "tutar",
+    "yontem"
+   ]
+  }
+ }
+}

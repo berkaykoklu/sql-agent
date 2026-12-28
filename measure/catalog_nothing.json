@@ -1,0 +1,10 @@
+{
+ "open": "all",
+ "tables": {
+  "personel": {
+   "private": [
+    "maas"
+   ]
+  }
+ }
+}

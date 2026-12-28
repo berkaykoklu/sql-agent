@@ -1,0 +1,2 @@
+
+wrote measure/scan.json and measure/scan.review.md, $0.0215
