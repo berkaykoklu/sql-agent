@@ -195,6 +195,12 @@ We asked the demo shop 28 questions with such a value, four times each, with the
 - The code is Python and the same for SQLite and PostgreSQL. `pg_trgm` is an extension that the owner of a database must install,
   and SQLite has nothing similar in its standard build. The tool reads the 10,000 most common values and stops after 1 second.
 - `scripts/check_spelling.py` runs this test (about $0.02).
+- mini-dev: 52.6%, before 52.8%. There is no measurable difference: −0.2 points, 95% CI [−2.8, +2.4]. The tool showed similar values
+  in 5 of the 496 questions: BIRD questions seldom have a value with a different spelling. It is one run for each side.
+
+```bash
+uv run python eval/report.py results_language.jsonl results_similar.jsonl --baseline explorer:no_hint:talk:language
+```
 
 ### Questions that the data cannot answer
 

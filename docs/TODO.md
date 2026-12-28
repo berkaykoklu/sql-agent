@@ -52,7 +52,8 @@ It is off by default. On the held-out set it corrected 2 answers and broke 5.
       Result: Python code for both, `sqlagent/similar.py`. See the README.
 - [x] Check the time on a column with many different values. The longest of five was 1.8 seconds (long texts), with a limit of 1 second
       for the new part.
-- [ ] This changes a tool output. Measure it on mini-dev before the merge.
+- [x] This changes a tool output. Measure it on mini-dev before the merge.
+      Result: no measurable difference, −0.2 points, 95% CI [−2.8, +2.4]. See the README.
 
 ## 7. Masked views
 
