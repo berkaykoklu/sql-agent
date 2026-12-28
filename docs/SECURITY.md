@@ -67,8 +67,6 @@ Public mode (`sqlagent-web --public`) adds these:
   server, connect the agent to a read replica.
 - **`scripts/pg_roles.sql` protects one database.** Run it in the database that the agent reads.
 - **Grants are checked at the start only.** Start the program again after you change a grant.
-- **MySQL has no tests.** The program sets a read-only session and a time limit. Use a login with `SELECT` grants only. A
-  login with the `FILE` privilege can read and write files of the server.
 - **Without `--public`, the web UI has no login.** Any user can choose any role in the list. Use it on your own computer
   only.
 - **The budget can be passed by a small amount.** The server checks it before each model call, not during the call. It

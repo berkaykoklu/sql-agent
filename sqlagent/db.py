@@ -2,7 +2,6 @@ import logging
 import re
 import sqlite3
 import time
-import warnings
 from contextlib import closing, contextmanager
 from datetime import date, datetime
 from datetime import time as dtime
@@ -11,7 +10,7 @@ from itertools import islice, repeat
 from pathlib import Path
 
 import psycopg
-from sqlalchemy import bindparam, column, create_engine, distinct, event, func, inspect, make_url, select, table, text
+from sqlalchemy import bindparam, column, create_engine, distinct, func, inspect, make_url, select, table, text
 from sqlalchemy.engine.interfaces import ReflectedColumn
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
@@ -28,7 +27,7 @@ MAX_RESULT = 10_000_000  # characters in the rows that a tool or the web UI hold
 # One function call in SQLite does not stop at the time limit, and its time grows with the length of its values.
 MAX_VALUE = 1_000_000  # bytes; https://sqlite.org/security.html gives this number
 MAX_PATTERN = 1000  # bytes in a LIKE pattern
-DIALECTS = {"sqlite": "SQLite", "postgresql": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB"}
+DIALECTS = {"sqlite": "SQLite", "postgresql": "PostgreSQL"}
 # mode=ro stops writes to the database, but VACUUM INTO and ATTACH can still create files elsewhere
 _READ_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
 
@@ -78,8 +77,7 @@ def check_single_select(sql: str) -> None:
 
 def _normalize(url: str) -> str:
     # always name the driver: sources disagree on the default for postgresql://
-    for plain, full in (("postgresql://", "postgresql+psycopg://"), ("postgres://", "postgresql+psycopg://"),
-                        ("mysql://", "mysql+pymysql://")):
+    for plain, full in (("postgresql://", "postgresql+psycopg://"), ("postgres://", "postgresql+psycopg://")):
         if url.startswith(plain):
             return full + url[len(plain):]
     return url
@@ -155,14 +153,12 @@ class Database:
         # a new connection for each query: a setting or a lock that one query leaves cannot reach the next question
         if _creator is not None:
             self.engine = create_engine("sqlite://", creator=_creator, poolclass=NullPool)
-        else:
-            self.engine = create_engine(_normalize(url), poolclass=NullPool)
+        elif make_url(url := _normalize(url)).get_backend_name() == "postgresql":
+            self.engine = create_engine(url, poolclass=NullPool)
+        else:  # there is no read-only guard for other databases
+            raise QueryError("only SQLite and PostgreSQL are supported")
         self.kind = self.engine.dialect.name
-        if self.kind in ("mysql", "mariadb"):
-            event.listen(self.engine, "connect", self._mysql_session)
-        elif self.kind not in ("sqlite", "postgresql"):
-            warnings.warn(f"{self.kind}: no read-only guard; safety relies on the database user's grants")
-        self.dialect = DIALECTS.get(self.kind, self.kind)
+        self.dialect = DIALECTS[self.kind]
         self.name = _name or self.engine.url.database or self.kind
         self.catalog = catalog
         self.timeout = timeout
@@ -186,8 +182,6 @@ class Database:
         self._fks = {t: fks for (_, t), fks in insp.get_multi_foreign_keys(filter_names=self.table_names).items()}
         self._private = cat.private_columns(catalog)
         if self._private:
-            if self.kind not in ("sqlite", "postgresql"):
-                raise QueryError(f"private columns are not supported on {self.dialect}")
             known = {(t.lower(), c["name"].lower()) for (_, t), cols in insp.get_multi_columns().items() for c in cols}
             if unknown := self._private - known:  # a typing error would leave the real column open
                 raise QueryError(f"private columns that do not exist: {_pairs(unknown)}")
@@ -218,15 +212,6 @@ class Database:
         return cls("", catalog, tables, timeout, _creator=lambda: _connect(path), _name=path.stem)
 
     # --- execution -------------------------------------------------------------------------------
-
-    def _mysql_session(self, dbapi_conn, _record) -> None:
-        cur = dbapi_conn.cursor()
-        cur.execute("SET SESSION TRANSACTION READ ONLY")
-        if "mariadb" in str(dbapi_conn.get_server_info()).lower():
-            cur.execute(f"SET SESSION max_statement_time = {self.timeout}")  # seconds on MariaDB
-        else:
-            cur.execute(f"SET SESSION max_execution_time = {int(self.timeout * 1000)}")
-        cur.close()
 
     @contextmanager
     def _guard(self, conn, deadline: float):
@@ -286,7 +271,7 @@ class Database:
                     return columns, rows, total
         except (SQLAlchemyError, psycopg.Error) as e:
             message = str(getattr(e, "orig", None) or e)
-            if time.monotonic() > deadline or "statement timeout" in message or "execution time exceeded" in message:
+            if time.monotonic() > deadline or "statement timeout" in message:
                 raise QueryError("timeout") from e
             raise QueryError(message.strip()) from e
 

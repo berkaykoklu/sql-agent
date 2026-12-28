@@ -20,7 +20,7 @@ One mini-dev run costs about $0.70. Two runs cost more than $1, so they need app
 
 The README says that `Database` works on MySQL. A clean install does not have the driver (`pymysql`), so it fails.
 
-- [ ] Remove MySQL support and the claim, or add the driver and a test on a real server.
+- [x] Remove MySQL support and the claim. The program now refuses all databases except SQLite and PostgreSQL.
 
 ## 3. Show table descriptions in the map
 
