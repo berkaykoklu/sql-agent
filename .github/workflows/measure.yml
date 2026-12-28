@@ -1,0 +1,42 @@
+name: Measure
+# one paid run, about $0.25; this branch is not for main
+on:
+  push:
+    branches: [measure-notes]
+permissions:
+  contents: write # it adds the result file to this branch; that commit starts no new run
+concurrency: measure
+jobs:
+  measure:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: new # it holds the secret OPENAI_KEY
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install
+        run: uv sync --locked
+      - name: Two invented companies, old and new rules
+        run: |
+          mkdir -p measure
+          git worktree add ../old HEAD
+          git show origin/main:sqlagent/agent.py > ../old/sqlagent/agent.py
+          (cd ../old && uv sync --locked -q)
+          run() {
+            PYTHONPATH=. uv run --locked python scripts/check_notes.py --repeat 4 --out "$GITHUB_WORKSPACE/measure/notes_$1.jsonl" > "$GITHUB_WORKSPACE/measure/notes_$1.txt"
+            [ $1 = old ] || PYTHONPATH=. uv run --locked python eval/firma/run.py --repeat 3 --out "$GITHUB_WORKSPACE/measure/firma_$1.jsonl" > "$GITHUB_WORKSPACE/measure/firma_$1.txt"
+          }
+          (cd ../old && run old) & run new; wait
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
+      - name: Keep the result
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add measure
+          git commit -m "Result of the measurement"
+          git push
