@@ -105,27 +105,35 @@ tr+tr td{border-top:1px solid var(--line)}
 .sql .k{color:var(--accent);font-weight:500}.sql .v,.sql .n{color:var(--mute)}
 
 .path{margin-top:48px;border-top:2px solid var(--ink);padding-top:18px}
-.path header{display:flex;justify-content:space-between;align-items:center;gap:16px}.path header .plain{margin:0;color:var(--accent);flex:none}
-.path header+p{margin:4px 0 0}
-.part{margin-top:28px}.part+.part{border-top:1px solid var(--line);padding-top:22px}
-.part h3{font-size:15px;font-weight:600;margin:0 0 12px}.part h3+p{margin:-8px 0 12px}
-.from{overflow-x:auto;padding-bottom:6px}
-.from>div{position:relative;display:flex;gap:64px;width:max-content;align-items:flex-start}
-.from svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.from path{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:1;animation:draw .7s var(--ease) .75s backwards}
-.src{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden;animation:in .5s var(--ease) backwards}
-.src p{display:flex;justify-content:space-between;gap:20px;margin:0;padding:9px 12px;font:500 14px var(--mono)}.src p .small{font-family:var(--sans);font-weight:400}
-.src th,.src td,.got th,.got td{padding:6px 12px;font-size:14px;max-width:170px;overflow:hidden;text-overflow:ellipsis}
-.src th,.got th{position:static;background:var(--soft);color:var(--ink);font:13px var(--mono)}
-.src td,.got td{border-top:1px solid var(--line)}
-.flow{list-style:none;margin:18px 0 0;padding:0}
-.flow li{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:2px 16px;align-items:baseline;padding:10px 0;border-top:1px solid var(--line);animation:in .5s var(--ease) backwards}
-.flow code{font:14px/1.5 var(--mono);overflow-wrap:anywhere}.flow b{font-weight:500;font-variant-numeric:tabular-nums}
-.flow i{grid-column:2/-1;height:6px;border-radius:3px;background:var(--accent);min-width:2px;transform-origin:left;animation:grow-x .6s var(--ease) backwards;animation-delay:inherit}
-.got{display:inline-block;max-width:100%;overflow-x:auto;border:1px solid var(--accent);border-radius:10px;background:var(--panel);margin-top:8px;animation:in .5s var(--ease) backwards}
-.got table{width:auto}
-.path:not(.play) *{animation-play-state:paused!important}
-@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.path header{display:flex;justify-content:space-between;align-items:center;gap:16px}.path header .plain{margin:0;color:var(--accent);flex:none;font-weight:500;min-height:44px}
+.path header+p{margin:0 0 16px}
+.parts{display:inline-flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;padding:4px;border-radius:14px;background:var(--line)}
+.parts button{border:0;background:none;border-radius:10px;padding:0 16px;min-height:44px;font-size:14px;color:var(--ink);transition:background-color .2s}
+.parts button[aria-pressed=true]{background:var(--panel);font-weight:500}
+.why{margin:14px 0 0;opacity:0;transition:opacity .3s}.filtered .why{opacity:1}
+.scene{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:20px}
+.scene>div{position:relative;display:flex;gap:44px;width:max-content;min-width:100%;align-items:flex-start}
+.scene svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.scene path{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .8s var(--ease),opacity .4s}
+.card{flex:none;border-radius:10px;border:1px solid var(--line);background:var(--panel);overflow:hidden;animation:in .45s var(--ease) backwards}
+.card p{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin:0;padding:10px;font:500 14px var(--mono);background:var(--ground)}.card p .small{font-family:var(--sans);font-weight:400}
+.card table{width:100%}
+.card th,.card td{padding:7px 10px;font-size:14px;max-width:170px;overflow:hidden;text-overflow:ellipsis;transition:background-color .3s,color .3s,opacity .3s}
+.card th{position:static;background:none;color:var(--mute);font:13px var(--mono);border-top:1px solid var(--line)}
+.card td{border-top:1px solid var(--line)}
+.card .hot{background:var(--soft);color:var(--ink)}
+.card.last{margin-left:auto;border-color:var(--accent);opacity:0;transform:translateX(-14px);transition:opacity .5s .35s,transform .5s .35s var(--ease);animation:none}
+.card.last p{background:var(--accent);color:var(--on-accent)}.card.last p .small{color:inherit}
+.matched .match,.ended .goes{stroke-dashoffset:0}.ended .last{opacity:1;transform:none}
+.filtered .gone{color:var(--mute);text-decoration:line-through}.filtered path.gone{opacity:.25}
+.flow{list-style:none;margin:0;padding:0;border:solid var(--line);border-width:0 1px 1px;border-radius:0 0 16px 16px;overflow:hidden;background:var(--panel)}
+.flow button{width:100%;border:0;background:none;text-align:left;display:grid;grid-template-columns:168px minmax(0,1fr) 112px;gap:2px 16px;align-items:baseline;padding:11px 22px;min-height:44px;transition:background-color .25s}
+.flow li+li{border-top:1px solid var(--line)}
+.flow button:hover{background:var(--ground)}.flow [aria-current=step],.flow [aria-current=step]:hover{background:var(--soft)}.flow [aria-current=step]>span:first-child{font-weight:500}
+.flow code{display:block;font:13px/1.6 var(--mono);overflow-wrap:anywhere;color:var(--mute)}
+.flow b{font-weight:500;font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
+.flow b i{display:block;height:4px;border-radius:2px;background:var(--accent);min-width:2px;margin:5px 0 0 auto}
+.path .note{margin:0 0 12px}
 
 .ask{padding:14px clamp(20px,5vw,64px) 22px;background:var(--ground)}
 .ask>*{max-width:760px;margin-inline:auto}
@@ -172,7 +180,7 @@ dialog p{margin:14px 0}
   .ask{position:fixed;inset:auto 0 0;padding:10px 12px 14px;border-top:1px solid var(--line);z-index:4}
   .proof dl>div{grid-template-columns:1fr}.proof dd+dd{grid-column:1}
   .cols{height:200px}
-  .flow li{grid-template-columns:minmax(0,1fr) auto}.flow li>span:nth-child(2){grid-row:2;grid-column:1/-1}.flow i{grid-column:1/-1}
+  .scene{padding:16px}.flow button{grid-template-columns:minmax(0,1fr) auto;padding:11px 16px}.flow button>span:nth-child(2){grid-row:2;grid-column:1/-1}.flow b{min-width:80px}
   .hint{padding-bottom:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -238,8 +246,8 @@ const TEXT = {
     describe_table_done: "Read the columns of {0}", column_values_done: "Looked at the values of {0}", run_sql_done: "Tested a query on {0}", theData: "the data",
     wrote: "Wrote the answer and ran the query", modelTime: "AI model: {0} s", dataTime: "Database and our program: {0} s", seconds: "{0} s", meta: "Steps: {0}, time: {1} s, cost: ${2}", cap: " The agent reached its step limit.", chart: "Chart", table: "Table",
     rows: "{0} rows", oneRow: "1 row", first: "First 50 rows", noRows: "The query found no rows.", noAnswer: "This data has no answer to the question.", noSql: "The agent did not write a query.",
-    pathTitle: "The path to the answer", pathNote: "A program made this from the SQL. Each row and each number comes from the database.", replay: "Play again", part: "Part {0}", lastPart: "Last part, the answer",
-    eachRow: "The database runs this part again for each row of another part, so it has no numbers here.", firstOf: "The first {0} of {1}",
+    pathTitle: "The path to the answer", pathNote: "Each row and each number comes from the database. Select a step to see it.", replay: "Play", stop: "Stop", gone: "The filter removed the rows with a line through them. The page shows {0} as an example.", answer: "Answer", part: "Part {0}",
+    eachRow: "The database runs this part again for each row of another part, so it has no rows and no numbers here.", firstOf: "first {0} of {1}",
     join: "Match rows", "left join": "Match rows, keep all", filter: "Keep only", group: "Make groups", calculate: "Calculate", "filter groups": "Keep only groups", distinct: "Remove repeats", sort: "Sort", limit: "Take the first",
     union: "Put together", intersect: "Keep what is in both", except: "Take away",
     proof: "Where this answer comes from", from: "Tables and columns", joined: "Joined on", only: "Only rows where", calculated: "Calculated", all: "All rows, no filter", rowsOnly: "no column, only its rows",
@@ -258,8 +266,8 @@ const TEXT = {
     describe_table_done: "Kolonları okudu: {0}", column_values_done: "Değerlere baktı: {0}", run_sql_done: "Sorgu denedi: {0}", theData: "veri",
     wrote: "Cevabı yazdı ve sorguyu çalıştırdı", modelTime: "Yapay zekâ modeli: {0} sn", dataTime: "Veritabanı ve programımız: {0} sn", seconds: "{0} sn", meta: "Adım: {0}, süre: {1} sn, maliyet: ${2}", cap: " Ajan adım sınırına ulaştı.", chart: "Grafik", table: "Tablo",
     rows: "{0} satır", oneRow: "1 satır", first: "İlk 50 satır", noRows: "Sorgu hiç satır bulamadı.", noAnswer: "Bu veride sorunun cevabı yok.", noSql: "Ajan bir sorgu yazmadı.",
-    pathTitle: "Cevabın yolu", pathNote: "Bunu bir program SQL'den çıkardı. Her satır ve her sayı veritabanından geliyor.", replay: "Yeniden oynat", part: "Bölüm {0}", lastPart: "Son bölüm, cevap",
-    eachRow: "Veritabanı bu bölümü başka bir bölümün her satırı için yeniden çalıştırır. Bu yüzden burada sayı yok.", firstOf: "{1} içinden ilk {0}",
+    pathTitle: "Cevabın yolu", pathNote: "Her satır ve her sayı veritabanından geliyor. Görmek için bir adıma tıkla.", replay: "Oynat", stop: "Durdur", gone: "Üstü çizili satırları filtre çıkardı. Örnek olarak {0} satır gösteriliyor.", answer: "Cevap", part: "Bölüm {0}",
+    eachRow: "Veritabanı bu bölümü başka bir bölümün her satırı için yeniden çalıştırır. Bu yüzden burada satır ve sayı yok.", firstOf: "{1} satırın ilk {0} tanesi",
     join: "Satırları eşleştir", "left join": "Eşleştir, hepsini tut", filter: "Yalnızca şunlar", group: "Grupla", calculate: "Hesapla", "filter groups": "Yalnızca şu gruplar", distinct: "Tekrarları çıkar", sort: "Sırala", limit: "İlk satırları al",
     union: "Birleştir", intersect: "İkisinde de olanlar", except: "Çıkar",
     proof: "Bu cevap nereden geldi", from: "Tablolar ve kolonlar", joined: "Birleştirme", only: "Yalnızca şu satırlar", calculated: "Hesap", all: "Tüm satırlar, filtre yok", rowsOnly: "kolon yok, yalnızca satırları",
@@ -463,43 +471,89 @@ function proofView(f) {
 /* ---------- the path of the data: a program made it from the SQL and from real rows ---------- */
 const partName = text => String(text).replace(/\[part (\d+)\]/g, (_, n) => `[${t("part", n)}]`);
 const rowsText = n => n === null ? "" : n === 1 ? t("oneRow") : t("rows", number(n));
-const smallTable = (columns, rows) => html`<table><thead><tr>${columns.map((c, i) => html`<th class="${rows.length && typeof rows[0][i] === "number" ? "num" : ""}">${partName(c)}</th>`)}</tr></thead>
-  <tbody>${rows.map(r => html`<tr>${r.map(v => html`<td class="${typeof v === "number" ? "num" : ""}" title="${cell(v)}">${typeof v === "number" && !Number.isInteger(v) ? number(v) : cell(v)}</td>`)}</tr>`)}</tbody></table>`;
-function partView(b, blocks) {
-  const main = b === blocks.at(-1), many = blocks.length > 1, counts = [...b.tables.map(x => x.rows), ...b.steps.map(s => s.rows)].filter(n => n);
-  const most = Math.max(1, ...counts), size = x => x.part ? (blocks.find(p => p.id === x.part) || {count: null}).count : x.rows;
-  let wait = b.links.length ? 1.1 : .5; const later = () => (wait += .3).toFixed(1);
-  return html`<div class="part">${many ? html`<h3>${main ? t("lastPart") : t("part", b.id)}${b.name ? ": " + b.name : ""}</h3>` : ""}${b.each_row ? html`<p class="small">${t("eachRow")}</p>` : ""}
-    ${b.tables.length ? html`<div class="from" tabindex="0"><div data-block="${b.id}">${b.tables.map((x, i) => html`<div class="src" style="animation-delay:${i * .15}s"><p>${x.name}<span class="small">${x.part ? t("part", x.part) + ", " : ""}${rowsText(size(x))}</span></p>${x.columns.length ? smallTable(x.columns, x.sample) : ""}</div>`)}</div></div>` : ""}
-    <ol class="flow">${b.steps.map(s => html`<li style="animation-delay:${later()}s"><span>${TEXT[lang][s.op] ? t(s.op) : s.op}</span><span>${s.text ? html`<code>${partName(s.text)}</code>` : ""}${s.op === "union" || b.kind === "union" && b.parts && !s.text ? b.parts.map(n => t("part", n)).join(" + ") : ""}${(s.calculations || []).map(c => html`<div><code>${partName(c)}</code></div>`)}</span><b>${rowsText(s.rows)}</b>${s.rows === null ? "" : html`<i style="width:${s.rows / most * 100}%"></i>`}</li>`)}</ol>
-    ${b.columns.length ? html`<div class="got" style="animation-delay:${later()}s">${smallTable(b.columns, b.rows)}</div>${b.count > b.rows.length ? html`<p class="small">${t("firstOf", b.rows.length, rowsText(b.count))}</p>` : ""}` : ""}</div>`;
+const smallTable = (columns, rows, gone = -1) => html`<table><thead><tr>${columns.map((c, i) => html`<th class="${rows.length && typeof rows[0][i] === "number" ? "num" : ""}">${partName(c)}</th>`)}</tr></thead>
+  <tbody>${rows.map((r, y) => html`<tr class="${gone >= 0 && y >= gone ? "gone" : ""}">${r.map(v => html`<td class="${typeof v === "number" ? "num" : ""}" title="${cell(v)}">${typeof v === "number" && !Number.isInteger(v) ? number(v) : cell(v)}</td>`)}</tr>`)}</tbody></table>`;
+const still = () => paused || matchMedia("(prefers-reduced-motion: reduce)").matches;
+let scene = {part: 0, step: 0}, player = 0, watcher = null;
+const theBlock = () => shown.path.blocks[scene.part];
+/* A row that joins only removed rows is removed too. */
+const firstGone = (b, i) => { const kept = b.links.slice(0, b.links.length - b.removed).map(l => l[i]); return b.removed ? Math.max(-1, ...kept) + 1 : -1; };
+function cardsOf(b, blocks) {
+  if (b.kind === "union") return b.parts.map(n => blocks.find(p => p.id === n)).filter(Boolean).map(p => ({name: t("part", p.id), rows: p.count, columns: p.columns, sample: p.rows}));
+  return b.tables.map((x, i) => ({...x, rows: x.part ? (blocks.find(p => p.id === x.part) || {count: null}).count : x.rows, gone: firstGone(b, i)}));
 }
-let watcher = null;
+function sceneView(b, blocks) {
+  const most = Math.max(1, ...b.steps.map(s => s.rows || 0)), last = b === blocks.at(-1);
+  const count = (n, part) => [part ? t("part", part) : "", rowsText(n)].filter(Boolean).join(", ");
+  return html`${b.each_row ? html`<p class="small note">${t("eachRow")}</p>` : ""}
+    <div class="scene" tabindex="0"><div>${cardsOf(b, blocks).map((x, i) => html`<div class="card" style="animation-delay:${i * .12}s"><p>${x.name}<span class="small">${count(x.rows, x.part)}</span></p>${x.columns.length ? smallTable(x.columns, x.sample, x.gone) : ""}</div>`)}
+      ${b.columns.length ? html`<div class="card last"><p>${last ? t("answer") : b.name || t("part", b.id)}<span class="small">${b.count > b.rows.length ? t("firstOf", b.rows.length, number(b.count)) : rowsText(b.count)}</span></p>${smallTable(b.columns, b.rows)}</div>` : ""}</div>${b.removed ? html`<p class="small why">${t("gone", b.removed)}</p>` : ""}</div>
+    <ol class="flow">${b.steps.map((s, i) => html`<li><button type="button" data-step="${i + 1}"><span>${TEXT[lang][s.op] ? t(s.op) : s.op}</span><span>${s.text ? html`<code>${partName(s.text)}</code>` : ""}${b.kind === "union" && !s.text ? html`<code>${b.parts.map(n => t("part", n)).join(" + ")}</code>` : ""}${(s.calculations || []).map(c => html`<code>${partName(c)}</code>`)}</span><b>${rowsText(s.rows)}${s.rows === null ? "" : html`<i style="width:${s.rows / most * 100}%"></i>`}</b></button></li>`)}</ol>`;
+}
 function showPath() {
   if (watcher) watcher.disconnect();
+  clearTimeout(player); player = 0;
   const p = shown && shown.path, place = $("path");
   if (!p || !place) return;
-  put(place, html`<section class="path"><header><h2>${t("pathTitle")}</h2><button type="button" class="plain" data-do="replay">${t("replay")}</button></header><p class="small">${t("pathNote")}</p>${p.blocks.map(b => partView(b, p.blocks))}</section>`);
-  drawLinks();
-  watcher = new IntersectionObserver(seen => { if (seen.some(x => x.isIntersecting)) { place.querySelector(".path").classList.add("play"); watcher.disconnect(); } }, {threshold: .1});
-  watcher.observe(place);
+  const names = p.blocks.map((b, i) => i === p.blocks.length - 1 ? t("answer") : b.name || t("part", b.id));
+  put(place, html`<section class="path"><header><h2>${t("pathTitle")}</h2><button type="button" class="plain" data-do="play" id="play"></button></header><p class="small">${t("pathNote")}</p>
+    ${p.blocks.length > 1 ? html`<div class="parts">${names.map((n, i) => html`<button type="button" data-part="${i}">${i + 1}. ${n}</button>`)}</div>` : ""}<div id="scene"></div></section>`);
+  if (still() || shown.watched) return goTo(p.blocks.length - 1, Infinity);
+  goTo(0, 0);
+  watcher = new IntersectionObserver(seen => { if (seen.some(x => x.isIntersecting)) { watcher.disconnect(); play(); } }, {threshold: .35});
+  watcher.observe($("scene"));
 }
-/* A line goes from a row to the row of the next table that it was joined with. */
-function drawLinks(again) {
-  if (!shown || !shown.path) return;
-  for (const b of shown.path.blocks) {
-    const box = document.querySelector(`[data-block="${Number(b.id)}"]`); if (!box) continue;
-    const zero = box.getBoundingClientRect(), cards = [...box.querySelectorAll(".src")].map(c => [...c.querySelectorAll("tbody tr")]), lines = new Set();
-    for (const link of b.links) for (let i = 0; i + 1 < link.length; i++) {
-      const from = (cards[i] || [])[link[i]], to = (cards[i + 1] || [])[link[i + 1]]; if (!from || !to) continue;
-      const a = from.getBoundingClientRect(), z = to.getBoundingClientRect(), x = a.right - zero.left, y = a.top + a.height / 2 - zero.top, x2 = z.left - zero.left, y2 = z.top + z.height / 2 - zero.top, m = (x + x2) / 2;
-      lines.add(`M${x} ${y}C${m} ${y} ${m} ${y2} ${x2} ${y2}`);
-    }
-    const old = box.querySelector("svg"); if (old) old.remove();
-    if (lines.size) box.insertAdjacentHTML("beforeend", html`<svg aria-hidden="true" class="${again ? "still" : ""}">${[...lines].map(d => html`<path pathLength="1" d="${d}"/>`)}</svg>`.text);
-  }
+/* Step 0 shows only the tables. The last step also shows the result. */
+function goTo(part, step) {
+  const p = shown.path, fresh = scene.part !== part || !$("scene").firstElementChild;
+  scene = {part, step: Math.min(step, Math.max(1, p.blocks[part].steps.length))};
+  if (fresh) { put($("scene"), sceneView(theBlock(), p.blocks)); drawLinks(); $("scene").getBoundingClientRect(); }
+  const b = theBlock(), root = $("scene"), at = scene.step, done = b.steps.slice(0, at).map(s => s.op), now = b.steps[at - 1];
+  const has = (...ops) => ops.some(op => done.includes(op)), joins = b.steps.some(s => s.op.endsWith("join"));
+  root.classList.toggle("matched", joins ? has("join", "left join") : at > 0);
+  root.classList.toggle("filtered", has("filter"));
+  root.classList.toggle("ended", at >= b.steps.length && at > 0);
+  const hot = new Set(((now && now.uses) || []).map(String));
+  root.querySelectorAll(".card:not(.last)").forEach((c, i) => c.querySelectorAll("tr").forEach(r => [...r.children].forEach((x, j) => x.classList.toggle("hot", hot.has(`${i},${j}`)))));
+  root.querySelectorAll("[data-step]").forEach((x, i) => i === at - 1 ? x.setAttribute("aria-current", "step") : x.removeAttribute("aria-current"));
+  document.querySelectorAll("[data-part]").forEach((x, i) => x.setAttribute("aria-pressed", i === part));
+  if (at >= b.steps.length && at > 0) { const box = root.querySelector(".scene"); box.scrollTo({left: box.scrollWidth, behavior: still() ? "auto" : "smooth"}); }
+  $("play").textContent = t(player ? "stop" : "replay");
 }
-window.addEventListener("resize", () => drawLinks(true));
+function play() {
+  clearTimeout(player);
+  const b = theBlock(), over = scene.step >= Math.max(1, b.steps.length), last = scene.part === shown.path.blocks.length - 1;
+  if (over && last) { player = 0; shown.watched = true; $("play").textContent = t("replay"); return; }
+  player = setTimeout(() => { over ? goTo(scene.part + 1, 0) : goTo(scene.part, scene.step + 1); play(); }, over ? 2200 : scene.step ? 1700 : 1000);
+  $("play").textContent = t("stop");
+}
+function stop() { clearTimeout(player); player = 0; if (watcher) watcher.disconnect(); shown.watched = true; }
+/* A line goes from a row to the row of the next table that it was joined with, and then to its row in the result. */
+function drawLinks() {
+  const box = document.querySelector(".scene>div"); if (!box || !shown || !shown.path) return;
+  const b = theBlock(), lines = new Map();
+  const place = row => {  // where the row stands when no animation moves it
+    let x = 0, y = row.offsetHeight / 2;
+    for (let e = row; e && e !== box; e = e.offsetParent) { x += e.offsetLeft + (e === row ? 0 : e.clientLeft); y += e.offsetTop + (e === row ? 0 : e.clientTop); }
+    return [x, y];
+  };
+  const cards = [...box.querySelectorAll(".card")].map(c => [...c.querySelectorAll("tbody tr")]);
+  if (b.kind !== "union") b.links.forEach((link, n) => {
+    const stops = [...link, b.to[n]].map((row, i) => row === null || row === undefined ? null : (cards[i] || [])[row]);
+    let from = null;
+    stops.forEach((to, i) => {
+      if (!to) return;
+      if (from) {
+        const [left, y] = place(from), [x2, y2] = place(to), x = left + from.offsetWidth, m = (x + x2) / 2;
+        lines.set(`M${x} ${y}C${m} ${y} ${m} ${y2} ${x2} ${y2}`, i === link.length ? "goes" : n >= b.links.length - b.removed ? "match gone" : "match");
+      }
+      from = to;
+    });
+  });
+  const old = box.querySelector("svg"); if (old) old.remove();
+  if (lines.size) box.insertAdjacentHTML("beforeend", html`<svg aria-hidden="true">${[...lines].map(([d, kind]) => html`<path pathLength="1" class="${kind}" d="${d}"/>`)}</svg>`.text);
+}
+window.addEventListener("resize", drawLinks);
 function report({q, final: f}) {
   const s = f.sources, rows = [f.columns, ...f.rows].map(r => r.map(cell).join("\t")).join("\n");
   const from = s ? [`${t("from")}: ${s.tables.map(x => `${x.name} (${x.columns.map(c => c.name).join(", ") || t("rowsOnly")})`).join("; ")}`,
@@ -517,7 +571,7 @@ function show() {
   else {
     const f = shown.final, step = shown.steps.at(-1);
     put(stage, html`<h1 class="question">${shown.q}</h1>${shown.failed ? html`<div class="answer"><p class="say err">${shown.failed}</p></div>`
-      : f ? html`<div class="answer">${readView(f)}<div style="height:28px"></div>${resultView(f)}<p class="small meta">${t("meta", f.steps, f.seconds, f.cost.toFixed(4))}${f.exhausted ? t("cap") : ""}</p><div id="path"></div>${proofView(f)}</div>`
+      : f ? html`<div class="answer">${readView(f)}<div style="height:28px"></div>${resultView(f)}<p class="small meta">${t("meta", f.steps, f.seconds, f.cost.toFixed(4))}${f.exhausted ? t("cap") : ""}</p><div id="path" aria-live="off"></div>${proofView(f)}</div>`
       : html`<div><div class="now"><span>${step ? stepText(step) : t("think")}</span><span class="small" id="timer" aria-hidden="true">${clockText()}</span></div><div class="bar"><i></i></div></div>`}`);
   }
   showPath();
@@ -551,10 +605,15 @@ $("stage").onclick = e => {
   if (b.dataset.ask !== undefined) { $("q").value = b.textContent; $("askForm").requestSubmit(); }
   if (b.dataset.view) { view = b.dataset.view; $("stage").classList.remove("still"); show(); }
   if (b.dataset.do === "connect") $("connection").showModal();
-  if (b.dataset.do === "replay") { $("stage").classList.remove("still"); showPath(); }
+  if (b.dataset.do === "play") { if (player) { stop(); $("play").textContent = t("replay"); } else { goTo(0, 0); play(); } }
+  if (b.dataset.part) { stop(); goTo(Number(b.dataset.part), Infinity); }
+  if (b.dataset.step) { stop(); goTo(scene.part, Number(b.dataset.step)); }
   if (b.dataset.do === "sql") { sqlOpen = !sqlOpen; again(); }
   if (b.dataset.do === "copy") navigator.clipboard.writeText(report(shown)).then(() => { b.textContent = t("copied"); });
 };
+$("stage").addEventListener("focusin", e => {  // a person who walks through the steps with the keyboard does not want them to move
+  if (player && e.target.id !== "play" && e.target.closest(".path") && e.target.matches(":focus-visible")) { stop(); $("play").textContent = t("replay"); }
+});
 $("history").onclick = e => { const b = e.target.closest("button"); if (b && !busy) open(runs[b.dataset.run]); };
 $("fresh").onclick = () => { if (!busy) { open(null); $("q").focus(); } };
 $("alone").onclick = () => { shown.closed = true; again(); $("q").focus(); };

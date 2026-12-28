@@ -57,21 +57,32 @@ def test_each_step_has_the_real_row_count(shop, file):
 def test_the_sample_rows_belong_together_and_go_into_the_first_answers(shop):
     [block] = draw(TOP, shop)
     returns, products = block["tables"]
-    assert len(block["links"]) == 5
+    assert (len(block["links"]), block["removed"], block["to"]) == (7, 2, [0, 0, 0, 1, 1, None, None])
     names = set()
-    for r, p in block["links"]:
+    for r, p in block["links"][:5]:
         left = dict(zip(returns["columns"], returns["sample"][r], strict=True))
         right = dict(zip(products["columns"], products["sample"][p], strict=True))
         assert left["product_id"] == right["product_id"] and right["category"] == "Shoes"
         names.add(right["name"])
     assert names == {row[0] for row in block["rows"][:2]}
-    assert len(products["sample"]) == 2  # one product, drawn once, with several returns
+    for r, p in block["links"][5:]:  # the filter removed these two, and they are real matches too
+        assert returns["sample"][r][returns["columns"].index("product_id")] == products["sample"][p][products["columns"].index("product_id")]
+        assert products["sample"][p][products["columns"].index("category")] != "Shoes"
+    assert products["sample"].index(products["sample"][block["links"][4][1]]) == 1  # one product, drawn once, with several returns
+    join, group = block["steps"][0], block["steps"][2]
+
+    def named(step):
+        return {f"{block['tables'][i]['name']}.{block['tables'][i]['columns'][j]}" for i, j in step["uses"]}
+
+    assert named(join) == {"returns.product_id", "products.product_id"} and named(group) == {"products.name", "returns.quantity"}
 
 
 def test_two_rows_with_the_same_values_stay_two_rows(shop):
     [block] = draw(TOP.replace("p.name, SUM", "p.product_id, SUM").replace("BY p.name", "BY p.product_id"), shop)
     returns, products = block["tables"]
-    assert len(returns["sample"]) == 5 > len({tuple(r) for r in returns["sample"]}) and len(products["sample"]) == 2
+    kept = block["links"][:5]
+    assert len({r for r, _ in kept}) == 5 > len({tuple(returns["sample"][r]) for r, _ in kept}) and len({p for _, p in kept}) == 2
+    assert len(products["sample"]) <= 4
 
 
 def test_a_query_inside_a_query_is_its_own_block(shop):
@@ -103,7 +114,7 @@ def test_a_union_shows_its_parts(shop):
 
 def test_no_row_in_the_answer_still_shows_the_tables(shop):
     [block] = draw("SELECT order_id FROM orders WHERE status = 'lost'", shop)
-    assert steps(block) == [("filter", 0)] and block["tables"][0]["sample"] and block["links"] == []
+    assert steps(block) == [("filter", 0)] and len(block["tables"][0]["sample"]) == block["removed"] == 2
 
 
 def test_no_picture_when_the_result_is_different(shop):

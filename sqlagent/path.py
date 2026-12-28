@@ -19,6 +19,7 @@ from sqlagent.sources import DIALECTS
 
 BUDGET = 3.0  # seconds for all queries of one picture; a count that comes too late is left out
 SAMPLE = 5  # rows
+REMOVED = 2  # rows that the filter removed
 FIRST = 50  # rows of the real result that the page gets
 MAX_COLUMNS = 6  # of one table
 MAX_BLOCKS = 12
@@ -147,7 +148,7 @@ class _Drawing:
         number = self.number[id(node)]
         parent = node.parent
         name = parent.alias if isinstance(parent, (exp.CTE, exp.Subquery)) else ""
-        out: dict = {"id": number, "name": name, "tables": [], "steps": [], "columns": [], "rows": [], "count": None, "links": [],
+        out: dict = {"id": number, "name": name, "tables": [], "steps": [], "columns": [], "rows": [], "count": None, "links": [], "to": [], "removed": 0,
                      "each_row": self.depends_on_outside(scope), "kind": "select"}
         if isinstance(node, exp.SetOperation):
             sides = [s for s in (node.left, node.right)]
@@ -245,10 +246,27 @@ class _Drawing:
         if node.args.get("distinct"):
             out["steps"].append({"op": "distinct", "text": "", "rows": self.read.count(_without(query, "order", "limit", "offset")) if query else None})
         self.last_steps(out, scope)
+        reads = {"join": [j for j in joins if j.args.get("on") is not None or j.args.get("using")], "filter": [where],
+                 "group": [group], "sort": [node.args.get("order")],
+                 "filter groups": [having]}
+        reads["left join"] = reads["join"]
+        matched = 0
+        for step in out["steps"]:
+            expressions = reads.get(step["op"], [])
+            if "join" in step["op"]:
+                expressions, matched = [expressions[matched].args.get("on")], matched + 1
+            if step["op"] in ("group", "calculate"):
+                expressions = [*expressions, *(a for a in self.own(node, exp.AggFunc) if not self.window(a))]
+            step["uses"] = self.uses(out, [e for e in expressions if e is not None])
         if query is not None:
             self.sample(out, scope, query, plain, bool(group), bool(calculations))
         for table in out["tables"]:
             del table["_columns"]
+
+    def uses(self, out: dict, expressions: list) -> list[list[int]]:
+        """The columns that a step reads: the number of the table, and the number of the column in it."""
+        names = {(c.table, c.name) for e in expressions for c in e.find_all(exp.Column)}
+        return [[i, j] for i, t in enumerate(out["tables"]) for j, c in enumerate(t["_columns"]) if (t["alias"], c) in names]
 
     def own(self, node: exp.Expr, kind: type) -> list:
         """The nodes of this block, without the blocks inside it."""
@@ -295,12 +313,14 @@ class _Drawing:
             return
         extra = [exp.alias_(exp.column(c, t["alias"], quoted=True), f"pick_{i}", quoted=True) for i, (t, c) in enumerate(picked)]
         found: list[list] = []
+        to: list[int | None] = []  # the row of the answer that each sample row goes into
         if not grouped and not calculated and not query.args.get("distinct"):
             q = query.copy()
             width = len(q.selects)
             q.set("expressions", [*q.expressions, *extra])
             if got := self.read.rows(q, SAMPLE):
                 found = [r[width:] for r in got[1]]
+                to = [i if r[:width] == a else None for i, (r, a) in enumerate(zip(got[1], out["rows"], strict=False))]
         else:
             q = plain.copy()
             q.set("expressions", extra)
@@ -309,14 +329,28 @@ class _Drawing:
                 top = query.copy()
                 width = len(top.selects)
                 top.set("expressions", [*top.expressions, *(exp.alias_(k, f"key_{i}", quoted=True) for i, k in enumerate(keys))])
-                for values, size in zip((self.read.rows(top, 2) or ([], []))[1], (3, 2), strict=False):
+                best = (self.read.rows(top, 2) or ([], []))[1]
+                for i, (values, size) in enumerate(zip(best, (3, 2) if len(best) > 1 else (SAMPLE,), strict=False)):
                     one = q.copy()
                     for key, value in zip(keys, values[width:], strict=True):
                         one = one.where(exp.NullSafeEQ(this=key.copy(), expression=exp.convert(value)), copy=False)
                     if got := self.read.rows(one, size):
                         found += got[1]
+                        to += [i if out["rows"][i:i + 1] == [values[:width]] else None] * len(got[1])
             if not found and (got := self.read.rows(q, SAMPLE)):
                 found = got[1]
+                to = [0 if calculated and not grouped and len(out["rows"]) == 1 else None] * len(found)
+        # without ON, the filter also removes each pair of rows that does not match: that says nothing
+        if (where := plain.args.get("where")) and all(j.args.get("on") or j.args.get("using") for j in plain.args.get("joins") or []):
+            q = plain.copy()
+            q.set("expressions", extra)
+            zero, one_ = exp.Literal.number(0), exp.Literal.number(1)  # NOT is not enough: the condition can be NULL
+            q.set("where", exp.Where(this=exp.EQ(this=exp.case().when(where.this.copy(), zero).else_(one_), expression=one_.copy())))
+            if got := self.read.rows(q, REMOVED):
+                found = found + got[1]
+                to += [None] * len(got[1])
+                out["removed"] = len(got[1])
+        out["to"] = to
         if not found:  # no row reaches the answer: show the first rows of each table, without links
             for table in out["tables"]:
                 if table["_columns"]:

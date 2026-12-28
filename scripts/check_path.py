@@ -20,6 +20,8 @@ def problem(found: dict, rows: list[list]) -> str:
         return "wrong: the last block is not the result"
     missing = last["count"] is None
     for b in found["blocks"]:
+        if b["links"] and len(b["to"]) != len(b["links"]) or any(i is not None and i >= len(b["rows"]) for i in b["to"]):
+            return "wrong: a link to an answer that is not there"
         for link in b["links"]:
             if any(i is not None and i >= len(t["sample"]) for t, i in zip(b["tables"], link, strict=True)):
                 return "wrong: a link to a row that is not there"
