@@ -40,6 +40,22 @@ QUESTIONS = [
     ("How many pieces of the Hiking Bagpack did we sell in all orders?", SOLD.format("Hiking Backpack")),
 ]
 
+# the text of the tool was selected with the questions above; these came later
+NEW = [
+    ("How many customers live in Lodnon?", IN_CITY.format("London")),
+    ("How many customers live in Ankkara?", IN_CITY.format("Ankara")),
+    ("Viyenna'da kaç müşterimiz var?", IN_CITY.format("Vienna")),
+    ("How many products are in the category Electroncis?", "SELECT count(*) FROM products WHERE category = 'Electronics'"),
+    ("How many products are in the category Cloting?", "SELECT count(*) FROM products WHERE category = 'Clothing'"),
+    ("How many customers are in the busness segment?", "SELECT count(*) FROM customers WHERE segment = 'business'"),
+    ("How many returns have the reason 'wrong sise'?", "SELECT count(*) FROM returns WHERE reason = 'wrong size'"),
+    ("What is the price of the Rain Jaket?", PRODUCT.format("Rain Jacket")),
+    ("What is the price of the Powerbank?", PRODUCT.format("Power Bank")),
+    ("What is the price of the Camping Stowe?", PRODUCT.format("Camping Stove")),
+    ("Leather Bot kaç para?", PRODUCT.format("Leather Boot")),
+    ("How many pieces of the Ceramik Mug did we sell in all orders?", SOLD.format("Ceramic Mug")),
+]
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -51,7 +67,7 @@ def main() -> None:
         make(Path(folder) / "shop.sqlite")
         shop = Database.sqlite(Path(folder) / "shop.sqlite", load(Path(__file__).parent.parent / "demo" / "shop.json"))
         full = Database.sqlite(Path(folder) / "shop.sqlite")  # for the reference queries: no private columns, so USING is allowed
-        assert all(full.execute(sql)[0][0] for _, sql in QUESTIONS)
+        assert all(full.execute(sql)[0][0] for _, sql in QUESTIONS + NEW)
 
         def one(item):
             question, sql = item
@@ -63,11 +79,13 @@ def main() -> None:
             return {"question": question, "right": ok, "sql": r.sql, "no_answer": r.no_answer, "steps": r.steps, "cost": r.cost}
 
         with ThreadPoolExecutor(8) as pool:
-            results = list(pool.map(one, QUESTIONS * args.repeat))
+            results = list(pool.map(one, (QUESTIONS + NEW) * args.repeat))
     args.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results))
-    for question, _ in QUESTIONS:
+    for question, _ in QUESTIONS + NEW:
         rows = [r for r in results if r["question"] == question]
         print(f"{sum(r['right'] for r in rows)} of {len(rows)}", question)
+    late = [r["right"] for r in results if r["question"] in dict(NEW)]
+    print(f"{sum(late)} of {len(late)} right in the new questions")
     print(f"{sum(r['right'] for r in results)} of {len(results)} right; {sum(len(r['steps']) for r in results) / len(results):.1f} steps; "
           f"{sum(bool(r['no_answer']) for r in results)} without an answer; cost ${sum(r['cost'] for r in results):.4f}")
 
