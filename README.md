@@ -176,6 +176,26 @@ an English question. The prompt had a Turkish example and a rule about Turkish. 
 uv run python eval/report.py results_talk.jsonl results_language.jsonl --baseline explorer:no_hint:talk
 ```
 
+### Values that a person writes differently
+
+People write `Berln`, `IZMIR` or `Powerbank`, and the data has `Berlin`, `Izmir` and `Power Bank`. When a search with `column_values`
+finds nothing, the tool now shows up to five values that are written almost the same (`sqlagent/similar.py`).
+We asked the demo shop 28 questions with such a value, four times each, with the old and the new tool in the same run:
+
+| Right answers | Old tool | New tool |
+|---|---|---|
+| 16 questions that we used to select the text of the tool | 56 of 64 | 63 of 64 |
+| 12 questions that we wrote after that | 24 of 48 | **40 of 48** |
+| Mean tool calls | 4.4 | 3.5 |
+
+- The first text of the tool was not better: 53 of 64, and 55 of 64 with the old tool. It said that the values are "not the same", and
+  the model then used the spelling with the error. The new text says that such a query finds nothing.
+- The 9 answers that are still wrong use the spelling of the question, although the tool showed the right one. They count 0 rows.
+- A different digit is a different thing: `TR061` does not show `TR060`. But `2012-02` shows `201202`.
+- The code is Python and the same for SQLite and PostgreSQL. `pg_trgm` is an extension that the owner of a database must install,
+  and SQLite has nothing similar in its standard build. The tool reads the 10,000 most common values and stops after 1 second.
+- `scripts/check_spelling.py` runs this test (about $0.02).
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`
