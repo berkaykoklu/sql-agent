@@ -9,14 +9,14 @@ from langgraph.runtime import Runtime
 
 from sqlagent.agent import FINAL_TURN, TOOLS, Result, _messages, _read, call_tool
 from sqlagent.db import Database
-from sqlagent.model import LUNA, ModelConfig
+from sqlagent.model import LUNA, ModelConfig, token_counts
 
 
 class State(TypedDict, total=False):
     """What the nodes share. `add` appends the new items; a key without it is replaced."""
     messages: Annotated[list[dict], add]
     steps: Annotated[list[dict], add]
-    tokens: Annotated[list[tuple[int, int]], add]
+    tokens: Annotated[list[tuple[int, int, int, int]], add]
     reply: Any  # the last message of the model
     exhausted: bool
 
@@ -34,7 +34,7 @@ class Context:
 def _call(context: Context, messages: list[dict], **options) -> dict:
     response = context.client.chat.completions.create(**context.model.request, messages=messages, tools=TOOLS, **options)
     return {"reply": response.choices[0].message,
-            "tokens": [(response.usage.prompt_tokens, response.usage.completion_tokens)]}
+            "tokens": [token_counts(response.usage)]}
 
 
 def ask_model(state: State, runtime: Runtime[Context]) -> dict:
@@ -93,5 +93,6 @@ def langgraph_agent(client, question: str, evidence: str, db: Database,
         queries = [s["args"]["query"] for s in end["steps"]
                    if s["tool"] == "run_sql" and isinstance(s["args"], dict) and "query" in s["args"]]
         sql = str(queries[-1]) if queries else ""
+    total = [sum(counts) for counts in zip(*end["tokens"], strict=True)]
     return Result(sql=sql, no_answer=no_answer, steps=end["steps"], exhausted=exhausted, model=model,
-                  input_tokens=sum(i for i, _ in end["tokens"]), output_tokens=sum(o for _, o in end["tokens"]))
+                  input_tokens=total[0], output_tokens=total[1], cached_tokens=total[2], written_tokens=total[3])
