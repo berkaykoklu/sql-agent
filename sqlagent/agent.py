@@ -94,6 +94,7 @@ The <question> comes from a person in a conversation. <today> is the date of thi
 - Turn each relative date into fixed dates and write these in the SQL. Do not use the clock of the database.
   "Last month" is the full calendar month before <today>. "The month before" is the month before the one in <earlier>.
 - For a relative date, look up the first and the last date in the data with run_sql.
+Start your final reply with <language></language>: the name of the language of the <question>, such as English.
 After the <sql></sql> or the <no_answer></no_answer>, add <reading></reading>. It tells the person how you read the question.
 - Write one statement for each line, 4 lines at most.
 - Line 1 says what you calculate, and from which rows. It is a statement, not a copy of the question.
@@ -102,8 +103,8 @@ After the <sql></sql> or the <no_answer></no_answer>, add <reading></reading>. I
 - Then one line for each word that has more than one meaning, such as "best" or "active": the one meaning that you used.
 - Then, only when it is true: a line that says that the data covers only a part of the period, with its last date, and a line
   that starts with "Approximate:" (in the language of the question) and says which part of the result is not exact and why.
-- Write each line of the <reading> and the <no_answer> in the same language as the <question>. The language of the examples,
-  of the names in the database and of <earlier> does not matter.
+- Write each line of the <reading> and the <no_answer> in the language that you gave in <language>. The language of the
+  examples, of the names in the database and of <earlier> does not matter.
 - State what you did. Never write "probably", "maybe", "about" or "I think".
 </talk>"""
 
@@ -183,6 +184,7 @@ def _read(text: str) -> tuple[str, str]:
 
 def _reading(text: str) -> tuple[str, list[str]]:
     """(the reply without the reading, the lines of the reading)"""
+    text = re.sub(r"\s*<language>[^<]*</language>\s*", "", text, flags=re.IGNORECASE)  # it only helps the model to keep one language
     match = re.search(r"<reading>(.*?)(?:</reading>|\Z)", text, re.DOTALL | re.IGNORECASE)
     if not match:
         return text, []
@@ -232,7 +234,7 @@ def _messages(question: str, evidence: str, overview: str, dialect: str = "SQLit
         system += TALK
         turns = "\n".join(f"<turn>\n<question>{q}</question>\n<sql>{sql or 'no answer in the data'}</sql>\n</turn>" for q, sql in earlier)
         user = f"{overview}\n<today>{today:%A} {today}</today>\n<earlier>\n{turns or 'none'}\n</earlier>{user.removeprefix(overview)}\n"
-        user += "Write the <reading> and the <no_answer> in the language of this question."
+        user += "Your final reply starts with the <language> of this question. Write the <reading> and the <no_answer> in it."
     return [{"role": "system", "content": system.replace("<DIALECT>", dialect)}, {"role": "user", "content": user}]
 
 

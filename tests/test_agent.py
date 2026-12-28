@@ -236,3 +236,13 @@ def test_the_dates_of_the_reading_must_be_in_the_sql(sql, agree):
     first, last = "I count the orders from 2026-05-01 to 2026-05-31.", "The data ends on 2026-11-30."
     for lines in ([first, last], [f"{first} {last}"]):
         assert dates_agree(lines, f"SELECT count(*) FROM orders WHERE {sql}") == agree
+
+
+def test_the_language_tag_is_not_in_the_answer(database):
+    final = "<language>English</language>\n<sql>SELECT 1</sql>\n<reading>I return 1.</reading>"
+    r = agent(FakeClient([reply(final)]), "q", "", database, today=date(2026, 6, 15))
+    assert (r.sql, r.reading) == ("SELECT 1", ["I return 1."])
+    r = agent(FakeClient([reply("<language>English</language>\nSELECT 1\n<reading>I return 1.</reading>")]), "q", "", database, today=date(2026, 6, 15))
+    assert r.sql == "SELECT 1"  # a reply without the <sql> tag
+    r = agent(FakeClient([reply("<language>English</language><no_answer>No table has it.</no_answer>")]), "q", "", database, today=date(2026, 6, 15))
+    assert (r.sql, r.no_answer) == ("", "No table has it.")
