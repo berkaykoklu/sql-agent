@@ -161,6 +161,7 @@ the tools, the guard and the step limit. It calls the OpenAI SDK directly, witho
 - The added time is not important: one model call takes much longer.
 - LangGraph gives functions that our loop does not have: it can save its state, stop for the approval of a person, and
   continue after a restart. The agent does not need them now, so it keeps the short loop.
+  `examples/langgraph_approval.py` uses them: see "A person approves a query" below.
 - `tests/test_langgraph_loop.py` repeats this comparison. `eval/run.py --langgraph` runs the evaluation on LangGraph.
 
 ### Development steps (BIRD mini-dev, 496 questions, SQLite)
@@ -266,6 +267,24 @@ uv run --env-file .env sqlagent-web --public public.json
 - Put the server behind a proxy with HTTPS, because the browser sends the key with each request. If the proxy is on the
   same machine, set `HOST=127.0.0.1`.
 - There are no sessions that can expire. To close the access of a role, change its key and start the server again.
+
+### A person approves a query
+
+This example uses LangGraph. Each query on a guarded table waits until a person approves it. The state is in a file, so the
+program can stop while it waits. It works on SQLite files:
+
+```bash
+uv run --env-file .env python examples/langgraph_approval.py ask "Who has the highest pay?" --db shop.sqlite --guard salaries
+uv run --env-file .env python examples/langgraph_approval.py answer <id> yes   # also after a restart
+```
+
+- The database finds the queries that need an approval. Each query runs first on a connection that cannot read the guarded
+  tables. So an alias, a subquery or `SELECT *` does not pass without an approval.
+- An approval is for one query. The model can run the same query again, but a different one waits again.
+- The model sees the name, the columns and the number of rows of a guarded table without an approval.
+- After an approval, the result goes to the model provider.
+- The state file holds questions and approved results. Only its owner can read it. Delete it when you do not need it.
+- It has no login: a person who can run the program can approve. If a model call fails after an approval, ask again.
 
 To keep a private column away from the model, mark it in the catalog:
 

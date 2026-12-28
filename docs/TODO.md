@@ -11,7 +11,8 @@ Purpose: get a measured answer to "why not a framework?".
 - [x] Write only the loop (`_explore` in `sqlagent/agent.py`) with LangGraph: `eval/langgraph_loop.py`.
 - [x] Compare the requests that the two versions send. They are the same in 1,160 recorded conversations.
 - [x] Write the result in the README. A paid run is not necessary: with the same requests, it measures only noise.
-- [ ] Use a function that our loop does not have: stop before a query, wait for a person, then continue after a restart.
+- [x] Use a function that our loop does not have: stop before a query, wait for a person, then continue after a restart.
+      See `examples/langgraph_approval.py`.
 
 ## 2. Correct the MySQL claim
 
