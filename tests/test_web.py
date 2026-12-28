@@ -225,7 +225,8 @@ const bad = `<img src=x onerror="alert(1)">`, json = JSON.stringify, answers = {
 const events = list => list.map(([kind, data]) => `event: ${kind}\\ndata: ${json(data)}\\n\\n`).join("");
 const step = tool => ["step", {tool, args: {table: bad, column: bad, search: bad, query: bad}, output: bad + "\\n" + bad}];
 const sources = {tables: [{name: bad, columns: [{name: bad, note: bad}]}], joins: [[[bad, bad], [bad, bad]]], filters: [bad], calculations: [bad]};
-const block = more => ({id: 1, name: bad, kind: bad, each_row: true, count: 9, columns: [bad], rows: [[bad]], links: [[0]], to: [0], removed: 0, parts: [1],
+const block = more => ({id: 1, name: bad, kind: bad, each_row: true, count: 9, columns: [bad], rows: [[bad]], links: [[0]], to: [0], removed: 0, parts: [1], select: [[0, 0]],
+  groups: null, sorted: null,
   tables: [{name: bad, alias: bad, part: 1, rows: 1, columns: [bad], sample: [[bad]]}], steps: [{op: bad, text: bad, calculations: [bad], rows: 1, uses: [[0, 0]]}], ...more});
 const picture = ["path", {blocks: [block(), block({id: 2, kind: "union", steps: [{op: "union", text: "", rows: 2}]})]}];
 const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, ...more}];
@@ -237,6 +238,11 @@ VISIT = """
   await ask(events([step("run_sql"), step("column_values"), step("describe_table"), step(bad), final(), picture]));
   ids.stage.onclick({target: {closest: () => ({dataset: {do: "sql"}})}});
   await ask(events([final(), ["path", {blocks: [block()]}]]));
+  for (const steps of [["join"], ["join", "filter"], ["group"], ["group", "sort"], ["group", "filter groups"], ["group", "sort", "limit"]]) for (const more of [0, 1]) {
+    const table = {columns: [bad], rows: [[bad]], removed: 1, of: [0], to: [0]}, tables = [0, 1].map(() => ({name: bad, alias: bad, part: 0, rows: 1, columns: [bad], sample: [[bad]]}));
+    await ask(events([final(), ["path", {blocks: [block({each_row: false, tables, links: [[0, 0]], groups: table, sorted: table, steps: [...steps, ...(more ? ["limit"] : [])].map(op => ({op, tables: 2, text: bad, rows: 1, uses: [[0, 0]], calculations: [bad]}))})]}]]));
+    for (const step of [1, 2, 3]) ids.stage.onclick({target: {closest: () => ({dataset: {step}})}});
+  }
   await ask(events([final({columns: [bad], rows: [[bad]]})]));
   await ask(events([final({rows: [[bad, 1], [bad + 2, 2], [bad + 3, 3]]})]));
   await ask(events([final({error: bad})]));

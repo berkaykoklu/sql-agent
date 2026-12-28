@@ -18,7 +18,8 @@ from sqlagent.db import Database, QueryError
 from sqlagent.sources import DIALECTS
 
 BUDGET = 3.0  # seconds for all queries of one picture; a count that comes too late is left out
-SAMPLE = 5  # rows
+SAMPLE = 5  # rows of a result
+JOINED = 4  # rows before the groups
 REMOVED = 2  # rows that the filter removed
 FIRST = 50  # rows of the real result that the page gets
 MAX_COLUMNS = 6  # of one table
@@ -90,6 +91,12 @@ def _without(query: exp.Query, *parts: str) -> exp.Query:
     return out
 
 
+def _not(condition: exp.Expr) -> exp.Expr:
+    """The rows that a filter removes. NOT is not enough, because the condition can be NULL."""
+    zero, one = exp.Literal.number(0), exp.Literal.number(1)
+    return exp.EQ(this=exp.case().when(condition.copy(), zero).else_(one), expression=one.copy())
+
+
 class _Drawing:
     def __init__(self, tree: exp.Query, db: Database):
         self.db, self.read = db, _Reader(db)
@@ -148,7 +155,7 @@ class _Drawing:
         number = self.number[id(node)]
         parent = node.parent
         name = parent.alias if isinstance(parent, (exp.CTE, exp.Subquery)) else ""
-        out: dict = {"id": number, "name": name, "tables": [], "steps": [], "columns": [], "rows": [], "count": None, "links": [], "to": [], "removed": 0,
+        out: dict = {"id": number, "name": name, "tables": [], "steps": [], "columns": [], "rows": [], "count": None, "links": [], "to": [], "removed": 0, "groups": None, "sorted": None, "select": [],
                      "each_row": self.depends_on_outside(scope), "kind": "select"}
         if isinstance(node, exp.SetOperation):
             sides = [s for s in (node.left, node.right)]
@@ -231,7 +238,7 @@ class _Drawing:
             if on is None and not join.args.get("using"):  # the filter has the condition; the product of two tables can be huge
                 continue
             text = self.text(on, scope) if on is not None else ", ".join(c.name for c in join.args["using"])
-            out["steps"].append({"op": "left join" if join.side == "LEFT" else "join", "text": text, "rows": count_from(i, False)})
+            out["steps"].append({"op": "left join" if join.side == "LEFT" else "join", "tables": i + 1, "text": text, "rows": count_from(i, False)})
         if where:
             parts = where.this.flatten() if isinstance(where.this, exp.And) else [where.this]
             out["steps"].append({"op": "filter", "text": " AND ".join(self.text(p, scope) for p in parts), "rows": count_from(len(joins), True)})
@@ -258,8 +265,11 @@ class _Drawing:
             if step["op"] in ("group", "calculate"):
                 expressions = [*expressions, *(a for a in self.own(node, exp.AggFunc) if not self.window(a))]
             step["uses"] = self.uses(out, [e for e in expressions if e is not None])
+        out["select"] = self.uses(out, node.expressions)
         if query is not None:
             self.sample(out, scope, query, plain, bool(group), bool(calculations))
+            if group and not node.args.get("distinct"):
+                self.groups(out, scope, query)
         for table in out["tables"]:
             del table["_columns"]
 
@@ -288,6 +298,42 @@ class _Drawing:
     @staticmethod
     def window(node: exp.Expr) -> bool:
         return isinstance(node.parent, exp.Window) or node.find_ancestor(exp.Window, exp.Select).__class__ is exp.Window
+
+    def groups(self, out: dict, scope: Scope, query: exp.Query) -> None:
+        """The table after GROUP BY, and the same table after ORDER BY: the keys and the calculations, also those that are not in the answer."""
+        node = scope.expression
+        found: list = list(dict.fromkeys([*node.args["group"].expressions, *(a for a in self.own(node, exp.AggFunc) if not self.window(a))]))
+        extra = [exp.alias_(e.copy(), f"pick_{i}", quoted=True) for i, e in enumerate(found)]
+
+        def read(source: exp.Query, limit: int, keep_select: bool) -> list[list]:
+            q = source.copy()
+            width = len(q.selects) if keep_select else 0  # ORDER BY can use a name from the SELECT list
+            q.set("expressions", [*(q.expressions if keep_select else []), *extra])
+            got = self.read.rows(q, limit)
+            return [r[width:] for r in got[1]] if got else []
+
+        best = read(query, SAMPLE, True)
+        if len(best) != len(out["rows"]):  # the picture would have a wrong line
+            return
+        some = read(_without(query, *(p for p in LATER if p != "having")), SAMPLE, False)
+        shown = [*some, *(r for r in best[:2] if r not in some)]
+        while len(shown) > SAMPLE:
+            shown.remove(next(r for r in reversed(shown) if r not in best[:2]))
+        removed: list[list] = []
+        if having := query.args.get("having"):
+            q = _without(query, *LATER)
+            q.set("having", exp.Having(this=_not(having.this)))
+            removed = read(q, REMOVED, False)
+        of: list[int | None] = []
+        for to in out["to"]:
+            of.append(shown.index(best[to]) if to is not None and best[to] in shown else None)
+        columns = [self.text(e, scope) for e in found]
+        out["groups"] = {"columns": columns, "rows": shown + removed, "removed": len(removed), "of": of,
+                         "to": [best.index(r) if r in best else None for r in shown] + [None] * len(removed)}
+        if query.args.get("order"):
+            ordered = read(_without(query, "limit", "offset"), SAMPLE, True)
+            out["sorted"] = {"columns": columns, "rows": ordered, "to": [best.index(r) if r in best else None for r in ordered],
+                             "of": [ordered.index(r) if r in ordered else None for r in shown] + [None] * len(removed)}
 
     def columns_of(self, table: dict, scope: Scope) -> exp.Select:
         """All rows of one table, or of the part that it comes from, with the columns that the block uses."""
@@ -318,7 +364,7 @@ class _Drawing:
             q = query.copy()
             width = len(q.selects)
             q.set("expressions", [*q.expressions, *extra])
-            if got := self.read.rows(q, SAMPLE):
+            if got := self.read.rows(q, JOINED):
                 found = [r[width:] for r in got[1]]
                 to = [i if r[:width] == a else None for i, (r, a) in enumerate(zip(got[1], out["rows"], strict=False))]
         else:
@@ -330,22 +376,21 @@ class _Drawing:
                 width = len(top.selects)
                 top.set("expressions", [*top.expressions, *(exp.alias_(k, f"key_{i}", quoted=True) for i, k in enumerate(keys))])
                 best = (self.read.rows(top, 2) or ([], []))[1]
-                for i, (values, size) in enumerate(zip(best, (3, 2) if len(best) > 1 else (SAMPLE,), strict=False)):
+                for i, (values, size) in enumerate(zip(best, (2, 2) if len(best) > 1 else (JOINED,), strict=False)):
                     one = q.copy()
                     for key, value in zip(keys, values[width:], strict=True):
                         one = one.where(exp.NullSafeEQ(this=key.copy(), expression=exp.convert(value)), copy=False)
                     if got := self.read.rows(one, size):
                         found += got[1]
                         to += [i if out["rows"][i:i + 1] == [values[:width]] else None] * len(got[1])
-            if not found and (got := self.read.rows(q, SAMPLE)):
+            if not found and (got := self.read.rows(q, JOINED)):
                 found = got[1]
                 to = [0 if calculated and not grouped and len(out["rows"]) == 1 else None] * len(found)
         # without ON, the filter also removes each pair of rows that does not match: that says nothing
         if (where := plain.args.get("where")) and all(j.args.get("on") or j.args.get("using") for j in plain.args.get("joins") or []):
             q = plain.copy()
             q.set("expressions", extra)
-            zero, one_ = exp.Literal.number(0), exp.Literal.number(1)  # NOT is not enough: the condition can be NULL
-            q.set("where", exp.Where(this=exp.EQ(this=exp.case().when(where.this.copy(), zero).else_(one_), expression=one_.copy())))
+            q.set("where", exp.Where(this=_not(where.this)))
             if got := self.read.rows(q, REMOVED):
                 found = found + got[1]
                 to += [None] * len(got[1])

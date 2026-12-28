@@ -22,6 +22,11 @@ def problem(found: dict, rows: list[list]) -> str:
     for b in found["blocks"]:
         if b["links"] and len(b["to"]) != len(b["links"]) or any(i is not None and i >= len(b["rows"]) for i in b["to"]):
             return "wrong: a link to an answer that is not there"
+        for table in filter(None, (b["groups"], b["sorted"])):
+            if len(table["rows"]) != len(table["to"]) or any(i is not None and i >= len(b["rows"]) for i in table["to"]):
+                return "wrong: a group that is not in the answer"
+        if b["groups"] and len(b["groups"]["of"]) != len(b["links"]):
+            return "wrong: a row without a group"
         for link in b["links"]:
             if any(i is not None and i >= len(t["sample"]) for t, i in zip(b["tables"], link, strict=True)):
                 return "wrong: a link to a row that is not there"

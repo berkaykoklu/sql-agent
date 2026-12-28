@@ -110,29 +110,31 @@ tr+tr td{border-top:1px solid var(--line)}
 .parts{display:inline-flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;padding:4px;border-radius:14px;background:var(--line)}
 .parts button{border:0;background:none;border-radius:10px;padding:0 16px;min-height:44px;font-size:14px;color:var(--ink);transition:background-color .2s}
 .parts button[aria-pressed=true]{background:var(--panel);font-weight:500}
-.why{margin:14px 0 0;opacity:0;transition:opacity .3s}.filtered .why{opacity:1}
-.scene{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:20px}
-.scene>div{position:relative;display:flex;gap:44px;width:max-content;min-width:100%;align-items:flex-start}
+.rail{list-style:none;display:flex;margin:0;padding:0;overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 0 0}
+.rail li{flex:1 0 112px}.rail li+li{border-left:1px solid var(--line)}
+.rail button{display:flex;flex-direction:column;width:100%;height:100%;min-height:64px;border:0;background:none;text-align:left;padding:10px 14px;font-size:15px;transition:background-color .25s}
+.rail button:hover{background:var(--ground)}.rail [aria-current=step],.rail [aria-current=step]:hover{background:var(--soft)}
+.rail span{font-weight:500}.rail small{display:block;white-space:nowrap;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;min-height:21px}
+.rail i{display:block;height:4px;border-radius:2px;background:var(--accent);min-width:2px;margin-top:5px}
+.scene{background:var(--panel);border:solid var(--line);border-width:0 1px 1px;border-radius:0 0 16px 16px;padding:18px 20px 20px}.scene:first-child{border-top-width:1px;border-radius:16px}
+.scene .what{margin:0 0 16px;font-size:14px;color:var(--mute);min-height:23px}.scene .what code{color:var(--ink);font:500 13px var(--mono);overflow-wrap:anywhere}
+.scroll{overflow-x:auto}.scroll>div{position:relative;width:max-content;min-width:100%;display:grid;gap:30px}
+.line{display:flex;gap:44px;align-items:flex-start}
 .scene svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.scene path{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .8s var(--ease),opacity .4s}
-.card{flex:none;border-radius:10px;border:1px solid var(--line);background:var(--panel);overflow:hidden;animation:in .45s var(--ease) backwards}
-.card p{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin:0;padding:10px;font:500 14px var(--mono);background:var(--ground)}.card p .small{font-family:var(--sans);font-weight:400}
+.scene path{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:1;animation:draw .7s var(--ease) .3s backwards}.scene path.gone{opacity:.25}
+@keyframes draw{from{stroke-dashoffset:1}}
+.card{flex:none;border-radius:10px;border:1px solid var(--line);background:var(--panel);overflow:hidden}
+.card p{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin:0;padding:9px 10px;font:500 14px var(--mono);background:var(--ground)}.card p .small{font-family:var(--sans);font-weight:400;white-space:nowrap}
 .card table{width:100%}
-.card th,.card td{padding:7px 10px;font-size:14px;max-width:170px;overflow:hidden;text-overflow:ellipsis;transition:background-color .3s,color .3s,opacity .3s}
-.card th{position:static;background:none;color:var(--mute);font:13px var(--mono);border-top:1px solid var(--line)}
+.card th,.card td{padding:5px 10px;font-size:14px;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.card th{max-width:150px;position:static;background:none;color:var(--mute);font:13px var(--mono);border-top:1px solid var(--line)}
+.card .of th{font-size:12px;padding-bottom:0}.card .of+tr th{border-top:0}.card .edge{border-left:1px solid var(--line)}
 .card td{border-top:1px solid var(--line)}
 .card .hot{background:var(--soft);color:var(--ink)}
-.card.last{margin-left:auto;border-color:var(--accent);opacity:0;transform:translateX(-14px);transition:opacity .5s .35s,transform .5s .35s var(--ease);animation:none}
-.card.last p{background:var(--accent);color:var(--on-accent)}.card.last p .small{color:inherit}
-.matched .match,.ended .goes{stroke-dashoffset:0}.ended .last{opacity:1;transform:none}
-.filtered .gone{color:var(--mute);text-decoration:line-through}.filtered path.gone{opacity:.25}
-.flow{list-style:none;margin:0;padding:0;border:solid var(--line);border-width:0 1px 1px;border-radius:0 0 16px 16px;overflow:hidden;background:var(--panel)}
-.flow button{width:100%;border:0;background:none;text-align:left;display:grid;grid-template-columns:168px minmax(0,1fr) 112px;gap:2px 16px;align-items:baseline;padding:11px 22px;min-height:44px;transition:background-color .25s}
-.flow li+li{border-top:1px solid var(--line)}
-.flow button:hover{background:var(--ground)}.flow [aria-current=step],.flow [aria-current=step]:hover{background:var(--soft)}.flow [aria-current=step]>span:first-child{font-weight:500}
-.flow code{display:block;font:13px/1.6 var(--mono);overflow-wrap:anywhere;color:var(--mute)}
-.flow b{font-weight:500;font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
-.flow b i{display:block;height:4px;border-radius:2px;background:var(--accent);min-width:2px;margin:5px 0 0 auto}
+.card.new{animation:in .5s var(--ease) .55s backwards;border-color:var(--dot)}
+.card.last{border-color:var(--accent)}.card.last p{background:var(--accent);color:var(--on-accent)}.card.last p .small{color:inherit}
+.card .gone{color:var(--mute);text-decoration:line-through}
+.why{margin:14px 0 0}
 .path .note{margin:0 0 12px}
 
 .ask{padding:14px clamp(20px,5vw,64px) 22px;background:var(--ground)}
@@ -180,7 +182,7 @@ dialog p{margin:14px 0}
   .ask{position:fixed;inset:auto 0 0;padding:10px 12px 14px;border-top:1px solid var(--line);z-index:4}
   .proof dl>div{grid-template-columns:1fr}.proof dd+dd{grid-column:1}
   .cols{height:200px}
-  .scene{padding:16px}.flow button{grid-template-columns:minmax(0,1fr) auto;padding:11px 16px}.flow button>span:nth-child(2){grid-row:2;grid-column:1/-1}.flow b{min-width:80px}
+  .scene{padding:16px}
   .hint{padding-bottom:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -246,9 +248,9 @@ const TEXT = {
     describe_table_done: "Read the columns of {0}", column_values_done: "Looked at the values of {0}", run_sql_done: "Tested a query on {0}", theData: "the data",
     wrote: "Wrote the answer and ran the query", modelTime: "AI model: {0} s", dataTime: "Database and our program: {0} s", seconds: "{0} s", meta: "Steps: {0}, time: {1} s, cost: ${2}", cap: " The agent reached its step limit.", chart: "Chart", table: "Table",
     rows: "{0} rows", oneRow: "1 row", first: "First 50 rows", noRows: "The query found no rows.", noAnswer: "This data has no answer to the question.", noSql: "The agent did not write a query.",
-    pathTitle: "The path to the answer", pathNote: "Each row and each number comes from the database. Select a step to see it.", replay: "Play", stop: "Stop", gone: "The filter removed the rows with a line through them. The page shows {0} as an example.", answer: "Answer", part: "Part {0}",
+    pathTitle: "The path to the answer", pathNote: "Each row and each number comes from the database. Select a step to see it.", replay: "Play", stop: "Stop", joinedTable: "joined", groupTable: "groups", sortedTable: "sorted", start: "The tables that the query reads", gone: "The filter removed the rows with a line through them. The page shows {0} as an example.", answer: "Answer", part: "Part {0}",
     eachRow: "The database runs this part again for each row of another part, so it has no rows and no numbers here.", firstOf: "first {0} of {1}",
-    join: "Match rows", "left join": "Match rows, keep all", filter: "Keep only", group: "Make groups", calculate: "Calculate", "filter groups": "Keep only groups", distinct: "Remove repeats", sort: "Sort", limit: "Take the first",
+    join: "Join", "left join": "Join, keep all", filter: "Filter", group: "Group", calculate: "Calculate", "filter groups": "Filter groups", distinct: "No repeats", sort: "Sort", limit: "Take first",
     union: "Put together", intersect: "Keep what is in both", except: "Take away",
     proof: "Where this answer comes from", from: "Tables and columns", joined: "Joined on", only: "Only rows where", calculated: "Calculated", all: "All rows, no filter", rowsOnly: "no column, only its rows",
     check: "A program read this list from the SQL that ran, so these tables and columns are real. The AI chose them, and it can choose wrong. Check the list before you use the answer.",
@@ -266,10 +268,10 @@ const TEXT = {
     describe_table_done: "Kolonları okudu: {0}", column_values_done: "Değerlere baktı: {0}", run_sql_done: "Sorgu denedi: {0}", theData: "veri",
     wrote: "Cevabı yazdı ve sorguyu çalıştırdı", modelTime: "Yapay zekâ modeli: {0} sn", dataTime: "Veritabanı ve programımız: {0} sn", seconds: "{0} sn", meta: "Adım: {0}, süre: {1} sn, maliyet: ${2}", cap: " Ajan adım sınırına ulaştı.", chart: "Grafik", table: "Tablo",
     rows: "{0} satır", oneRow: "1 satır", first: "İlk 50 satır", noRows: "Sorgu hiç satır bulamadı.", noAnswer: "Bu veride sorunun cevabı yok.", noSql: "Ajan bir sorgu yazmadı.",
-    pathTitle: "Cevabın yolu", pathNote: "Her satır ve her sayı veritabanından geliyor. Görmek için bir adıma tıkla.", replay: "Oynat", stop: "Durdur", gone: "Üstü çizili satırları filtre çıkardı. Örnek olarak {0} satır gösteriliyor.", answer: "Cevap", part: "Bölüm {0}",
+    pathTitle: "Cevabın yolu", pathNote: "Her satır ve her sayı veritabanından geliyor. Görmek için bir adıma tıkla.", replay: "Oynat", stop: "Durdur", joinedTable: "birleşen", groupTable: "gruplar", sortedTable: "sıralı", start: "Sorgunun okuduğu tablolar", gone: "Üstü çizili satırları filtre çıkardı. Örnek olarak {0} satır gösteriliyor.", answer: "Cevap", part: "Bölüm {0}",
     eachRow: "Veritabanı bu bölümü başka bir bölümün her satırı için yeniden çalıştırır. Bu yüzden burada satır ve sayı yok.", firstOf: "{1} satırın ilk {0} tanesi",
-    join: "Satırları eşleştir", "left join": "Eşleştir, hepsini tut", filter: "Yalnızca şunlar", group: "Grupla", calculate: "Hesapla", "filter groups": "Yalnızca şu gruplar", distinct: "Tekrarları çıkar", sort: "Sırala", limit: "İlk satırları al",
-    union: "Birleştir", intersect: "İkisinde de olanlar", except: "Çıkar",
+    join: "Birleştir", "left join": "Birleştir, hepsi kalsın", filter: "Filtrele", group: "Grupla", calculate: "Hesapla", "filter groups": "Grupları filtrele", distinct: "Tekrarsız", sort: "Sırala", limit: "İlkini al",
+    union: "Alt alta koy", intersect: "İkisinde de olanlar", except: "Çıkar",
     proof: "Bu cevap nereden geldi", from: "Tablolar ve kolonlar", joined: "Birleştirme", only: "Yalnızca şu satırlar", calculated: "Hesap", all: "Tüm satırlar, filtre yok", rowsOnly: "kolon yok, yalnızca satırları",
     check: "Bu listeyi bir program, çalışan SQL'den çıkardı. Yani tablolar ve kolonlar gerçek. Ama onları yapay zekâ seçti ve yanlış seçebilir. Cevabı kullanmadan önce listeyi kontrol et.",
     unread: "Program bu sorgunun kaynaklarını okuyamadı. Cevabı kullanmadan önce SQL'i kontrol et.", showSql: "SQL'i göster", hideSql: "SQL'i gizle", copy: "Cevabı kaynaklarıyla kopyala", copied: "Kopyalandı",
@@ -471,24 +473,55 @@ function proofView(f) {
 /* ---------- the path of the data: a program made it from the SQL and from real rows ---------- */
 const partName = text => String(text).replace(/\[part (\d+)\]/g, (_, n) => `[${t("part", n)}]`);
 const rowsText = n => n === null ? "" : n === 1 ? t("oneRow") : t("rows", number(n));
-const smallTable = (columns, rows, gone = -1) => html`<table><thead><tr>${columns.map((c, i) => html`<th class="${rows.length && typeof rows[0][i] === "number" ? "num" : ""}">${partName(c)}</th>`)}</tr></thead>
-  <tbody>${rows.map((r, y) => html`<tr class="${gone >= 0 && y >= gone ? "gone" : ""}">${r.map(v => html`<td class="${typeof v === "number" ? "num" : ""}" title="${cell(v)}">${typeof v === "number" && !Number.isInteger(v) ? number(v) : cell(v)}</td>`)}</tr>`)}</tbody></table>`;
-const still = () => paused || matchMedia("(prefers-reduced-motion: reduce)").matches;
-let scene = {part: 0, step: 0}, player = 0, watcher = null;
-const theBlock = () => shown.path.blocks[scene.part];
-/* A row that joins only removed rows is removed too. */
-const firstGone = (b, i) => { const kept = b.links.slice(0, b.links.length - b.removed).map(l => l[i]); return b.removed ? Math.max(-1, ...kept) + 1 : -1; };
-function cardsOf(b, blocks) {
-  if (b.kind === "union") return b.parts.map(n => blocks.find(p => p.id === n)).filter(Boolean).map(p => ({name: t("part", p.id), rows: p.count, columns: p.columns, sample: p.rows}));
-  return b.tables.map((x, i) => ({...x, rows: x.part ? (blocks.find(p => p.id === x.part) || {count: null}).count : x.rows, gone: firstGone(b, i)}));
+const value = v => typeof v === "number" && !Number.isInteger(v) ? number(v) : cell(v);
+/* One table of the picture. `owners` names the table of each column, `hot` marks the columns that the step reads. */
+function card({name, note, columns, rows, removed = 0, struck, hot = [], owners, kind = ""}) {
+  const num = i => rows.length && typeof (rows.find(r => r[i] !== null) || rows[0])[i] === "number", edge = i => owners && i && owners[i] !== owners[i - 1] ? " edge" : "";
+  const look = i => (num(i) ? "num" : "") + (hot.includes(i) ? " hot" : "") + edge(i), many = owners && new Set(owners).size > 1;
+  return html`<div class="card ${kind}"><p>${name}<span class="small">${note}</span></p>${columns.length ? html`<table><thead>
+    ${many ? html`<tr class="of">${owners.map((o, i) => html`<th class="${edge(i)}">${o === owners[i - 1] ? "" : o}</th>`)}</tr>` : ""}<tr>${columns.map((c, i) => html`<th class="${look(i)}">${partName(c)}</th>`)}</tr></thead>
+    <tbody>${rows.map((r, y) => html`<tr class="${struck && y >= rows.length - removed ? "gone" : ""}">${r.map((v, i) => html`<td class="${look(i)}" title="${cell(v)}">${value(v)}</td>`)}</tr>`)}</tbody></table>` : ""}</div>`;
 }
-function sceneView(b, blocks) {
-  const most = Math.max(1, ...b.steps.map(s => s.rows || 0)), last = b === blocks.at(-1);
-  const count = (n, part) => [part ? t("part", part) : "", rowsText(n)].filter(Boolean).join(", ");
-  return html`${b.each_row ? html`<p class="small note">${t("eachRow")}</p>` : ""}
-    <div class="scene" tabindex="0"><div>${cardsOf(b, blocks).map((x, i) => html`<div class="card" style="animation-delay:${i * .12}s"><p>${x.name}<span class="small">${count(x.rows, x.part)}</span></p>${x.columns.length ? smallTable(x.columns, x.sample, x.gone) : ""}</div>`)}
-      ${b.columns.length ? html`<div class="card last"><p>${last ? t("answer") : b.name || t("part", b.id)}<span class="small">${b.count > b.rows.length ? t("firstOf", b.rows.length, number(b.count)) : rowsText(b.count)}</span></p>${smallTable(b.columns, b.rows)}</div>` : ""}</div>${b.removed ? html`<p class="small why">${t("gone", b.removed)}</p>` : ""}</div>
-    <ol class="flow">${b.steps.map((s, i) => html`<li><button type="button" data-step="${i + 1}"><span>${TEXT[lang][s.op] ? t(s.op) : s.op}</span><span>${s.text ? html`<code>${partName(s.text)}</code>` : ""}${b.kind === "union" && !s.text ? html`<code>${b.parts.map(n => t("part", n)).join(" + ")}</code>` : ""}${(s.calculations || []).map(c => html`<code>${partName(c)}</code>`)}</span><b>${rowsText(s.rows)}${s.rows === null ? "" : html`<i style="width:${s.rows / most * 100}%"></i>`}</b></button></li>`)}</ol>`;
+const still = () => paused || matchMedia("(prefers-reduced-motion: reduce)").matches;
+let scene = {part: 0, step: 0, lines: []}, player = 0, slide = 0, watcher = null;
+const theBlock = () => shown.path.blocks[scene.part], lastStep = b => Math.max(1, b.steps.length);
+/* What the picture shows after a step: rows of cards, and the lines [line, card, row, line, card, row, removed]. */
+function stepView(b, blocks, at) {
+  const now = b.steps[at - 1] || {op: ""}, end = at >= lastStep(b), op = now.op, uses = now.uses || [], lines = [], removed = b.steps.slice(0, at).some(s => s.op === "filter");
+  const sizeOf = x => x.part ? (blocks.find(p => p.id === x.part) || {count: null}).count : x.rows;
+  const source = i => { const x = b.tables[i]; return card({name: x.name, note: [x.part ? t("part", x.part) : "", rowsText(sizeOf(x))].filter(Boolean).join(", "), columns: x.columns, rows: x.sample, hot: uses.filter(u => u[0] === i).map(u => u[1])}); };
+  const answer = card({name: b === blocks.at(-1) ? t("answer") : b.name || t("part", b.id), note: b.count > b.rows.length ? t("firstOf", b.rows.length, number(b.count)) : rowsText(b.count), columns: b.columns, rows: b.rows, kind: "last new"});
+  if (b.kind === "union") {
+    const parts = b.parts.map(n => blocks.find(p => p.id === n)).filter(Boolean).map(p => card({name: t("part", p.id), note: rowsText(p.count), columns: p.columns, rows: p.rows}));
+    return {rows: [end ? [...parts, answer] : parts], lines};
+  }
+  /* The first n tables as one table. A row that is there two times only because of a later table is there once. */
+  const later = [...b.steps.slice(Math.max(0, at - 1)).flatMap(s => s.uses || []), ...b.select].map(String);  // the columns that this step or a later one reads
+  const joined = (n, more, only) => {  // `only`: the columns that the step reads, and the rows that the filter kept
+    const keys = [], index = b.links.map(l => { const key = String(l.slice(0, n)); if (n === b.tables.length || !keys.includes(key)) keys.push(key); return n === b.tables.length ? keys.length - 1 : keys.indexOf(key); });
+    const first = index.map((x, i) => index.indexOf(x) === i ? i : -1).filter(i => i >= 0 && !(only && removed && i >= b.links.length - b.removed)), cols = b.tables.slice(0, n).flatMap((x, i) => x.columns.map((c, j) => [i, j, c, x.name + (b.tables.some((y, k) => k !== i && y.name === x.name) ? " " + x.alias : "")])).filter(([i, j]) => n === 1 || (only && uses.length ? uses.map(String) : later.length ? later : [String([i, j])]).includes(String([i, j])));
+    const rows = first.map(i => cols.map(([x, y]) => b.links[i][x] === null ? null : b.tables[x].sample[b.links[i][x]][y]));
+    const size = b.steps.slice(0, at).filter(s => s.rows !== null && (s.op === "filter" || s.op.endsWith("join") && s.tables <= n)).at(-1);
+    return {index, html: card({name: n > 1 ? t("joinedTable") : b.tables[0].name, note: rowsText(size ? size.rows : n > 1 ? null : sizeOf(b.tables[0])), columns: cols.map(c => c[2]), owners: cols.map(c => c[3]), rows, removed: b.removed, struck: removed && !only,
+      hot: cols.map((c, i) => uses.some(u => u[0] === c[0] && u[1] === c[1]) ? i : -1).filter(i => i >= 0), ...more})};
+  };
+  const all = b.tables.length, linked = b.links.length > 0 && b.tables.some(x => x.columns.length), gone = n => removed && n >= b.links.length - b.removed;
+  if (at === 0 || !linked) return {rows: [[...b.tables.map((_, i) => source(i)), end && b.columns.length ? answer : ""]], lines};
+  if (op.endsWith("join")) {
+    const n = now.tables, left = n > 2 ? joined(n - 1, {hot: []}) : null, out = joined(n, {kind: "new"});
+    b.links.forEach((l, i) => { if (l[n - 1] !== null && (left || l[0] !== null)) lines.push([0, 0, left ? left.index[i] : l[0], 0, 1, l[n - 1]]); });
+    if (end) b.to.forEach((to, i) => { if (to !== null) lines.push([1, 0, out.index[i], 1, 1, to]); });
+    return {rows: [[left ? left.html : source(0), source(n - 1)], [out.html, end ? answer : ""]], lines};
+  }
+  const short = x => x && {...x, columns: x.columns.map(c => c.replace(/\b\w+\.(?=[A-Za-z_"])/g, ""))}, g = short(b.groups), sorted = short(b.sorted), rows = joined(all, {}, op === "group" || op === "calculate"), table = (x, name, more) => card({name, note: rowsText((b.steps.slice(0, at).filter(s => s.rows !== null && /group/.test(s.op)).at(-1) || {rows: null}).rows), columns: x.columns, rows: x.rows, ...more});
+  const toAnswer = list => list.forEach((to, i) => { if (to !== null && to !== undefined) lines.push([0, 0, i, 0, 1, to]); });
+  const groups = () => table(g, t("groupTable"), {removed: g.removed, struck: b.steps.slice(0, at).some(s => s.op === "filter groups")});
+  if (g && op === "group" && !end) { toAnswer(g.of); return {rows: [[rows.html, table(g, t("groupTable"), {kind: "new"})]], lines}; }
+  if (g && op === "filter groups") { if (end) toAnswer(g.to); return {rows: [[groups(), end ? answer : ""]], lines, groupsGone: g.removed}; }
+  if (g && sorted && op === "sort") { toAnswer(end ? g.to : sorted.of); return {rows: [[groups(), end ? answer : table(sorted, t("sortedTable"), {kind: "new"})]], lines}; }
+  if (g && end && op !== "group") { toAnswer((sorted || g).to); return {rows: [[sorted ? table(sorted, t("sortedTable")) : groups(), answer]], lines}; }
+  if (end) toAnswer(b.to);
+  return {rows: [[rows.html, end ? answer : ""]], lines, gone: removed && op === "filter" ? b.removed : 0};
 }
 function showPath() {
   if (watcher) watcher.disconnect();
@@ -505,53 +538,47 @@ function showPath() {
 }
 /* Step 0 shows only the tables. The last step also shows the result. */
 function goTo(part, step) {
-  const p = shown.path, fresh = scene.part !== part || !$("scene").firstElementChild;
-  scene = {part, step: Math.min(step, Math.max(1, p.blocks[part].steps.length))};
-  if (fresh) { put($("scene"), sceneView(theBlock(), p.blocks)); drawLinks(); $("scene").getBoundingClientRect(); }
-  const b = theBlock(), root = $("scene"), at = scene.step, done = b.steps.slice(0, at).map(s => s.op), now = b.steps[at - 1];
-  const has = (...ops) => ops.some(op => done.includes(op)), joins = b.steps.some(s => s.op.endsWith("join"));
-  root.classList.toggle("matched", joins ? has("join", "left join") : at > 0);
-  root.classList.toggle("filtered", has("filter"));
-  root.classList.toggle("ended", at >= b.steps.length && at > 0);
-  const hot = new Set(((now && now.uses) || []).map(String));
-  root.querySelectorAll(".card:not(.last)").forEach((c, i) => c.querySelectorAll("tr").forEach(r => [...r.children].forEach((x, j) => x.classList.toggle("hot", hot.has(`${i},${j}`)))));
-  root.querySelectorAll("[data-step]").forEach((x, i) => i === at - 1 ? x.setAttribute("aria-current", "step") : x.removeAttribute("aria-current"));
+  const p = shown.path, b = p.blocks[part], at = Math.min(step, lastStep(b)), now = b.steps[at - 1], f = stepView(b, p.blocks, at), most = Math.max(1, ...b.steps.map(s => s.rows || 0));
+  const same = scene.part === part && $("scene").querySelector(".rail"), slid = same ? same.scrollLeft : 0;
+  scene = {part, step: at, lines: f.lines};
+  const word = {filter: "WHERE ", group: "GROUP BY ", "filter groups": "HAVING ", sort: "ORDER BY ", limit: "LIMIT ", join: "ON ", "left join": "ON "};
+  const code = s => [s.text && (word[s.op] || "") + s.text || (b.kind === "union" ? b.parts.map(n => t("part", n)).join(" + ") : ""), ...(s.calculations || [])].filter(Boolean).map(partName).join(", ");
+  put($("scene"), html`${b.each_row ? html`<p class="small note">${t("eachRow")}</p>` : ""}
+    ${b.steps.length ? html`<ol class="rail">${b.steps.map((s, i) => html`<li><button type="button" data-step="${i + 1}" ${i === at - 1 ? html`aria-current="step"` : ""}><span>${TEXT[lang][s.op] ? t(s.op) : s.op}</span><small>${rowsText(s.rows)}</small>${s.rows === null ? "" : html`<i style="width:${s.rows / most * 100}%"></i>`}</button></li>`)}</ol>` : ""}
+    <div class="scene">${b.steps.length ? html`<p class="what">${now ? html`<code>${code(now)}</code>` : t("start")}</p>` : ""}<div class="scroll" tabindex="0"><div>${f.rows.map(r => html`<div class="line">${r}</div>`)}</div></div>${f.gone || f.groupsGone ? html`<p class="small why">${t("gone", f.gone || f.groupsGone)}</p>` : ""}</div>`);
+  if (same) $("scene").querySelector(".rail").scrollLeft = slid;
+  drawLinks();
+  clearTimeout(slide);
+  const box = $("scene").querySelector(".scroll");
+  if (f.rows.length === 1 && at && !still()) slide = setTimeout(() => box.scrollTo({left: box.scrollWidth, behavior: "smooth"}), 1000);  // to the new table
   document.querySelectorAll("[data-part]").forEach((x, i) => x.setAttribute("aria-pressed", i === part));
-  if (at >= b.steps.length && at > 0) { const box = root.querySelector(".scene"); box.scrollTo({left: box.scrollWidth, behavior: still() ? "auto" : "smooth"}); }
   $("play").textContent = t(player ? "stop" : "replay");
 }
 function play() {
   clearTimeout(player);
-  const b = theBlock(), over = scene.step >= Math.max(1, b.steps.length), last = scene.part === shown.path.blocks.length - 1;
+  const b = theBlock(), over = scene.step >= lastStep(b), last = scene.part === shown.path.blocks.length - 1;
   if (over && last) { player = 0; shown.watched = true; $("play").textContent = t("replay"); return; }
-  player = setTimeout(() => { over ? goTo(scene.part + 1, 0) : goTo(scene.part, scene.step + 1); play(); }, over ? 2200 : scene.step ? 1700 : 1000);
+  player = setTimeout(() => { over ? goTo(scene.part + 1, 0) : goTo(scene.part, scene.step + 1); play(); }, over ? 2800 : scene.step ? 2600 : 1400);
   $("play").textContent = t("stop");
 }
 function stop() { clearTimeout(player); player = 0; if (watcher) watcher.disconnect(); shown.watched = true; }
-/* A line goes from a row to the row of the next table that it was joined with, and then to its row in the result. */
+/* The lines go from a row to the row that it becomes a part of. */
 function drawLinks() {
-  const box = document.querySelector(".scene>div"); if (!box || !shown || !shown.path) return;
-  const b = theBlock(), lines = new Map();
+  const box = document.querySelector(".scroll>div"); if (!box) return;
+  const cards = [...box.children].filter(x => x.className === "line").map(l => [...l.querySelectorAll(".card")].map(c => [...c.querySelectorAll("tbody tr")]));
   const place = row => {  // where the row stands when no animation moves it
     let x = 0, y = row.offsetHeight / 2;
     for (let e = row; e && e !== box; e = e.offsetParent) { x += e.offsetLeft + (e === row ? 0 : e.clientLeft); y += e.offsetTop + (e === row ? 0 : e.clientTop); }
     return [x, y];
   };
-  const cards = [...box.querySelectorAll(".card")].map(c => [...c.querySelectorAll("tbody tr")]);
-  if (b.kind !== "union") b.links.forEach((link, n) => {
-    const stops = [...link, b.to[n]].map((row, i) => row === null || row === undefined ? null : (cards[i] || [])[row]);
-    let from = null;
-    stops.forEach((to, i) => {
-      if (!to) return;
-      if (from) {
-        const [left, y] = place(from), [x2, y2] = place(to), x = left + from.offsetWidth, m = (x + x2) / 2;
-        lines.set(`M${x} ${y}C${m} ${y} ${m} ${y2} ${x2} ${y2}`, i === link.length ? "goes" : n >= b.links.length - b.removed ? "match gone" : "match");
-      }
-      from = to;
-    });
-  });
+  const drawn = new Set(scene.lines.map(([l, c, r, l2, c2, r2]) => {
+    const from = ((cards[l] || [])[c] || [])[r], to = ((cards[l2] || [])[c2] || [])[r2]; if (!from || !to) return "";
+    const [left, y] = place(from), [x2, y2] = place(to), x = left + from.offsetWidth, m = (x + x2) / 2;
+    return `M${x} ${y}C${m} ${y} ${m} ${y2} ${x2} ${y2}`;
+  }));
+  drawn.delete("");
   const old = box.querySelector("svg"); if (old) old.remove();
-  if (lines.size) box.insertAdjacentHTML("beforeend", html`<svg aria-hidden="true">${[...lines].map(([d, kind]) => html`<path pathLength="1" class="${kind}" d="${d}"/>`)}</svg>`.text);
+  if (drawn.size) box.insertAdjacentHTML("beforeend", html`<svg aria-hidden="true">${[...drawn].map(d => html`<path pathLength="1" d="${d}"/>`)}</svg>`.text);
 }
 window.addEventListener("resize", drawLinks);
 function report({q, final: f}) {

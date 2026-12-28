@@ -57,18 +57,18 @@ def test_each_step_has_the_real_row_count(shop, file):
 def test_the_sample_rows_belong_together_and_go_into_the_first_answers(shop):
     [block] = draw(TOP, shop)
     returns, products = block["tables"]
-    assert (len(block["links"]), block["removed"], block["to"]) == (7, 2, [0, 0, 0, 1, 1, None, None])
+    assert (len(block["links"]), block["removed"], block["to"]) == (6, 2, [0, 0, 1, 1, None, None])
     names = set()
-    for r, p in block["links"][:5]:
+    for r, p in block["links"][:4]:
         left = dict(zip(returns["columns"], returns["sample"][r], strict=True))
         right = dict(zip(products["columns"], products["sample"][p], strict=True))
         assert left["product_id"] == right["product_id"] and right["category"] == "Shoes"
         names.add(right["name"])
     assert names == {row[0] for row in block["rows"][:2]}
-    for r, p in block["links"][5:]:  # the filter removed these two, and they are real matches too
+    for r, p in block["links"][4:]:  # the filter removed these two, and they are real matches too
         assert returns["sample"][r][returns["columns"].index("product_id")] == products["sample"][p][products["columns"].index("product_id")]
         assert products["sample"][p][products["columns"].index("category")] != "Shoes"
-    assert products["sample"].index(products["sample"][block["links"][4][1]]) == 1  # one product, drawn once, with several returns
+    assert products["sample"].index(products["sample"][block["links"][3][1]]) == 1  # one product, drawn once, with several returns
     join, group = block["steps"][0], block["steps"][2]
 
     def named(step):
@@ -80,9 +80,25 @@ def test_the_sample_rows_belong_together_and_go_into_the_first_answers(shop):
 def test_two_rows_with_the_same_values_stay_two_rows(shop):
     [block] = draw(TOP.replace("p.name, SUM", "p.product_id, SUM").replace("BY p.name", "BY p.product_id"), shop)
     returns, products = block["tables"]
-    kept = block["links"][:5]
-    assert len({r for r, _ in kept}) == 5 > len({tuple(returns["sample"][r]) for r, _ in kept}) and len({p for _, p in kept}) == 2
+    kept = block["links"][:4]
+    assert len({r for r, _ in kept}) == 4 > len({tuple(returns["sample"][r]) for r, _ in kept}) and len({p for _, p in kept}) == 2
     assert len(products["sample"]) <= 4
+
+
+def test_the_groups_and_their_order_are_real(shop, file):
+    [block] = draw(TOP.replace("GROUP BY p.name", "GROUP BY p.name HAVING pieces > 70").replace("LIMIT 3", "LIMIT 2"), shop)
+    real = dict(sqlite3.connect(file).execute("""SELECT p.name, SUM(r.quantity) FROM returns r JOIN products p ON p.product_id = r.product_id
+                                                 WHERE p.category = 'Shoes' GROUP BY 1"""))
+    groups, ordered = block["groups"], block["sorted"]
+    assert groups["columns"] == ["products.name", "SUM(returns.quantity)"]
+    assert all(real[name] == pieces for name, pieces in groups["rows"] + ordered["rows"])
+    kept, removed = groups["rows"][:-groups["removed"]], groups["rows"][-groups["removed"]:]
+    assert groups["removed"] and all(p > 70 for _, p in kept) and all(p <= 70 for _, p in removed)
+    assert [p for _, p in ordered["rows"]] == sorted((p for p in real.values() if p > 70), reverse=True)[:5]
+    names = block["tables"][1]
+    for (_, p), group in zip(block["links"], groups["of"], strict=True):  # each joined row goes to its own group
+        assert group is None or groups["rows"][group][0] == names["sample"][p][names["columns"].index("name")]
+    assert [ordered["rows"][i][0] for i, to in enumerate(ordered["to"]) if to is not None] == [r[0] for r in block["rows"]]
 
 
 def test_a_query_inside_a_query_is_its_own_block(shop):
