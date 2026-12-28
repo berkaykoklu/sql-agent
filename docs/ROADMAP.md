@@ -147,7 +147,8 @@ Known gaps:
     which is not a table.
 - [x] Follow-up questions, and the agent says how it read each question.
   - The web page and the command line use this longer prompt. The published BIRD results use the prompt without it.
-- [ ] Measure the longer prompt on mini-dev (`eval/run.py --no-hint --talk`), and compare it with the published result.
+- [x] Measure the longer prompt on mini-dev (`eval/run.py --no-hint --talk`), and compare it with the published result.
+  - Done: no measurable difference, −0.4 points, 95% CI [−3.0, +2.2]. Each question costs 7% more.
 - [x] Prepare a demo database without private data, and 8–10 example questions.
   - Done: `demo/`, an invented shop and 10 questions. CI asks them to the real model.
 - [x] Load test: find the first bottleneck, fix it, and measure again. A fake model answers, so that it costs nothing.

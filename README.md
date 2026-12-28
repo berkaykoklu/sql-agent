@@ -135,6 +135,24 @@ mini-dev without the hint.
 uv run python eval/report.py results_explorer_no_answer.jsonl results_table_notes.jsonl --baseline explorer:no_hint:no_answer
 ```
 
+### The longer prompt of the web page
+
+The web page and the command line use a longer prompt than the runs above. It has the rules for follow-up questions, and
+the agent must say how it read the question. We ran mini-dev without the hint with this prompt.
+
+| | Accuracy | Tool calls per question | $ per question | Seconds per question, p50 |
+|---|---|---|---|---|
+| Published prompt | 54.0% | 6.74 | $0.00135 | 5.2 |
+| Longer prompt | 53.6% | 6.43 | $0.00145 | 5.2 |
+
+- There is no measurable difference: −0.4 points, 95% CI [−3.0, +2.2]. It fixed 21 answers and broke 23.
+- Each question costs 7% more.
+- It is one run for each side, on different days. BIRD has no conversations, so this does not measure follow-up questions.
+
+```bash
+uv run python eval/report.py results_explorer_no_answer.jsonl results_talk.jsonl --baseline explorer:no_hint:no_answer
+```
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`
