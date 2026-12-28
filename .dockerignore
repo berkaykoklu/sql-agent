@@ -1,0 +1,6 @@
+# only these files go into the build, so a secret or a result file cannot get into the image
+*
+!pyproject.toml
+!uv.lock
+!sqlagent
+**/__pycache__
