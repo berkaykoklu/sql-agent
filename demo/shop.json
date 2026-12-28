@@ -2,19 +2,23 @@
   "customers": {
     "description": "one row per customer: city, segment and sign-up date",
     "columns": {"segment": "values: consumer, business", "signup_date": "YYYY-MM-DD"},
-    "private": ["full_name", "email"]},
+    "open": ["customer_id", "city", "segment", "signup_date"]},
   "products": {
     "description": "one row per product: name, category and list price",
-    "columns": {"price": "list price today, in EUR"}},
+    "columns": {"price": "list price today, in EUR"},
+    "open": ["product_id", "name", "category", "price"]},
   "orders": {
     "description": "one row per order: customer, date, status and sales channel",
     "columns": {"order_date": "YYYY-MM-DD, from 2025-01-01 to 2026-11-30",
                 "status": "values: D = delivered, S = shipped, P = in preparation, X = cancelled",
-                "channel": "values: web, app, store"}},
+                "channel": "values: web, app, store"},
+    "open": ["order_id", "customer_id", "order_date", "status", "channel"]},
   "order_items": {
     "description": "one row per product in an order: quantity and the price that the customer paid",
-    "columns": {"unit_price": "price paid for one piece, in EUR; revenue = quantity * unit_price"}},
+    "columns": {"unit_price": "price paid for one piece, in EUR; revenue = quantity * unit_price"},
+    "open": ["order_id", "product_id", "quantity", "unit_price"]},
   "returns": {
     "description": "one row per returned product of an order: date, quantity and reason",
-    "columns": {"return_date": "YYYY-MM-DD", "quantity": "number of returned pieces"}}
+    "columns": {"return_date": "YYYY-MM-DD", "quantity": "number of returned pieces"},
+    "open": ["return_id", "order_id", "product_id", "return_date", "quantity", "reason"]}
 }}

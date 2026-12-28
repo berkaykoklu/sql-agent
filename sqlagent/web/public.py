@@ -1,5 +1,4 @@
 """Public mode: each role has a key, a fixed list of databases, and its own limits for questions and money."""
-import json
 import logging
 import os
 import secrets
@@ -15,6 +14,7 @@ from fastapi import HTTPException
 from fastapi.security import HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt
 
+from sqlagent.catalog import chosen, load
 from sqlagent.db import Database
 from sqlagent.model import LUNA, token_counts
 from sqlagent.web.monitor import Monitor, today
@@ -66,8 +66,8 @@ def _from_env(text: str) -> str:
 
 def _open(source: _Source, folder: Path) -> Database:
     url = source.url if source.url.startswith("sqlite") else _from_env(source.url)  # the URL of a server has a password
-    catalog = json.loads((folder / source.catalog).read_text()) if source.catalog else None
-    db = Database(url, catalog=catalog, tables=source.tables)
+    catalog = load(folder / source.catalog) if source.catalog else None
+    db = Database(url, catalog=chosen(catalog), tables=source.tables)
     db.schema_map()  # it counts the rows once, so that a visitor cannot repeat this work
     return db
 

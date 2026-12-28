@@ -396,7 +396,7 @@ echo "OPENAI_API_KEY=sk-..." > .env
 uv run --env-file .env ask --db financial "How many accounts are in the east Bohemia region?"
 uv run --env-file .env sqlagent-web          # http://127.0.0.1:8000
 
-# your own database: a URL, an optional catalog, an optional table list
+# your own database: a URL, a catalog that names the open columns, an optional table list
 uv run --env-file .env ask --url "postgresql+psycopg://user:pw@host/db" --catalog catalog.json --tables orders,customers "…"
 uv run python -m sqlagent.catalog path/to/database_description > catalog.json   # BIRD CSVs → catalog
 ```
@@ -428,7 +428,7 @@ uv run --env-file .env sqlagent-web --public public.json
 - A role can open only the databases in its list. A visitor cannot enter a URL.
 - `$NAME` reads an environment variable. The server does not start if a key or the URL of a database server is in the
   file. Make a key with `openssl rand -hex 32`.
-- `tables`, `catalog` and `examples` are optional. `examples` is a list of questions that the page offers.
+- `catalog` names the open columns (see below). `tables` and `examples` are optional. `examples` is a list of questions that the page offers.
 - When the model cost of a role reaches its `usd_per_day`, the server stops its questions until the next day (UTC). Keep
   `spending_file` on a disk that survives a restart. Set a monthly limit at the model provider too.
 - Put the server behind a proxy with HTTPS, because the browser sends the key with each request. If the proxy is on the
@@ -583,16 +583,27 @@ uv run --env-file .env python examples/langgraph_approval.py answer <id> yes   #
 - The state file holds questions and approved results. Only its owner can read it. Delete it when you do not need it.
 - It has no login: a person who can run the program can approve. If a model call fails after an approval, ask again.
 
-To keep a private column away from the model, mark it in the catalog:
+The model provider gets values of each open column. So everything in your own database is closed, until the catalog opens it:
 
 ```json
-{"tables": {"client": {"columns": {"gender": "F or M"}, "private": ["birth_date"]}}}
+{"tables": {"client": {"columns": {"gender": "F or M"}, "open": ["client_id", "gender"]}}}
 ```
+
+- A column or a table that no `open` list names is closed, also a new one. The program does not tell its name to the model.
+  On PostgreSQL, a query can still find names in the system tables (see `docs/SECURITY.md`).
+- `{"open": "all"}` opens the full database. Then `"private": ["birth_date"]` in a table closes one column. Use this only
+  for data without secrets, because a column that you forget stays open.
+- Without `open`, the program does not start. The BIRD databases (`--db`) are public, so they are open.
+- An open text column can hold a secret in one of its values, for example in a note. Do not open such a column.
+- PostgreSQL: the login must not read more than the open columns. If it can, the program does not start. This includes functions
+  that read with the rights of their owner (`SECURITY DEFINER`), and the view of the extension `pg_stat_statements`. The error names each one.
+
+These rules are for each closed column, with `open` and with `private`:
 
 - SQLite: the program refuses each query that reads the column, also through an alias or `SELECT *`. It also refuses
   views, `NATURAL JOIN` and `USING`, because SQLite does not report every column that they read.
 - PostgreSQL: the database must refuse it. Give the login `SELECT` on the other columns only, as in
-  `scripts/pg_roles.sql`. The program does not start if the login can read a marked column. It checks this
+  `scripts/pg_roles.sql`. The program does not start if the login can read a closed column. It checks this
   again before each question, and refuses the question until you correct the grant. This check also finds
   partitions, views that keep the column name, and roles that the login can switch to.
 - Other databases: the program does not start.

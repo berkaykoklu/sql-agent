@@ -4,7 +4,7 @@ from datetime import date
 
 from sqlagent import catalog
 from sqlagent.agent import agent
-from sqlagent.db import Database, bird_sqlite
+from sqlagent.db import Database, QueryError, bird_sqlite
 from sqlagent.model import LUNA
 
 
@@ -13,7 +13,7 @@ def main() -> None:
     where = p.add_mutually_exclusive_group(required=True)
     where.add_argument("--db", help="BIRD db_id, e.g. california_schools (local SQLite copy)")
     where.add_argument("--url", help="SQLAlchemy URL, e.g. postgresql+psycopg://user:pw@host/db")
-    p.add_argument("--catalog", help="JSON file describing tables and columns (see sqlagent/catalog.py)")
+    p.add_argument("--catalog", help="JSON file: the open columns and their meaning; --url needs it (see sqlagent/catalog.py)")
     p.add_argument("--tables", help="comma-separated tables the agent may see (default: all)")
     p.add_argument("--evidence", default="", help="optional hint, like BIRD's evidence field")
     p.add_argument("--critic", action="store_true", help="let a second model review the answer (off: it hurt on held-out)")
@@ -24,7 +24,10 @@ def main() -> None:
     if a.db:
         db = bird_sqlite(a.db, tables=tables)
     else:
-        db = Database(a.url, catalog=catalog.load(a.catalog) if a.catalog else None, tables=tables)
+        try:
+            db = Database(a.url, catalog=catalog.chosen(catalog.load(a.catalog) if a.catalog else None), tables=tables)
+        except (ValueError, QueryError) as e:
+            raise SystemExit(f"error: {e}") from e
     r = agent(LUNA.client(), a.question, a.evidence, db, critic_rounds=2 if a.critic else 0, today=date.today())
     for i, step in enumerate(r.steps, 1):
         print(f"--- step {i}: {step['tool']}({json.dumps(step['args'])})\n{step['output']}\n")

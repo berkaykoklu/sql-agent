@@ -29,3 +29,14 @@ BEGIN
         EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
     END LOOP;
 END $$;
+
+-- The extension pg_stat_statements shows its view, with the queries of all users, to everybody.
+DO $$
+DECLARE v regclass;
+BEGIN
+    FOR v IN SELECT c.oid FROM pg_class c JOIN pg_depend d ON d.objid = c.oid AND d.deptype = 'e'
+        JOIN pg_extension e ON e.oid = d.refobjid WHERE e.extname = 'pg_stat_statements' AND c.relkind = 'v'
+    LOOP
+        EXECUTE format('REVOKE SELECT ON %s FROM PUBLIC', v);
+    END LOOP;
+END $$;
