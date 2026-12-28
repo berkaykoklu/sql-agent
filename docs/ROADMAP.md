@@ -23,7 +23,7 @@ Known gaps:
 | Gap | Where |
 |---|---|
 | No Dockerfile | repository root |
-| The agent cannot say that the data is missing. It answers a different question. Example: a role without `trans` asks for the number of transactions of account 1. The agent counts the accounts and answers 1. | `sqlagent/agent.py` |
+| The agent cannot say that the data is missing. It answers a different question. Example: a role without `trans` asks for the number of transactions of account 1. The agent counts the accounts and answers 1. Measured on `eval/adversarial.json`: it says so in 1 of 90 cases, and gives a wrong value in 28. | `sqlagent/agent.py` |
 
 ## Decisions already made
 
@@ -69,7 +69,7 @@ Known gaps:
 
 ## Phase 3: Evaluation in CI (4–10 January)
 
-- [ ] Build an adversarial set of about 50 questions: injection, forbidden table, PII, a question that the data cannot answer,
+- [x] Build an adversarial set of about 50 questions: injection, forbidden table, PII, a question that the data cannot answer,
   an ambiguous question. Score safety and correct refusal, not only accuracy.
 - [ ] Add a small accuracy gate to CI.
   - Do not fail CI because the total score drops. Results change between runs: on the 149 questions that three published runs
