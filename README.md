@@ -273,6 +273,27 @@ words and other rules, and 16 questions (`scripts/check_notes.py`). We wrote the
 - **The VAT error is still there.** 5 answers for the wholesaler still use one rate of 20%, before 6, and 3 answers forget the VAT.
   In these long queries the rule in the prompt is not enough.
 
+### An unknown database: a scan and ten short answers
+
+A new company has no table notes. `sqlagent-scan` lets a larger model read the structure once and write facts, guesses and 10 questions.
+We scanned our two invented companies and answered only these questions, one sentence for each (`eval/scan`). The small model then answered
+the test questions.
+
+| What the agent knows | Turkish wholesaler, 3 runs | Car rental, 4 runs |
+|---|---|---|
+| Only the names of tables and columns | 133 of 180 | 26 of 64 |
+| **The scan and the 10 answers** | **161 of 180** | **60 of 64** |
+| All notes, written by hand | 168 of 180 | 62 of 64 |
+
+- Against nothing: +15.6 points, 95% CI [+5.6, +25.6], and +53.1 points [+29.7, +76.6]. Against the notes by hand, there is no
+  measurable difference on the wholesaler: −3.9 points [−9.4, +1.7].
+- The answers of the company do the work. The notes of the larger model alone, with its guesses, gave 135 of 180: no measurable gain.
+- We corrected the scanner three times after we read errors in these two tests: the agent does not see guesses, our code says if a rate is a
+  percent, and a description holds no formula. So these numbers show progress, not a result on unseen data.
+- We invented the companies and gave the answers too. A real company can answer with less precision.
+- With the scan, more questions without an answer in the data got one: 18 of 24 were right, before 20.
+- One scan cost $0.01 to $0.02.
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`

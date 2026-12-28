@@ -77,7 +77,7 @@ def test_names_in_two_languages(name, closed):
 
 def test_the_model_cannot_open_a_column(db):
     found = scan.facts(db)
-    answer = {"tables": {"clients": {"description": "one row\nper client", "open": ["salary"], "columns": {
+    answer = {"tables": {"clients": {"description": "one row\nper client; total = price * (1 + tax)", "open": ["salary"], "columns": {
         "salary": {"note": "x", "basis": "fact"}, "active": {"note": "1 = active", "basis": "guess"}, "region": {"note": "sales region", "basis": "fact"}}},
         "invented": {"description": "x"}, "orders": "wrong shape"}, "questions": ["?"]}
     result, guesses = scan.catalog(found, answer)
@@ -87,7 +87,7 @@ def test_the_model_cannot_open_a_column(db):
     assert "people" not in result["tables"] and "invented" not in result["tables"]
     clients = result["tables"]["clients"]
     assert clients["description"] == "one row per client" and clients["columns"] == {"region": "sales region"}
-    assert guesses == ["clients.active: 1 = active"]
+    assert guesses == ["clients: total = price * (1 + tax)", "clients.active: 1 = active"]
 
 
 @pytest.mark.parametrize("answer", [{}, {"tables": None}, {"tables": []}, {"tables": {"orders": {"columns": [1]}}}])
@@ -141,3 +141,13 @@ def test_the_agent_reads_the_answers_of_the_company_first(db, tmp_path):
     assert "rules_of" not in db.overview()
     with pytest.raises(ValueError, match="list of sentences"):
         Database.sqlite(tmp_path / "unknown.sqlite", {"open": "all", "rules": "x"}).overview()
+
+
+@pytest.mark.parametrize("name, values, scale", [
+    ("vat_rate", [1, 10, 20], "divided by 100.0"), ("kdv_orani", [1.0, 20.0], "divided by 100.0"), ("discount", [0, 0.1, 0.25], "a part of 1"),
+    ("exchange_rate", [30.5, 140.2], ""), ("amount", [1, 20], ""), ("rate", ["A"], ""), ("rate", [0, 0], ""), ("rate", [], "")])
+def test_our_code_says_if_a_rate_is_a_percent_or_a_part(name, values, scale):
+    found = scan.look(name, "REAL", False, values)
+    assert scale in found.scale and bool(found.scale) == bool(scale)
+    result, _ = scan.catalog({"t": {name: found}}, {})
+    assert result["tables"].get("t", {"columns": {}})["columns"] == ({name: found.scale} if scale else {})
