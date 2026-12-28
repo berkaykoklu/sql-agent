@@ -45,7 +45,7 @@ def test_the_page_offers_the_measured_questions(page):
 
 def test_the_demo_hides_the_email_addresses(page):
     answer = page.post("/api/ask", json={"session": "shop", "q": "emails?"}).text
-    assert "prohibited" in answer and "@example.com" not in answer
+    assert "is not open" in answer and "@example.com" not in answer
 
 
 def test_the_shop_is_the_same_each_time_and_has_only_invented_people(shop, tmp_path):

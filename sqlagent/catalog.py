@@ -1,5 +1,7 @@
 """What the user tells the agent about their data:
-{"tables": {name: {"description": str, "columns": {col: str}, "private": [col]}}}."""
+{"tables": {name: {"description": str, "columns": {col: str}, "open": [col], "private": [col]}}}.
+
+With one "open" list, every column and table that no list names is closed. {"open": "all"} opens everything but the private columns."""
 import csv
 import io
 import json
@@ -27,15 +29,47 @@ def column_note(catalog: Catalog | None, table: str, column: str) -> str:
     return next((v for k, v in columns.items() if k.lower() == column.lower()), "")
 
 
-def private_columns(catalog: Catalog | None) -> set[tuple[str, str]]:
-    """(table, column) pairs in lower case that no query may read."""
+def _listed(catalog: Catalog | None, key: str) -> set[tuple[str, str]]:
+    """The (table, column) pairs of one kind of list, in lower case."""
     tables = (catalog or {}).get("tables", {})
     # a misspelled key must not leave a private column open
-    unknown = (catalog or {}).keys() - {"tables"}
-    unknown = unknown.union(*(entry.keys() - {"description", "columns", "private"} for entry in tables.values()))
+    unknown = (catalog or {}).keys() - {"tables", "open"}
+    unknown = unknown.union(*(entry.keys() - {"description", "columns", "open", "private"} for entry in tables.values()))
     if unknown:
         raise ValueError(f"unknown catalog key: {', '.join(sorted(unknown))}")
-    return {(t.lower(), c.lower()) for t, entry in tables.items() for c in entry.get("private", [])}
+    for name, entry in tables.items():
+        if not isinstance(entry.get(key, []), list):
+            raise ValueError(f'"{key}" of {name} must be a list of column names')  # noqa: TRY004 - a wrong file, like the others
+    return {(t.lower(), c.lower()) for t, entry in tables.items() for c in entry.get(key, [])}
+
+
+def private_columns(catalog: Catalog | None) -> set[tuple[str, str]]:
+    """Columns that no query may read."""
+    return _listed(catalog, "private")
+
+
+def open_columns(catalog: Catalog | None) -> set[tuple[str, str]] | None:
+    """The only columns that a query may read; None if the catalog has no "open" list."""
+    columns = _listed(catalog, "open")
+    has_list = any("open" in entry for entry in (catalog or {}).get("tables", {}).values())
+    if "open" in (catalog or {}):
+        if (catalog or {})["open"] != "all":
+            raise ValueError('"open" at the top of the catalog can be only "all"')
+        if has_list:
+            raise ValueError('use "open": "all" or the "open" lists of the tables, not both')
+    if not has_list:
+        return None
+    if both := columns & private_columns(catalog):
+        raise ValueError(f"open and private: {', '.join(sorted(f'{t}.{c}' for t, c in both))}")
+    return columns
+
+
+def chosen(catalog: Catalog | None) -> Catalog:
+    """Refuse a catalog without a choice, so that nobody opens a whole database by accident."""
+    if catalog is None or (open_columns(catalog) is None and "open" not in catalog):
+        raise ValueError('nothing is open: the model provider gets values of the open columns. Name them in the catalog, for example '
+                         '{"tables": {"orders": {"open": ["order_date", "status"]}}}. To open everything, write {"open": "all"}')
+    return catalog
 
 
 def from_bird_csv(folder: Path | str) -> Catalog:

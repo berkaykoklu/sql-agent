@@ -129,6 +129,43 @@ def test_the_start_finds_a_wrong_grant_on_a_private_column(admin, mistake, found
             Database(url, catalog=private)
 
 
+OPEN = {"tables": {"staff": {"open": ["id"]}}}
+
+
+@pytest.mark.parametrize(("mistake", "found"), [
+    ("SELECT 1", None),
+    ("GRANT SELECT ON mistakes.staff TO support", "staff.pay"),
+    ("CREATE TABLE mistakes.lawsuits (title text); GRANT SELECT ON mistakes.lawsuits TO support", "lawsuits.title"),
+    # nobody marked this copy: the old check cannot know it
+    ('CREATE VIEW mistakes.other AS SELECT "Pay" AS harmless FROM mistakes.staff; GRANT SELECT ON mistakes.other TO support',
+     "other.harmless"),
+    ("CREATE TABLE mistakes_2.staff AS SELECT * FROM mistakes.staff; GRANT SELECT (id) ON mistakes_2.staff TO support",
+     "mistakes_2.staff.id"),
+    ("CREATE TABLE mistakes.cases (x int); GRANT SELECT ON mistakes.cases TO boss; GRANT boss TO support WITH INHERIT FALSE",
+     "cases.x"),
+])
+def test_the_start_refuses_a_login_that_can_read_more_than_the_open_columns(admin, mistake, found):
+    admin.execute("REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM support;"
+                  "REVOKE SELECT (client_id, gender) ON public.client FROM support")
+    admin.execute(mistake)
+    url = f"{login('PG_URL_SUPPORT')}?options={quote('-csearch_path=mistakes')}"
+    try:
+        if found is None:
+            db = Database(url, catalog=OPEN)
+            assert db.columns() == {"staff": {"id": "INTEGER"}}
+            admin.execute("CREATE TABLE mistakes.fresh (x int); GRANT SELECT ON mistakes.fresh TO support")
+            client = FakeClient([])
+            with pytest.raises(QueryError, match="not open: .*fresh.x"):
+                agent(client, "q", "", db)  # a new grant closes the database before the model gets anything
+            assert client.calls == []
+        else:
+            with pytest.raises(QueryError, match=f"can read columns that are not open: .*{found}"):
+                Database(url, catalog=OPEN)
+    finally:
+        admin.execute("GRANT SELECT ON public.district, public.account TO support;"
+                      "GRANT SELECT (client_id, gender) ON public.client TO support")
+
+
 @pytest.mark.parametrize(("mistake", "repair", "reason"), [
     ("GRANT SELECT ON mistakes.staff TO support", "REVOKE SELECT ON mistakes.staff FROM support", "private columns: staff.pay"),
     ("ALTER ROLE boss SUPERUSER; GRANT boss TO support", "REVOKE boss FROM support", "rights on the server"),

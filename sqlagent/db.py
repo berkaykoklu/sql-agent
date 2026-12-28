@@ -57,6 +57,14 @@ SELECT DISTINCT f.mark, lower(a.attname), f.oid::regclass::text
 FROM family f JOIN pg_attribute a ON a.attrelid = f.oid JOIN pg_roles r ON pg_has_role(r.oid, 'MEMBER')
 WHERE a.attnum > 0 AND has_column_privilege(r.oid, f.oid, a.attnum, 'SELECT')""")
 
+# Each column outside the system schemas that the login can read, also through a role that it can switch to. The last value is
+# false for a table that another schema hides: the catalog cannot name it.
+_GRANTED = text("""SELECT DISTINCT lower(c.relname), lower(a.attname), c.oid::regclass::text, pg_table_is_visible(c.oid)
+FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid JOIN pg_roles r ON pg_has_role(r.oid, 'MEMBER')
+WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND a.attnum > 0 AND NOT a.attisdropped
+  AND c.relnamespace NOT IN (SELECT oid FROM pg_namespace WHERE nspname IN ('pg_catalog', 'information_schema') OR nspname LIKE 'pg\\_toast%')
+  AND has_column_privilege(r.oid, c.oid, a.attnum, 'SELECT')""")
+
 # SQLite does not report the join columns of these two to the authorizer, so they could read a hidden column
 _SILENT_JOIN = re.compile(r"\b(natural|using)\b", re.IGNORECASE)
 
@@ -168,8 +176,9 @@ class Database:
         # reflect once: tool calls never touch the Inspector (thread-safe for parallel eval workers)
         insp = inspect(self.engine)
         self._private = cat.private_columns(catalog)
+        self._open = cat.open_columns(catalog)  # None: everything is open but the private columns
         self.check_grants()
-        names = insp.get_table_names()
+        names = names_all = insp.get_table_names()
         if tables is not None:
             wanted = {t.lower() for t in tables}
             if missing := wanted - {n.lower() for n in names}:
@@ -181,24 +190,33 @@ class Database:
         self._pks = {t: set(pk.get("constrained_columns") or [])
                      for (_, t), pk in insp.get_multi_pk_constraint(filter_names=self.table_names).items()}
         self._fks = {t: fks for (_, t), fks in insp.get_multi_foreign_keys(filter_names=self.table_names).items()}
-        if self._private:
+        if self._private or self._open is not None:
             known = {(t.lower(), c["name"].lower()) for (_, t), cols in insp.get_multi_columns().items() for c in cols}
             if unknown := self._private - known:  # a typing error would leave the real column open
                 raise QueryError(f"private columns that do not exist: {_pairs(unknown)}")
+            if unknown := (self._open or set()) - known:
+                raise QueryError(f"open columns that do not exist: {_pairs(unknown)}")
         readable = set(self._rows(_READABLE)) if self.kind == "postgresql" else None
 
         def shown(t: str, c: str) -> bool:
-            return (t.lower(), c.lower()) not in self._private and (readable is None or (t, c) in readable)
+            name = (t.lower(), c.lower())
+            return (name not in self._private and (self._open is None or name in self._open)
+                    and (readable is None or (t, c) in readable))
 
         self._columns = {t: [c for c in cols if shown(t, c["name"])] for t, cols in self._columns.items()}
         self.table_names = [t for t in self.table_names if self._columns.get(t)]
+        self._columns = {t: self._columns[t] for t in self.table_names}  # the name of a closed table can be a secret too
+        if self._open is not None and not self.table_names:
+            raise QueryError("no open column: the catalog opens nothing that this login and this table list can read")
         in_map = {t.lower() for t in self.table_names}  # a join must not name a table or a column that is not in the map
         self._fks = {t: [fk for fk in fks if fk["referred_table"].lower() in in_map
                          and all(shown(t, c) for c in fk["constrained_columns"])
                          and all(shown(fk["referred_table"], c) for c in fk["referred_columns"] or [])]
                      for t, fks in self._fks.items()}
         # a view can hide a silent join, so no view is open on a database with hidden data
-        self._views = {v.lower() for v in insp.get_view_names()} if self._private or self._scope is not None else set()
+        self._hides = bool(self._private) or self._open is not None or self._scope is not None
+        self._views = {v.lower() for v in insp.get_view_names()} if self._hides else set()
+        self._closed_tables = {t.lower() for t in names_all} - {t for t, _ in self._open} if self._open is not None else set()
         self._map: dict | None = None
 
     def check_grants(self) -> None:
@@ -212,6 +230,10 @@ class Database:
             rows = self._rows(_EXPOSED.bindparams(tables=[t for t, _ in self._private]))
             if exposed := {(where, c) for t, c, where in rows if (t, c) in self._private}:
                 raise QueryError(f"this login can read private columns: {_pairs(exposed)}")
+        if self._open is not None:
+            more = {(where, c) for t, c, where, visible in self._rows(_GRANTED) if not visible or (t, c) not in self._open}
+            if more:
+                raise QueryError(f"this login can read columns that are not open: {_clip(_pairs(more))}")
 
     @classmethod
     def sqlite(cls, path: Path | str, catalog: cat.Catalog | None = None, tables: list[str] | None = None,
@@ -244,7 +266,7 @@ class Database:
         if isinstance(statement, str):
             if self.kind != "sqlite":
                 check_single_select(statement)  # SQLite has the authorizer and its driver runs one statement only
-            elif (self._private or self._scope is not None) and _SILENT_JOIN.search(statement):
+            elif self._hides and _SILENT_JOIN.search(statement):
                 raise QueryError("NATURAL JOIN and USING are not allowed on this database; use JOIN ... ON")
         deadline = time.monotonic() + timeout
         try:
@@ -282,6 +304,8 @@ class Database:
             message = str(getattr(e, "orig", None) or e)
             if time.monotonic() > deadline or "statement timeout" in message:
                 raise QueryError("timeout") from e
+            if self._open is not None and "prohibited" in message:  # SQLite names the closed column, also for SELECT *
+                raise QueryError("a table or column in this query is not open; use only what describe_table shows") from e
             raise QueryError(message.strip()) from e
 
     def _authorize(self, action, arg1, arg2, _database, view):
@@ -290,6 +314,12 @@ class Database:
         # with a table scope, model SQL may not read other tables (or sqlite_master) either
         if action == sqlite3.SQLITE_READ and self._scope is not None and str(arg1).lower() not in self._scope:
             return sqlite3.SQLITE_DENY
+        if action == sqlite3.SQLITE_READ and self._open is not None:
+            table_name, column_name = str(arg1).lower(), str(arg2).lower()
+            # without a column name, the query only counts rows, and the table can also be a WITH name of the query
+            if (table_name in self._closed_tables or table_name.startswith("sqlite_") if not column_name
+                    else (table_name, column_name) not in self._open):
+                return sqlite3.SQLITE_DENY
         # SQLite names the real table and column here, also for an alias, a view or SELECT *
         if action == sqlite3.SQLITE_READ and self._private:
             table_name = str(arg1).lower()

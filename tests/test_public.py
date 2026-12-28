@@ -28,9 +28,10 @@ def config(db, tmp_path, monkeypatch):
     limits = {"usd_per_day": 1.0, "questions_per_minute": 3}
     for name, value in {"SUPPORT_KEY": "key-1", "ANALYST_KEY": "key-2", "SHOP_URL": f"sqlite:///{db}", "EMPTY": ""}.items():
         monkeypatch.setenv(name, value)
-    (tmp_path / "shop.json").write_text(json.dumps({"tables": {"items": {"private": ["note"]}}}))
+    (tmp_path / "shop.json").write_text(json.dumps({"open": "all", "tables": {"items": {"private": ["note"]}}}))
+    (tmp_path / "stock.json").write_text(json.dumps({"tables": {"items": {"open": ["id", "name"]}}}))
     return {"spending_file": "spending.sqlite", "roles": {
-        "support": limits | {"key": "$SUPPORT_KEY", "databases": {"stock": {"url": "$SHOP_URL", "tables": ["items"]}}},
+        "support": limits | {"key": "$SUPPORT_KEY", "databases": {"stock": {"url": "$SHOP_URL", "tables": ["items"], "catalog": "stock.json"}}},
         "analyst": limits | {"key": "$ANALYST_KEY",
                              "databases": {"shop": {"url": f"sqlite:///{db}", "catalog": "shop.json"}}}}}
 

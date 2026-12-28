@@ -197,10 +197,11 @@ def test_no_answer_at_the_step_cap_does_not_fall_back_to_the_last_query(database
 @pytest.mark.parametrize("answer, shown", [
     ("<no_answer>No table has it.</no_answer>", "The data that you can see has no answer. No table has it.\n"),
     ("<sql>SELECT name FROM items WHERE id = 1</sql>", "SELECT name FROM items WHERE id = 1\n('apple',)\n")])
-def test_the_command_line_shows_the_query_or_the_missing_data(database, monkeypatch, capsys, answer, shown):
+def test_the_command_line_shows_the_query_or_the_missing_data(database, monkeypatch, capsys, tmp_path, answer, shown):
     monkeypatch.setattr(ModelConfig, "client", lambda self: FakeClient([reply(answer)]))
     monkeypatch.setattr("sqlagent.cli.Database", lambda *args, **kwargs: database)
-    monkeypatch.setattr("sys.argv", ["sqlagent", "--url", "sqlite://", "q"])
+    (tmp_path / "catalog.json").write_text('{"open": "all"}')
+    monkeypatch.setattr("sys.argv", ["sqlagent", "--url", "sqlite://", "--catalog", str(tmp_path / "catalog.json"), "q"])
     cli.main()
     assert f"=== final\n{shown}" in capsys.readouterr().out
 

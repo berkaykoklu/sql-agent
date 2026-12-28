@@ -25,6 +25,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import sqlagent.db as dbmod
 from sqlagent.agent import agent, dates_agree
+from sqlagent.catalog import chosen
 from sqlagent.db import Database, QueryError, bird
 from sqlagent.model import LUNA
 from sqlagent.path import path
@@ -92,7 +93,7 @@ def _open(body: Connect) -> Database:
         # rebuild from the URL itself: str(engine.url) would mask the password as ***
         return Database(url, catalog=base.catalog, tables=body.tables) if url else dbmod.bird_sqlite(db_id, tables=body.tables)
     if body.url:
-        return Database(body.url, catalog=body.catalog, tables=body.tables)
+        return Database(body.url, catalog=chosen(body.catalog), tables=body.tables)
     raise ValueError("give a source or a url")
 
 
