@@ -307,7 +307,7 @@ small test database (`tests/pg_seed.sql` and `scripts/pg_roles.sql`).
 
 CI also has an accuracy gate. It asks the agent 50 questions when a pull request changes the agent, its prompt or its
 database code. This costs about $0.05. The check fails when more than 5 answers are wrong. It needs the repository secret
-`OPENAI_API_KEY`. A pull request from a fork does not get the key, so GitHub skips the gate and shows it as passed. To run
+`OPENAI_KEY`. A pull request from a fork does not get the key, so GitHub skips the gate and shows it as passed. To run
 it on your computer:
 
 ```bash
