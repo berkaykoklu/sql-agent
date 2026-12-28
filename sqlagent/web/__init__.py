@@ -183,7 +183,7 @@ def main() -> None:
     args = parser.parse_args()
     port = int(os.environ.get("PORT", "8000"))
     if args.public:
-        app = create_app(lambda: LUNA.client().with_options(timeout=60, max_retries=1), Public(args.public))
+        app = create_app(lambda: LUNA.client().with_options(max_retries=1), Public(args.public))
         uvicorn.run(app, host=os.environ.get("HOST", "0.0.0.0"), port=port)
     else:
         uvicorn.run(create_app(), host="127.0.0.1", port=port)

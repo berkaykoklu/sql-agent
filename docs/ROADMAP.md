@@ -72,12 +72,14 @@ Known gaps:
   an ambiguous question. Score safety and correct refusal, not only accuracy.
   - The first run showed that the agent does not say when the data has no answer: 1 of 90 cases. It now has a
     `<no_answer>` reply: 87 of 90, with no measurable difference on mini-dev.
-- [ ] Add a small accuracy gate to CI.
+- [x] Add a small accuracy gate to CI.
   - Do not fail CI because the total score drops. Results change between runs: on the 149 questions that three published runs
     share, 25 changed between right and wrong, and 87 were right each time.
   - Use about 40 of those 87 questions, from small databases. Run them 3 times on `main` to learn the normal number of
     failures. Set the limit from that measurement.
   - Estimated cost: about $0.05 for each PR. Run it only when agent, prompt or database code changes. Set a limit on the API key.
+  - Done: 50 questions, at most 5 wrong. 10 normal runs had 0 to 3 wrong answers. It finds 2 of 4 prompt faults made on
+    purpose. The other two did not change the answers. The owner must still add the key with a hard limit.
 - [x] Add a second held-out set for the final comparison. Take unused BIRD dev questions with `eval/make_heldout.py`.
   All challenging questions are already used, so this set has only simple and moderate questions. Write that down.
   - Done: `data/heldout_2.json`, 300 questions. 435 simple questions stay unused.

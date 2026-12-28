@@ -45,3 +45,39 @@ jobs:
           PG_URL: postgresql+psycopg://agent_ro:agent_ro@127.0.0.1:5432/postgres
           PG_URL_SUPPORT: postgresql+psycopg://support:support@127.0.0.1:5432/postgres
           PG_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+
+  accuracy:
+    # a fork does not get the API key
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the pull request and its base
+      - name: Does the pull request change the agent?
+        id: agent
+        # with a `paths` filter on the workflow, a required check would wait forever
+        run: |
+          git diff --quiet HEAD^1 HEAD -- sqlagent ':!sqlagent/web' ':!sqlagent/cli.py' uv.lock .github \
+            eval/run.py eval/gate.json eval/gate_databases.zip || echo "changed=true" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: steps.agent.outputs.changed
+      - name: Install
+        if: steps.agent.outputs.changed
+        run: |
+          uv sync --locked
+          mkdir -p data/minidev/MINIDEV/dev_databases
+          unzip -q eval/gate_databases.zip -d data/minidev/MINIDEV/dev_databases
+      - name: 50 questions, at most 5 wrong answers
+        if: steps.agent.outputs.changed
+        # 10 runs of the unchanged agent had 0 to 3 wrong answers; the second try repeats only questions without an answer,
+        # for example after a rate limit
+        run: |
+          test -n "$OPENAI_API_KEY" || { echo "::error::Add the repository secret OPENAI_API_KEY"; exit 1; }
+          gate() { uv run --locked python eval/run.py --questions eval/gate.json --no-hint --out data/gate.jsonl --max-wrong 5; }
+          rm -f data/gate.jsonl
+          gate || gate
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

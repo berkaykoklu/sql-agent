@@ -12,6 +12,8 @@ from contextlib import closing
 from functools import cache
 from pathlib import Path
 
+from openai import APIError
+
 from sqlagent.agent import agent, one_shot
 from sqlagent.catalog import from_bird_csv
 from sqlagent.db import QUESTIONS, Database, QueryError, bird, db_file, same_result
@@ -83,7 +85,9 @@ def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig =
         else:
             r = agent(client, q["question"], q["evidence"], db, critic_rounds=CRITIC_ROUNDS[condition], model=model)
         seconds = time.monotonic() - start
-    except Exception as e:  # noqa: BLE001 - API failure after SDK retries; the next run retries this row
+    except APIError as e:  # its message can name the account, and the rows and the logs of CI are public
+        return row | {"status": "error", "error": f"{type(e).__name__}: {e.code}"}
+    except Exception as e:  # noqa: BLE001 - the next run retries this row
         return row | {"status": "error", "error": repr(e)}
     row |= {
         "status": "ok", "correct": _correct(db, r.sql, accepted) if accepted else bool(r.no_answer),
@@ -140,6 +144,7 @@ def main() -> None:
     p.add_argument("--model", help="model name on an OpenAI-compatible server; needs --base-url")
     p.add_argument("--base-url", help="address of that server, e.g. http://localhost:11434/v1 for Ollama")
     p.add_argument("--db-url", help="run on this database (e.g. PostgreSQL) instead of the BIRD SQLite files")
+    p.add_argument("--max-wrong", type=int, metavar="N", help="end with an error if more than N answers are wrong; for CI")
     p.add_argument("--label", help="text added to the condition name in the rows (e.g. pg), so runs can be compared")
     a = p.parse_args()
     if bool(a.model) != bool(a.base_url):
@@ -178,6 +183,14 @@ def main() -> None:
         folder = Path(tmp)
         results = list(pool.map(work, jobs))
     print(dict(Counter(s for s, _ in results)), f"spend ${sum(c for _, c in results):.4f}", f"-> {out}")
+    if a.max_wrong is not None:
+        last = {(r["question_id"], r["condition"]): r for r in map(json.loads, out.read_text().splitlines())}
+        wrong = [row for q in questions if not (row := last[q["question_id"], name]).get("correct")]
+        for r in wrong:
+            answer = r.get("error") or r["no_answer"] or r["sql"]
+            print(f"wrong: question {r['question_id']} ({r['db_id']}): {' '.join(answer.split())[:200]}")
+        if len(wrong) > a.max_wrong:
+            raise SystemExit(f"{len(wrong)} of {len(questions)} questions have no correct answer. The limit is {a.max_wrong}.")
 
 
 if __name__ == "__main__":

@@ -294,6 +294,34 @@ Evaluation:
 Tests: run `uv run pytest`. The PostgreSQL tests run only when `PG_URL` is set. CI runs them on a
 small test database (`tests/pg_seed.sql` and `scripts/pg_roles.sql`).
 
+CI also has an accuracy gate. It asks the agent 50 questions when a pull request changes the agent, its prompt or its
+database code. This costs about $0.05. The check fails when more than 5 answers are wrong. It needs the repository secret
+`OPENAI_API_KEY`. A pull request from a fork does not get the key, so GitHub skips the gate and shows it as passed. To run
+it on your computer:
+
+```bash
+mkdir -p data/minidev/MINIDEV/dev_databases   # only if you did not download BIRD mini-dev
+unzip -q -n eval/gate_databases.zip -d data/minidev/MINIDEV/dev_databases
+rm -f data/gate.jsonl   # answers from an earlier run would count again
+uv run --env-file .env python eval/run.py --questions eval/gate.json --no-hint --out data/gate.jsonl --max-wrong 5
+```
+
+41 of the questions are from mini-dev. The five newest SQLite runs of the agent answered them correctly. 9 are from the
+adversarial set. The gate finds a broken agent, not a small loss of accuracy. This table shows what it does with a fault that we made
+on purpose (`results_gate.jsonl`):
+
+| Fault | Wrong answers of 50 | Found by |
+|---|---|---|
+| none, 10 runs | 0 to 3, mean 1.0 | |
+| prompt: "also return the ID column" | 29 | accuracy gate |
+| prompt: no rule for missing data | 9 | accuracy gate |
+| prompt: "if you are not sure, reply with no answer" | 1 | not found |
+| prompt: no help for the tools | 0 | not found |
+| code: `column_values` returns nothing | 2 | unit tests |
+| code: the column descriptions are lost | 0 | unit tests |
+
+To measure a smaller change, run all of mini-dev before and after it.
+
 ## Limits
 
 - The tests used one model (`gpt-6-luna`) and one benchmark (BIRD).
@@ -318,5 +346,6 @@ https://github.com/bird-bench/mini_dev.
 
 ## License
 
-The code uses the MIT license. See `LICENSE`. The files `results_*.jsonl` and `eval/gold_fixes.json` contain
-content from BIRD. They stay under CC BY-SA 4.0.
+The code uses the MIT license. See `LICENSE`. The files `results_*.jsonl`, `eval/gold_fixes.json`, `eval/gate.json` and
+`eval/gate_databases.zip` contain content from BIRD. They stay under CC BY-SA 4.0. The zip has three databases of
+mini-dev without changes: `student_club`, `superhero` and `toxicology`.

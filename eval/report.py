@@ -13,7 +13,7 @@ def summarize(rows: list[dict], n_boot: int = 10_000, seed: int = 0, baseline: s
     conditions = list(dict.fromkeys(r["condition"] for r in rows))
     last = {(r["question_id"], r["condition"]): r for r in rows}
     ok = {k: r for k, r in last.items() if r["status"] == "ok"}
-    qids = sorted({q for q, _ in ok if all((q, c) in ok for c in conditions)})
+    qids = sorted({q for q, _ in ok if all((q, c) in ok for c in conditions)}, key=lambda q: (isinstance(q, str), q))
     kinds = {r["difficulty"] for r in rows}
     groups = ["overall", *(DIFFICULTIES if kinds <= set(DIFFICULTIES) else sorted(kinds))]
     out: dict = {

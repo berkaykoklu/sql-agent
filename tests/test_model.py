@@ -2,7 +2,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
-from openai import BadRequestError
+from openai import DEFAULT_TIMEOUT, BadRequestError
 
 from sqlagent.model import LUNA, ModelConfig
 
@@ -45,4 +45,9 @@ def test_custom_headers_from_the_environment_block_a_custom_server(monkeypatch):
 
 def test_the_default_model_uses_the_openai_key(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
-    assert LUNA.client().api_key == "sk-test"
+    client = LUNA.client()
+    assert client.api_key == "sk-test" and client.timeout == 60
+
+
+def test_a_local_model_may_need_minutes_for_one_reply():
+    assert ModelConfig("local-7b", 0, 0, base_url="http://localhost:9/v1").client().timeout == DEFAULT_TIMEOUT
