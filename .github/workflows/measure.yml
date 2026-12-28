@@ -31,8 +31,8 @@ jobs:
           ln -s "$PWD/data" ../old/data
           (cd ../old && uv sync --locked -q)
           run() {
-            for i in 1 2 3 4 5 6; do uv run --locked python eval/run.py --questions measure/subset.json --no-hint --talk --workers 6 --label $1$i --out "$GITHUB_WORKSPACE/measure/bird_$1.jsonl"; done
-            PYTHONPATH=. uv run --locked python scripts/check_spelling.py --repeat 4 --out "$GITHUB_WORKSPACE/measure/spelling_$1.jsonl" > "$GITHUB_WORKSPACE/measure/spelling_$1.txt"
+            [ $1 = old ] || for i in 1 2 3 4 5 6; do uv run --locked python eval/run.py --questions measure/subset.json --no-hint --talk --workers 6 --label $1$i --out "$GITHUB_WORKSPACE/measure/bird2_$1.jsonl"; done
+            PYTHONPATH=. uv run --locked python scripts/check_spelling.py --repeat 4 --out "$GITHUB_WORKSPACE/measure/spelling2_$1.jsonl" > "$GITHUB_WORKSPACE/measure/spelling2_$1.txt"
           }
           (cd ../old && run old) & run new; wait
         env:
