@@ -1,0 +1,18 @@
+# The demo on Render, on the free plan. See "Put the demo on the internet" in README.md.
+services:
+  - type: web
+    name: sql-agent-demo
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./demo/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: checksPass # only after the checks on GitHub pass
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false # Render asks for it; it is never in this file
+      - key: DEMO_KEY
+        generateValue: true
+      - key: ADMIN_KEY
+        generateValue: true

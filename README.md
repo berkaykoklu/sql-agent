@@ -387,6 +387,21 @@ Open http://127.0.0.1:8000. The name is `demo` and the password is the key. The 
 no answer in the data, so the agent must say so. `demo/check.py` asks all of them to the real model, and CI runs it when the
 agent changes.
 
+### Put the demo on the internet
+
+`demo/Dockerfile` makes one image with the program and the demo shop. `render.yaml` starts it on the free plan of
+[Render](https://render.com).
+
+1. At OpenAI, turn off the automatic top-up of your balance. This is the only hard limit for your money.
+2. In Render, choose **New**, then **Blueprint**, and select this repository.
+3. Render asks for `OPENAI_API_KEY`. It makes `DEMO_KEY` and `ADMIN_KEY`. You find them under **Environment**.
+4. Open the address. The name is `demo` and the password is `DEMO_KEY`. For `/admin`, the name is `admin`.
+
+- The free plan stops the server after 15 minutes without a visitor. The next visitor waits about one minute.
+- The free plan has no disk. After each stop, the numbers in `/admin` and the spending of the day start again from zero. So the
+  daily limit of $0.10 can be used more than once in one day.
+- A new version starts only after the checks on GitHub pass.
+
 ### A person approves a query
 
 This example uses LangGraph. Each query on a guarded table waits until a person approves it. The state is in a file, so the
