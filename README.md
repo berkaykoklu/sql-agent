@@ -202,6 +202,26 @@ We asked the demo shop 28 questions with such a value, four times each, with the
 uv run python eval/report.py results_language.jsonl results_similar.jsonl --baseline explorer:no_hint:talk:language
 ```
 
+### The same questions in Turkish
+
+We asked mini-dev in Turkish, with the questions of [BIRDTurk](https://huggingface.co/datasets/metunlp/birdturk). The databases and the
+reference queries are the same, in English. One run for each language, without the hint:
+
+| Questions | English | Turkish | Difference, 95% CI |
+|---|---|---|---|
+| all 493 | 52.7% | 49.5% | −3.2 points [−6.5, 0.0] |
+| 136 where the translation changed a value of the data | 61.0% | 50.7% | **−10.3 points [−16.9, −3.7]** |
+| the other 357 | 49.6% | 49.0% | −0.6 points [−4.5, +3.4] |
+
+- For all questions, the interval touches 0 (27 fixed, 43 broken, exact test p = 0.07), so the difference is not proved.
+- The loss is in the questions where the person says a value in another language than the data: "Eylül Konuşmacısı" for
+  `September Speaker`. We wrote down this group before the run. In the other questions, Turkish costs almost nothing.
+- The Turkish run said 14 times that the data has no answer, the English run 9 times. Each of these questions has an answer.
+
+```bash
+uv run python eval/report.py results_similar.jsonl results_turkish.jsonl --baseline explorer:no_hint:talk:similar
+```
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`
