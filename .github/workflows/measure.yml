@@ -1,0 +1,38 @@
+name: Measure
+# one paid run, about $0.06; this branch is not for main
+on:
+  push:
+    branches: [measure-language]
+permissions:
+  contents: write # it adds the result files to this branch; that commit starts no new run
+concurrency: measure
+jobs:
+  measure:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: new # it holds the secret OPENAI_KEY
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - name: The new prompt, then the old one
+        run: |
+          PYTHONPATH=. uv run --locked python scripts/check_language.py --out language_new.jsonl
+          if [ "$OLD" = yes ]; then
+            git show origin/main:sqlagent/agent.py > sqlagent/agent.py
+            PYTHONPATH=. uv run --locked python scripts/check_language.py --out language_old.jsonl
+            git checkout sqlagent/agent.py
+          fi
+        env:
+          OLD: "yes"
+          OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
+      - name: Keep the result
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add language_*.jsonl
+          git commit -m "Result of the measurement"
+          git push
