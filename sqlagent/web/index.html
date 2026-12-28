@@ -119,6 +119,10 @@ tr+tr td{border-top:1px solid var(--line)}
 .steps{border-top:1px solid var(--line);flex:1}
 .steps details{border-bottom:1px solid var(--line);animation:in .4s var(--ease)}
 .steps summary{padding:11px 0;cursor:pointer;font-size:15px;overflow-wrap:anywhere;list-style-position:outside;margin-left:18px}
+.steps summary .spent{float:right;margin-left:12px;color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+.spend{display:flex;gap:2px;height:6px;margin:9px 0 2px}.spend i{border-radius:3px;min-width:2px}.spend .m{background:var(--accent)}.spend .d{background:var(--ink)}
+.wrote{padding:11px 0;margin-left:18px;font-size:15px}.wrote>div{display:flex;justify-content:space-between}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:14px 0 0 18px;border-top:1px solid var(--line)}.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.key .m i{background:var(--accent)}.key .d i{background:var(--ink)}
 .steps pre{font:13px/1.55 var(--mono);color:var(--mute);white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px;max-height:260px;overflow:auto}
 .top{display:none}
 
@@ -208,7 +212,7 @@ const TEXT = {
     liveTitle: "What the agent looks at", pause: "Pause motion", play: "Play motion", mapLabel: "The tables of the database. The agent's current table is highlighted.",
     think: "Choosing where to look", describe_table: "Reading the columns of {0}", column_values: "Looking at the values of {0}", run_sql: "Testing a query on {0}",
     describe_table_done: "Read the columns of {0}", column_values_done: "Looked at the values of {0}", run_sql_done: "Tested a query on {0}", theData: "the data",
-    seconds: "{0} s", meta: "Steps: {0}, time: {1} s, cost: ${2}", cap: " The agent reached its step limit.", chart: "Chart", table: "Table",
+    wrote: "Wrote the answer and ran the query", modelTime: "AI model: {0} s", dataTime: "Database and our program: {0} s", seconds: "{0} s", meta: "Steps: {0}, time: {1} s, cost: ${2}", cap: " The agent reached its step limit.", chart: "Chart", table: "Table",
     rows: "{0} rows", oneRow: "1 row", first: "First 50 rows", noRows: "The query found no rows.", noAnswer: "This data has no answer to the question.", noSql: "The agent did not write a query.",
     proof: "Where this answer comes from", from: "Tables and columns", joined: "Joined on", only: "Only rows where", calculated: "Calculated", all: "All rows, no filter", rowsOnly: "no column, only its rows",
     check: "A program read this list from the SQL that ran, so these tables and columns are real. The AI chose them, and it can choose wrong. Check the list before you use the answer.",
@@ -224,7 +228,7 @@ const TEXT = {
     liveTitle: "Ajan nereye bakıyor", pause: "Hareketi durdur", play: "Hareketi başlat", mapLabel: "Veritabanındaki tablolar. Ajanın baktığı tablo vurgulanır.",
     think: "Nereye bakacağını seçiyor", describe_table: "Kolonları okuyor: {0}", column_values: "Değerlere bakıyor: {0}", run_sql: "Sorgu deniyor: {0}",
     describe_table_done: "Kolonları okudu: {0}", column_values_done: "Değerlere baktı: {0}", run_sql_done: "Sorgu denedi: {0}", theData: "veri",
-    seconds: "{0} sn", meta: "Adım: {0}, süre: {1} sn, maliyet: ${2}", cap: " Ajan adım sınırına ulaştı.", chart: "Grafik", table: "Tablo",
+    wrote: "Cevabı yazdı ve sorguyu çalıştırdı", modelTime: "Yapay zekâ modeli: {0} sn", dataTime: "Veritabanı ve programımız: {0} sn", seconds: "{0} sn", meta: "Adım: {0}, süre: {1} sn, maliyet: ${2}", cap: " Ajan adım sınırına ulaştı.", chart: "Grafik", table: "Tablo",
     rows: "{0} satır", oneRow: "1 satır", first: "İlk 50 satır", noRows: "Sorgu hiç satır bulamadı.", noAnswer: "Bu veride sorunun cevabı yok.", noSql: "Ajan bir sorgu yazmadı.",
     proof: "Bu cevap nereden geldi", from: "Tablolar ve kolonlar", joined: "Birleştirme", only: "Yalnızca şu satırlar", calculated: "Hesap", all: "Tüm satırlar, filtre yok", rowsOnly: "kolon yok, yalnızca satırları",
     check: "Bu listeyi bir program, çalışan SQL'den çıkardı. Yani tablolar ve kolonlar gerçek. Ama onları yapay zekâ seçti ve yanlış seçebilir. Cevabı kullanmadan önce listeyi kontrol et.",
@@ -347,8 +351,16 @@ const tablesIn = sql => Object.values(clouds).map(c => c.name).filter(name =>
   new RegExp(`(^|[^a-z0-9_])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9_]|$)`, "i").test(sql));
 const target = ({tool, args: a = {}}) => tool === "run_sql" ? tablesIn(a.query || "").join(", ") || t("theData") : tool === "column_values" ? `${a.table}.${a.column}` : a.table;
 const stepText = (s, done) => TEXT[lang][s.tool] ? t(s.tool + (done ? "_done" : ""), target(s)) : s.tool;
-const stepRow = s => html`<details><summary>${stepText(s, true)}</summary><pre>${s.tool === "run_sql" ? (s.args || {}).query + "\n\n" : ""}${s.output}</pre></details>`;
-const showSteps = () => put($("steps"), html`${(shown ? shown.steps : []).map(stepRow)}`);
+const spent = s => (s.model_seconds || 0) + (s.data_seconds || 0);
+const tenth = v => v > 0 && v < .05 ? "< " + (.1).toLocaleString(lang) : v.toLocaleString(lang, {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const spendBar = (s, most) => html`<span class="spend" aria-hidden="true">${s.model_seconds ? html`<i class="m" style="width:${s.model_seconds / most * 100}%"></i>` : ""}<i class="d" style="width:${(s.data_seconds || 0) / most * 100}%"></i></span>`;
+const stepRow = (s, most) => html`<details><summary><span class="spent">${t("seconds", tenth(spent(s)))}</span>${stepText(s, true)}${spendBar(s, most)}</summary><pre>${s.tool === "run_sql" ? (s.args || {}).query + "\n\n" : ""}${s.output}</pre></details>`;
+function showSteps() {
+  const steps = shown ? shown.steps : [], f = shown && shown.final, all = f ? [...steps, f] : steps;
+  const most = Math.max(.1, ...all.map(spent)), sum = key => tenth(all.reduce((n, s) => n + (s[key] || 0), 0));
+  put($("steps"), html`${steps.map(s => stepRow(s, most))}${f ? html`<div class="wrote"><div><span>${t("wrote")}</span><span class="small">${t("seconds", tenth(spent(f)))}</span></div>${spendBar(f, most)}</div>
+    <p class="key small"><span class="m"><i></i>${t("modelTime", sum("model_seconds"))}</span><span class="d"><i></i>${t("dataTime", sum("data_seconds"))}</span></p>` : ""}`);
+}
 function follow(s) {
   const a = s.args || {};
   if (s.tool === "run_sql") look(tablesIn(a.query || ""));
@@ -499,7 +511,7 @@ $("askForm").onsubmit = async e => {
   if (!run.final && !run.failed) run.failed = t("lost");
   clearInterval(timer); busy = false; $("stage").classList.remove("still");
   $("askBtn").disabled = false; $("askBtn").textContent = t("ask");
-  show(); settle();
+  show(); showSteps(); settle();
 };
 
 /* ---------- connection ---------- */
