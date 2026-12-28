@@ -79,4 +79,6 @@ unseen until the next start (`docs/SECURITY.md`).
 ## 10. Test on a company database in Turkish
 
 - [x] Make an invented Turkish company with business rules, and 60 questions with reference queries: `eval/firma`.
-- [ ] Run the 60 questions three times (about $0.10) and write the result in the README. Read each wrong answer.
+- [x] Run the 60 questions three times and write the result in the README: 162 of 180. Read each wrong answer.
+- [ ] Two errors come again and again: cancelled invoices are counted, and one VAT rate is used for all products. Find a general correction
+      (not one for this company) and measure it on mini-dev too.
