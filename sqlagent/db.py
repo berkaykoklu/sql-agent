@@ -10,7 +10,7 @@ from itertools import islice, repeat
 from pathlib import Path
 
 import psycopg
-from sqlalchemy import bindparam, column, create_engine, distinct, event, func, inspect, select, table
+from sqlalchemy import bindparam, column, create_engine, distinct, event, func, inspect, select, table, text
 from sqlalchemy.engine.interfaces import ReflectedColumn
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
@@ -32,6 +32,23 @@ _READ_ACTIONS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNC
 _READABLE = """SELECT c.relname, a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
 WHERE pg_table_is_visible(c.oid) AND a.attnum > 0 AND NOT a.attisdropped
   AND has_column_privilege(c.oid, a.attnum, 'SELECT')"""
+
+# Finds a marked column that the login can read, also in another place: a table with the same name in another schema,
+# a partition, a view that keeps the column name, or through a role that set_config('role', ...) can switch to.
+_EXPOSED = text("""WITH RECURSIVE derived(child, parent) AS (
+  SELECT inhrelid, inhparent FROM pg_inherits
+  UNION SELECT r.ev_class, d.refobjid FROM pg_depend d JOIN pg_rewrite r ON r.oid = d.objid
+  WHERE d.classid = 'pg_rewrite'::regclass AND d.refclassid = 'pg_class'::regclass
+), family(oid, mark) AS (
+  SELECT oid, lower(relname) FROM pg_class WHERE lower(relname) = ANY(:tables)
+  UNION SELECT d.child, f.mark FROM derived d JOIN family f ON f.oid = d.parent
+)
+SELECT DISTINCT f.mark, lower(a.attname), f.oid::regclass::text
+FROM family f JOIN pg_attribute a ON a.attrelid = f.oid JOIN pg_roles r ON pg_has_role(r.oid, 'MEMBER')
+WHERE a.attnum > 0 AND has_column_privilege(r.oid, f.oid, a.attnum, 'SELECT')""")
+
+# SQLite does not report the join columns of these two to the authorizer, so they could read a hidden column
+_SILENT_JOIN = re.compile(r"\b(natural|using)\b", re.IGNORECASE)
 
 
 class QueryError(Exception):
@@ -100,6 +117,10 @@ def _read(source, limit: int | None, keep: int | None) -> tuple[list[tuple], int
     return held, len(held) + sum(1 for _ in rows)
 
 
+def _pairs(columns) -> str:
+    return ", ".join(sorted(f"{t}.{c}" for t, c in columns))
+
+
 def _type_name(col: ReflectedColumn) -> str:
     try:
         return str(col["type"]) or "ANY"
@@ -137,16 +158,31 @@ class Database:
         self._pks = {t: set(pk.get("constrained_columns") or [])
                      for (_, t), pk in insp.get_multi_pk_constraint(filter_names=self.table_names).items()}
         self._fks = {t: fks for (_, t), fks in insp.get_multi_foreign_keys(filter_names=self.table_names).items()}
-        if self.kind == "postgresql":
-            readable = set(self._rows(_READABLE))
-            self._columns = {t: [c for c in cols if (t, c["name"]) in readable] for t, cols in self._columns.items()}
-            self.table_names = [t for t in self.table_names if self._columns[t]]
-            self._fks = {t: [fk for fk in fks if readable.issuperset(
-                             [(t, c) for c in fk["constrained_columns"]]
-                             + [(fk["referred_table"], c) for c in fk["referred_columns"]])]
-                         for t, fks in self._fks.items()}
-        shown = {t.lower() for t in self.table_names}  # a join must not name a table that is not in the map
-        self._fks = {t: [fk for fk in fks if fk["referred_table"].lower() in shown] for t, fks in self._fks.items()}
+        self._private = cat.private_columns(catalog)
+        if self._private:
+            if self.kind not in ("sqlite", "postgresql"):
+                raise QueryError(f"private columns are not supported on {self.dialect}")
+            known = {(t.lower(), c["name"].lower()) for (_, t), cols in insp.get_multi_columns().items() for c in cols}
+            if unknown := self._private - known:  # a typing error would leave the real column open
+                raise QueryError(f"private columns that do not exist: {_pairs(unknown)}")
+        if self._private and self.kind == "postgresql":
+            rows = self._rows(_EXPOSED.bindparams(tables=[t for t, _ in self._private]))
+            if exposed := {(where, c) for t, c, where in rows if (t, c) in self._private}:
+                raise QueryError(f"this login can read private columns: {_pairs(exposed)}")
+        readable = set(self._rows(_READABLE)) if self.kind == "postgresql" else None
+
+        def shown(t: str, c: str) -> bool:
+            return (t.lower(), c.lower()) not in self._private and (readable is None or (t, c) in readable)
+
+        self._columns = {t: [c for c in cols if shown(t, c["name"])] for t, cols in self._columns.items()}
+        self.table_names = [t for t in self.table_names if self._columns.get(t)]
+        in_map = {t.lower() for t in self.table_names}  # a join must not name a table or a column that is not in the map
+        self._fks = {t: [fk for fk in fks if fk["referred_table"].lower() in in_map
+                         and all(shown(t, c) for c in fk["constrained_columns"])
+                         and all(shown(fk["referred_table"], c) for c in fk["referred_columns"] or [])]
+                     for t, fks in self._fks.items()}
+        # a view can hide a silent join, so no view is open on a database with hidden data
+        self._views = {v.lower() for v in insp.get_view_names()} if self._private or self._scope is not None else set()
         self._map: dict | None = None
 
     @classmethod
@@ -183,8 +219,11 @@ class Database:
 
     def _query(self, statement, limit: int | None = None,
                keep: int | None = None) -> tuple[list[str], list[tuple], int]:
-        if isinstance(statement, str) and self.kind != "sqlite":
-            check_single_select(statement)  # SQLite has the authorizer and its driver runs one statement only
+        if isinstance(statement, str):
+            if self.kind != "sqlite":
+                check_single_select(statement)  # SQLite has the authorizer and its driver runs one statement only
+            elif (self._private or self._scope is not None) and _SILENT_JOIN.search(statement):
+                raise QueryError("NATURAL JOIN and USING are not allowed on this database; use JOIN ... ON")
         deadline = time.monotonic() + self.timeout
         try:
             with self.engine.connect() as conn:
@@ -218,12 +257,18 @@ class Database:
                 raise QueryError("timeout") from e
             raise QueryError(message.strip()) from e
 
-    def _authorize(self, action, arg1, *_):
-        if action not in _READ_ACTIONS:
+    def _authorize(self, action, arg1, arg2, _database, view):
+        if action not in _READ_ACTIONS or str(view).lower() in self._views:
             return sqlite3.SQLITE_DENY
         # with a table scope, model SQL may not read other tables (or sqlite_master) either
         if action == sqlite3.SQLITE_READ and self._scope is not None and str(arg1).lower() not in self._scope:
             return sqlite3.SQLITE_DENY
+        # SQLite names the real table and column here, also for an alias, a view or SELECT *
+        if action == sqlite3.SQLITE_READ and self._private:
+            table_name = str(arg1).lower()
+            # the sqlite_ tables can hold sample values of a private column
+            if table_name.startswith("sqlite_") or (table_name, str(arg2).lower()) in self._private:
+                return sqlite3.SQLITE_DENY
         return sqlite3.SQLITE_OK
 
     def _rows(self, statement) -> list[tuple]:

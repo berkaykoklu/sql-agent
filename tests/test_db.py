@@ -1,3 +1,4 @@
+import sqlite3
 import time
 
 import pytest
@@ -199,11 +200,84 @@ def test_a_table_that_cannot_be_counted_does_not_break_the_map(database, monkeyp
 
 
 def test_sqlite_table_scope_is_enforced_for_model_sql(db):
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE VIEW matched AS SELECT 1 FROM items JOIN regions USING (name)")
     scoped = Database.sqlite(db, tables=["items"])
     assert scoped.run("SELECT name FROM items WHERE id = 1") == "('apple',)"
     assert scoped.run("SELECT * FROM regions").startswith("ERROR: access to regions")
+    full = "SELECT name FROM (SELECT NULL AS name) FULL JOIN regions USING (name)"
+    assert scoped.run(full).startswith("ERROR: NATURAL JOIN and USING")
+    assert scoped.run("SELECT count(*) FROM matched") == "ERROR: not authorized"
+    assert Database.sqlite(db).run(full).startswith("(None,)")
     assert scoped.run("SELECT name FROM sqlite_master").startswith("ERROR: access to sqlite_master")
     assert Database.sqlite(db).run("SELECT COUNT(*) FROM regions") == "(5,)"
+
+
+def private(table, column):
+    return {"tables": {table: {"private": [column]}}}
+
+
+def test_the_tools_do_not_show_a_private_column(db):
+    hidden = Database.sqlite(db, catalog=private("Items", "NOTE"))
+    assert "name" in hidden.describe_table("items") and "note" not in hidden.describe_table("items")
+    assert hidden.column_values("items", "note").startswith("ERROR: unknown column")
+    assert hidden.run("SELECT count(*), max(name) FROM items") == "(6, 'pear')"
+    assert "items.id" not in Database.sqlite(db, catalog=private("items", "id")).overview()
+    assert "item_id" not in Database.sqlite(db, catalog=private("order lines", "item_id")).overview()
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT note FROM items",
+    "SELECT * FROM items",
+    "SELECT i.NOTE AS name FROM items i",
+    "SELECT x FROM (SELECT note AS x FROM items)",
+    "WITH i AS (SELECT * FROM items) SELECT id FROM i",
+    "SELECT substr(note, 1, 1) || '' FROM items",
+    "SELECT count(DISTINCT note) FROM items",
+    "SELECT id FROM items WHERE note LIKE 'r%'",  # one letter for each question
+    "SELECT id FROM items ORDER BY note",
+    "SELECT row_number() OVER (ORDER BY note) FROM items",
+    "SELECT name FROM regions WHERE name IN (SELECT note FROM items)",
+    "SELECT sql FROM sqlite_master",
+    # SQLite does not report the columns of these joins to the authorizer
+    "SELECT note FROM (SELECT NULL AS note) FULL JOIN items USING (note)",
+    "SELECT name FROM items NATURAL JOIN (SELECT 'red' AS note)",
+    "SELECT * FROM copied",
+    "SELECT * FROM matched",
+    "SELECT count(*) FROM matched",
+])
+def test_no_query_reads_a_private_column(db, sql):
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE VIEW copied AS SELECT note AS other FROM items")
+        conn.execute("CREATE VIEW Matched AS SELECT name FROM items NATURAL JOIN (SELECT 'red' AS note)")
+    refused = ("ERROR: access to ", "ERROR: NATURAL JOIN and USING", "ERROR: not authorized")
+    assert Database.sqlite(db, catalog=private("items", "note")).run(sql).startswith(refused)
+
+
+def test_a_private_mark_ignores_upper_case(db):
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE Staff (id INTEGER, Pay INTEGER)")
+    hidden = Database.sqlite(db, catalog=private("staff", "pay"))
+    assert hidden.run("SELECT Pay FROM Staff").startswith("ERROR: access to ")
+    assert "Pay" not in hidden.describe_table("Staff")
+
+
+@pytest.mark.parametrize("catalog", [{"Tables": {}}, {"tables": {"items": {"Private": ["note"]}}}])
+def test_a_misspelled_catalog_key_is_refused(db, catalog):
+    with pytest.raises(ValueError, match="unknown catalog key"):
+        Database.sqlite(db, catalog=catalog)
+
+
+@pytest.mark.parametrize("mark", [private("items", "notes"), private("item", "note")])
+def test_a_private_mark_with_a_typing_error_is_refused(db, mark):
+    with pytest.raises(QueryError, match="private columns that do not exist: item"):
+        Database.sqlite(db, catalog=mark)
+
+
+def test_a_database_without_protection_refuses_private_columns(db, monkeypatch):
+    monkeypatch.setattr("sqlalchemy.dialects.sqlite.base.SQLiteDialect.name", "oracle")
+    with pytest.warns(UserWarning), pytest.raises(QueryError, match="not supported on oracle"):
+        Database(f"sqlite:///{db}", catalog=private("items", "note"))
 
 
 def test_bird_databases_on_a_server_keep_their_bird_name(db, tmp_path, monkeypatch):

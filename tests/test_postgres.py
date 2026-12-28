@@ -13,6 +13,12 @@ PG_URL = os.environ.get("PG_URL", "")
 pytestmark = pytest.mark.skipif(not PG_URL and "CI" not in os.environ, reason="set PG_URL to run PostgreSQL tests")
 
 
+def login(name):
+    if name not in os.environ and "CI" not in os.environ:
+        pytest.skip(f"set {name}")
+    return os.environ[name]
+
+
 @pytest.fixture(scope="module")
 def pg():
     return Database(PG_URL, tables=["account", "district"], timeout=1.0)
@@ -32,7 +38,7 @@ def test_describe_and_column_values_are_case_insensitive(pg):
 @pytest.fixture(scope="module")
 def support():
     """A role that may read account, district and two columns of client (scripts/pg_roles.sql)."""
-    return Database(os.environ["PG_URL_SUPPORT"], timeout=1.0)
+    return Database(login("PG_URL_SUPPORT"), timeout=1.0)
 
 
 def test_a_role_sees_only_its_own_tables(support):
@@ -48,6 +54,71 @@ def test_a_role_sees_only_its_own_columns(support):
     assert support.column_values("client", "birth_date").startswith("ERROR: unknown column")
     # the join uses client.district_id, which support may not read
     assert "account.district_id" in support.overview() and "client.district_id" not in support.overview()
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT * FROM client",
+    "SELECT c FROM client c",
+    "SELECT row_to_json(c) FROM client c",
+    "SELECT c.birth_date AS gender FROM client c",
+    "SELECT x FROM (SELECT birth_date AS x FROM client) t",
+    "SELECT left(birth_date::text, 4) FROM client",
+    "SELECT count(DISTINCT birth_date) FROM client",
+    "SELECT client_id FROM client WHERE birth_date < '1950-01-01'",
+    "SELECT client_id FROM client ORDER BY birth_date",
+    "SELECT count(*) FROM account WHERE date IN (SELECT birth_date FROM client)",
+    "SELECT query_to_xml('SELECT * FROM client', true, false, '')",
+])
+def test_no_query_reads_a_private_column(support, sql):
+    assert support.run(sql).startswith("ERROR: permission denied")
+
+
+def test_the_statistics_do_not_show_a_private_column(pg, support):
+    values = "SELECT count(*) FROM pg_stats WHERE tablename = 'client' AND attname = 'birth_date'"
+    assert pg.run(values) == "(1,)" and support.run(values) == "(0,)"
+
+
+def test_a_login_that_can_read_a_private_column_is_refused():
+    private = {"tables": {"client": {"private": ["birth_date"]}}}
+    assert "client" in Database(login("PG_URL_SUPPORT"), catalog=private).table_names
+    # a table list only focuses the agent: its SQL can still read the other tables
+    for tables in (None, ["account"]):
+        with pytest.raises(QueryError, match="can read private columns: client.birth_date"):
+            Database(PG_URL, catalog=private, tables=tables)
+
+
+@pytest.fixture
+def admin():
+    with psycopg.connect(login("PG_ADMIN_URL"), autocommit=True) as conn:
+        conn.execute("CREATE SCHEMA mistakes; CREATE SCHEMA mistakes_2; CREATE ROLE boss;"
+                     "GRANT USAGE ON SCHEMA mistakes, mistakes_2 TO support, boss;"
+                     'CREATE TABLE mistakes.staff (id int, "Pay" int) PARTITION BY RANGE (id);'
+                     "GRANT SELECT (id) ON mistakes.staff TO support")
+        try:
+            yield conn
+        finally:
+            conn.execute("DROP SCHEMA mistakes, mistakes_2 CASCADE; DROP ROLE boss")
+
+
+@pytest.mark.parametrize(("mistake", "found"), [
+    ("SELECT 1", None),
+    ("GRANT SELECT ON mistakes.staff TO support", "staff.pay"),
+    ("CREATE TABLE mistakes.staff_1 PARTITION OF mistakes.staff DEFAULT; GRANT SELECT ON mistakes.staff_1 TO support",
+     "staff_1.pay"),
+    ("CREATE VIEW mistakes.people AS SELECT * FROM mistakes.staff; GRANT SELECT ON mistakes.people TO support", "people.pay"),
+    ("CREATE TABLE mistakes_2.staff AS SELECT * FROM mistakes.staff; GRANT SELECT ON mistakes_2.staff TO support",
+     "mistakes_2.staff.pay"),
+    ("GRANT SELECT ON mistakes.staff TO boss; GRANT boss TO support WITH INHERIT FALSE", "staff.pay"),
+])
+def test_the_start_finds_a_wrong_grant_on_a_private_column(admin, mistake, found):
+    admin.execute(mistake)
+    url = f"{login('PG_URL_SUPPORT')}?options={quote('-csearch_path=mistakes')}"
+    private = {"tables": {"Staff": {"private": ["pay"]}}}
+    if found is None:
+        assert Database(url, catalog=private).table_names == ["staff"]
+    else:
+        with pytest.raises(QueryError, match=f"can read private columns: {found}$"):
+            Database(url, catalog=private)
 
 
 def test_every_schema_in_the_search_path_is_listed():
