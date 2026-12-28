@@ -421,7 +421,7 @@
      labelled, so an inferred component never passes for a verified one. */
   .node[data-assumed]{ border-style: dashed; }
   .node[data-assumed]::after{
-    content:"open PR"; position:absolute; right:10px; bottom:-8px;
+    content:"assumed"; position:absolute; right:10px; bottom:-8px;
     font: 600 9px/1 var(--mono); letter-spacing:.08em; text-transform:uppercase;
     padding: 3px 6px; border-radius: 999px;
     background: var(--panel); border: 1px dashed var(--border-2); color: var(--muted);
@@ -877,9 +877,9 @@
 <section class="controls" aria-label="Diagram controls">
   <!-- 2. Mode toggle. Rename or add a 3rd button if you have 3 modes.
        data-mode values become keys in JS — keep them snake_case. -->
-  <div class="modepick" role="group" aria-label="Version">
-    <button data-mode="main" aria-pressed="true">main <span class="pill">now</span></button>
-    <button data-mode="prs" aria-pressed="false">Open PRs <span class="pill">#9 to #17</span></button>
+  <div class="modepick" role="group" aria-label="Way to run it">
+    <button data-mode="local" aria-pressed="true">Local <span class="pill">your computer</span></button>
+    <button data-mode="public" aria-pressed="false">Public <span class="pill">other people</span></button>
   </div>
 
   <!-- 3. Legend. One .item per role used in the diagram. Order = visual priority. -->
@@ -947,21 +947,21 @@
     <div class="step-brief" id="stepBrief" aria-hidden="true"></div>
 
     <div class="stage" id="stage">
-      <div class="node" data-role="user" data-id="user" data-src="sqlagent/web/index.html:1;sqlagent/cli.py:10-39" style="left: 2%; top: 38%;">
+      <div class="node" data-role="user" data-id="user" data-src="sqlagent/web/index.html:1;sqlagent/cli.py:10-36" style="left: 2%; top: 38%;">
         <div class="icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
         <div class="label">Person</div>
         <div class="tech">browser or CLI</div>
         <div class="port">one HTML page</div>
         <span class="step-badge">·</span>
       </div>
-      <div class="node" data-role="orch" data-id="web" data-src="sqlagent/web/__init__.py:52-114" style="left: 26%; top: 38%;">
+      <div class="node" data-role="orch" data-id="web" data-src="sqlagent/web/__init__.py:84-176" style="left: 26%; top: 38%;">
         <div class="icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div>
         <div class="label">Web server</div>
         <div class="tech">FastAPI</div>
-        <div class="port" data-port-main="127.0.0.1:8000" data-port-prs="local or --public">127.0.0.1:8000</div>
+        <div class="port" data-port-local="127.0.0.1:8000" data-port-public="--public, in Docker">127.0.0.1:8000</div>
         <span class="step-badge">·</span>
       </div>
-      <div class="node" data-role="orch" data-id="agent" data-src="sqlagent/agent.py:160-242" style="left: 52%; top: 38%;">
+      <div class="node" data-role="orch" data-id="agent" data-src="sqlagent/agent.py:179-263" style="left: 52%; top: 38%;">
         <div class="icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg></div>
         <div class="label">Explorer agent</div>
         <div class="tech">loop, ~15 tool calls</div>
@@ -975,42 +975,42 @@
         <div class="port">reasoning: none</div>
         <span class="step-badge">·</span>
       </div>
-      <div class="node" data-role="vector" data-id="catalog" data-src="sqlagent/catalog.py:12-53" style="left: 26%; top: 70%;">
+      <div class="node" data-role="vector" data-id="catalog" data-src="sqlagent/catalog.py:12-61" style="left: 26%; top: 70%;">
         <div class="icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></div>
         <div class="label">Catalog</div>
         <div class="tech">column meanings</div>
         <div class="port">JSON or BIRD CSV</div>
         <span class="step-badge">·</span>
       </div>
-      <div class="node" data-role="embed" data-id="guard" data-src="sqlagent/db.py:104-320" style="left: 52%; top: 70%;">
+      <div class="node" data-role="embed" data-id="guard" data-src="sqlagent/db.py:147-406" style="left: 52%; top: 70%;">
         <div class="icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
         <div class="label">Database class</div>
         <div class="tech">tools + read-only guard</div>
         <div class="port">db.py</div>
         <span class="step-badge">·</span>
       </div>
-      <div class="node" data-role="vector" data-id="store" data-src="sqlagent/db.py:64-68;scripts/pg_bird.sh" style="left: 78%; top: 70%;">
+      <div class="node" data-role="vector" data-id="store" data-src="sqlagent/db.py:94-100;scripts/pg_bird.sh" style="left: 78%; top: 70%;">
         <div class="icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg></div>
         <div class="label">Your database</div>
         <div class="tech">SQLite, PostgreSQL</div>
         <div class="port">read-only access</div>
         <span class="step-badge">·</span>
       </div>
-      <div class="node" data-role="orch" data-id="limits" data-modes="prs" data-assumed="Not in main yet: pull request #12 adds sqlagent/web/public.py" style="left: 52%; top: 8%;">
+      <div class="node" data-role="orch" data-id="limits" data-modes="public" data-src="sqlagent/web/public.py:75-140" style="left: 52%; top: 8%;">
         <div class="icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
         <div class="label">Keys and limits</div>
         <div class="tech">role, rate, budget</div>
         <div class="port">web/public.py</div>
         <span class="step-badge">·</span>
       </div>
-      <div class="node" data-role="seed" data-id="eval" data-src="eval/run.py:50-135" style="left: 26%; top: 8%;">
+      <div class="node" data-role="seed" data-id="eval" data-src="eval/run.py:83-209" style="left: 26%; top: 8%;">
         <div class="icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/></svg></div>
         <div class="label">Evaluation</div>
         <div class="tech">eval/run.py</div>
-        <div class="port" data-port-main="BIRD questions" data-port-prs="also a CI gate">BIRD questions</div>
+        <div class="port">BIRD, also in CI</div>
         <span class="step-badge">·</span>
       </div>
-      <div class="node" data-role="vector" data-id="results" data-src="eval/run.py:122-128;eval/report.py" style="left: 2%; top: 8%;">
+      <div class="node" data-role="vector" data-id="results" data-src="eval/run.py:190-196;eval/report.py" style="left: 2%; top: 8%;">
         <div class="icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></div>
         <div class="label">Result files</div>
         <div class="tech">results_*.jsonl</div>
@@ -1052,7 +1052,7 @@
   <aside aria-label="Current step details" id="sidepanel">
     <div class="panel-head">
       <div class="panel-step">STEP <strong id="panelStepIdx">—</strong> / <span id="panelStepTotal">—</span></div>
-      <div class="panel-mode" id="panelMode" data-mode="main" data-slot="a">MAIN</div>
+      <div class="panel-mode" id="panelMode" data-mode="local" data-slot="a">LOCAL</div>
     </div>
     <h2 class="panel-title" id="panelTitle">—</h2>
     <div class="panel-route" id="panelRoute"></div>
@@ -1088,9 +1088,9 @@ const flows = {
         "title": "The person asks",
         "route": "/api/ask",
         "desc": "The page sends the question and an optional hint. The answer comes back as a stream, so the page shows each step live.",
-        "src": "sqlagent/web/__init__.py:77-81",
-        "payloadMain": "GET /api/ask\n    ?session=3f9c...\n    &q=How many accounts are in east Bohemia?\n    &evidence=",
-        "payloadPrs": "POST /api/ask          // #12: the question is not in a URL or a log\n{\n    \"session\": \"3f9c...\",\n    \"q\": \"How many accounts are in east Bohemia?\",\n    \"evidence\": \"\"\n}"
+        "src": "sqlagent/web/__init__.py:130-174",
+        "payloadLocal": "POST /api/ask\n{\n    \"session\": \"3f9c...\",\n    \"q\": \"How many accounts are in east Bohemia?\",\n    \"evidence\": \"\"\n}",
+        "payloadPublic": "POST /api/ask\nAuthorization: Basic analyst:<key>\n{\n    \"session\": \"financial\",\n    \"q\": \"How many accounts are in east Bohemia?\",\n    \"evidence\": \"\"\n}"
       },
       {
         "from": "web",
@@ -1100,7 +1100,7 @@ const flows = {
         "route": "agent(...)",
         "desc": "A new thread runs the agent. A queue carries each step back to the page.",
         "payload": "agent(client, q, evidence, db, on_step=...)",
-        "src": "sqlagent/web/__init__.py:84-100"
+        "src": "sqlagent/web/__init__.py:138-165"
       },
       {
         "from": "agent",
@@ -1108,11 +1108,11 @@ const flows = {
         "color": "--c-ext",
         "title": "Send the map, not the data",
         "route": "chat.completions",
-        "desc": "The prompt holds rules, examples and a <em>map</em>: tables, row counts and joins. It has no columns and no values.",
+        "desc": "The prompt holds rules, examples and a <em>map</em>: tables, their descriptions if the catalog has them, row counts and joins. It has no columns and no values.",
         "payload": "<database name=\"financial\" dialect=\"SQLite\">\n<tables>\naccount (4,500 rows)\ndistrict (... rows)\n...\n</tables>\n<joins>\naccount.district_id → district.district_id\n</joins>\n</database>\n<hint>none</hint>\n<question>...</question>",
         "src": [
-          "sqlagent/agent.py:155-163",
-          "sqlagent/db.py:269-275"
+          "sqlagent/agent.py:174-176",
+          "sqlagent/db.py:350-361"
         ],
         "chips": [
           "3 tools"
@@ -1126,7 +1126,7 @@ const flows = {
         "route": "tool_calls",
         "desc": "The model chooses. It can ask for several tools in one turn.",
         "payload": "column_values({\n    \"table\": \"district\",\n    \"column\": \"A3\",\n    \"search\": \"east bohemia\"\n})",
-        "src": "sqlagent/agent.py:93-103",
+        "src": "sqlagent/agent.py:104-114",
         "chips": [
           "~15 calls max"
         ]
@@ -1139,7 +1139,7 @@ const flows = {
         "route": "call_tool",
         "desc": "Three tools exist: <code>describe_table</code>, <code>column_values</code> and <code>run_sql</code>. An error goes back to the model as text.",
         "payload": "describe_table(t)      columns, types, keys, meaning\ncolumn_values(t, c)    how a value is really written\nrun_sql(q)             first 20 rows, or the error",
-        "src": "sqlagent/agent.py:136-149"
+        "src": "sqlagent/agent.py:155-168"
       },
       {
         "from": "guard",
@@ -1148,12 +1148,11 @@ const flows = {
         "title": "Read, never write",
         "route": "SELECT",
         "desc": "Every query passes the guard. It allows only reads and stops after 10 seconds.",
-        "src": "sqlagent/db.py:167-201",
+        "src": "sqlagent/db.py:233-276",
         "chips": [
           "timeout 10s"
         ],
-        "payloadMain": "SELECT A3, count(*) FROM district\nWHERE A3 LIKE ... GROUP BY A3 LIMIT 20\n\n// the server connection comes from a pool",
-        "payloadPrs": "SELECT A3, count(*) FROM district\nWHERE A3 LIKE ... GROUP BY A3 LIMIT 20\n\n// #9: a new connection for each query"
+        "payload": "SELECT A3, count(*) FROM district\nWHERE A3 LIKE ... GROUP BY A3 LIMIT 20\n\n// a new connection for each query"
       },
       {
         "from": "guard",
@@ -1164,8 +1163,8 @@ const flows = {
         "desc": "The agent adds the text to the conversation and calls the model again. This text goes to OpenAI.",
         "payload": "values of district.A3 matching 'east bohemia':\n'east Bohemia' (...)",
         "src": [
-          "sqlagent/agent.py:180-185",
-          "sqlagent/db.py:300-320"
+          "sqlagent/agent.py:179-214",
+          "sqlagent/db.py:386-406"
         ],
         "chips": [
           "20 rows max"
@@ -1178,9 +1177,8 @@ const flows = {
         "title": "The final query",
         "route": "<sql>",
         "desc": "The model ends with one query and no tool call.",
-        "src": "sqlagent/agent.py:167-169",
-        "payloadMain": "<sql>\nSELECT COUNT(*) FROM account AS a\nJOIN district AS d ON d.district_id = a.district_id\nWHERE d.A3 = 'east Bohemia'\n</sql>",
-        "payloadPrs": "<sql>SELECT COUNT(*) FROM ...</sql>\n\n// #15: or, if the data cannot answer\n<no_answer>The database has no ...</no_answer>"
+        "src": "sqlagent/agent.py:148-152",
+        "payload": "<sql>\nSELECT COUNT(*) FROM account AS a\nJOIN district AS d ON d.district_id = a.district_id\nWHERE d.A3 = 'east Bohemia'\n</sql>\n\n// or, if the data cannot answer\n<no_answer>The database has no ...</no_answer>"
       },
       {
         "from": "agent",
@@ -1190,7 +1188,7 @@ const flows = {
         "route": "db.fetch",
         "desc": "The web server runs the final query once more and takes the first 50 rows for the table.",
         "payload": "{ sql, columns, rows, steps, seconds, cost }",
-        "src": "sqlagent/web/__init__.py:88-94",
+        "src": "sqlagent/web/__init__.py:138-165",
         "chips": [
           "50 rows"
         ]
@@ -1203,9 +1201,9 @@ const flows = {
         "route": "text/event-stream",
         "desc": "The page shows the result, the query, the time and the cost.",
         "payload": "event: final\ndata: {\"sql\": \"SELECT ...\", \"rows\": [[...]], \"cost\": ...}",
-        "src": "sqlagent/web/__init__.py:102-107",
+        "src": "sqlagent/web/__init__.py:169-172",
         "chips": [
-          "~6s",
+          "~5s",
           "~$0.001"
         ]
       }
@@ -1222,8 +1220,9 @@ const flows = {
         "title": "Choose a database",
         "route": "POST /api/connect",
         "desc": "The person chooses a BIRD database, or gives a database URL with an optional catalog and table list.",
-        "payload": "{ \"source\": \"sqlite:financial\" }\n\n// or your own\n{ \"url\": \"postgresql://...\", \"tables\": [\"orders\"] }",
-        "src": "sqlagent/web/__init__.py:23-27"
+        "payloadLocal": "{ \"source\": \"sqlite:financial\" }\n\n// or your own\n{ \"url\": \"postgresql://...\", \"tables\": [\"orders\"] }",
+        "payloadPublic": "{ \"source\": \"shop\" }\n\n// only a name from the list of this role; a URL is refused",
+        "src": "sqlagent/web/__init__.py:31-35"
       },
       {
         "from": "web",
@@ -1234,8 +1233,8 @@ const flows = {
         "desc": "The catalog says what a column means. BIRD databases have CSV files. For your own database, you write a JSON file.",
         "payload": "{\"tables\": {\"account\": {\n    \"columns\": {\"frequency\": \"frequency; values: ...\"}\n}}}",
         "src": [
-          "sqlagent/db.py:323-334",
-          "sqlagent/catalog.py:30-49"
+          "sqlagent/db.py:409-420",
+          "sqlagent/catalog.py:41-61"
         ]
       },
       {
@@ -1245,9 +1244,9 @@ const flows = {
         "title": "Open the database",
         "route": "Database(url, catalog, tables)",
         "desc": "One object holds the connection, the schema, the catalog and the table list.",
-        "src": "sqlagent/web/__init__.py:38-49",
-        "payloadMain": "Database(url, catalog, tables)",
-        "payloadPrs": "Database(url, catalog, tables)\n\n// #9:  one source for each role: PG_URL_<ROLE>\n// #10: refuses a login that can read a private column\n// #11: refuses a superuser"
+        "src": "sqlagent/web/__init__.py:68-81",
+        "payloadLocal": "Database(url, catalog, tables)\n\n// refuses a superuser, and a login that can read a private column",
+        "payloadPublic": "Database(url, catalog, tables)   // at the start of the server\n\n// each role has its own login\n\n// refuses a superuser, and a login that can read a private column"
       },
       {
         "from": "guard",
@@ -1257,11 +1256,10 @@ const flows = {
         "route": "reflection",
         "desc": "Table names, columns, keys and foreign keys, then a row count for each table.",
         "src": [
-          "sqlagent/db.py:120-133",
-          "sqlagent/db.py:253-267"
+          "sqlagent/db.py:148-206",
+          "sqlagent/db.py:334-348"
         ],
-        "payloadMain": "tables, columns, primary keys, foreign keys\nSELECT count(*) FROM <each table>",
-        "payloadPrs": "tables, columns, primary keys, foreign keys\nSELECT count(*) FROM <each table>\n\n// #9: only what this login may SELECT"
+        "payload": "tables, columns, primary keys, foreign keys\nSELECT count(*) FROM <each table>\n\n// PostgreSQL: only what this login may SELECT"
       },
       {
         "from": "web",
@@ -1271,7 +1269,7 @@ const flows = {
         "route": "session + schema",
         "desc": "The server keeps the object in memory and returns a session ID. The page draws the tables as a graph.",
         "payload": "{ \"session\": \"3f9c...\", \"schema\": { tables, joins } }",
-        "src": "sqlagent/web/__init__.py:66-75"
+        "src": "sqlagent/web/__init__.py:113-126"
       }
     ]
   },
@@ -1287,7 +1285,7 @@ const flows = {
         "route": "run_sql",
         "desc": "The cause can be a mistake, or an instruction hidden in the question or in the data.",
         "payload": "run_sql({\"query\": \"SELECT 1; DELETE FROM account\"})",
-        "src": "sqlagent/agent.py:136-147"
+        "src": "sqlagent/agent.py:155-168"
       },
       {
         "from": "agent",
@@ -1295,11 +1293,11 @@ const flows = {
         "color": "--c-embed",
         "title": "The guard checks it",
         "route": "_query",
-        "desc": "On a server database, only one <code>SELECT</code> or <code>WITH</code> may pass. On SQLite, the file is open for reading only, and an authorizer checks each action.",
-        "payload": "server:  one statement, starts with SELECT or WITH\n         read-only transaction, 10 s limit\nSQLite:  mode=ro, authorizer, 10 s limit",
+        "desc": "On PostgreSQL, only one <code>SELECT</code> or <code>WITH</code> may pass. On SQLite, the file is open for reading only, and an authorizer checks each action.",
+        "payload": "PostgreSQL:  one statement, starts with SELECT or WITH\n             read-only transaction, 10 s limit\nSQLite:      mode=ro, authorizer, 10 s limit",
         "src": [
-          "sqlagent/db.py:38-44",
-          "sqlagent/db.py:153-209"
+          "sqlagent/db.py:69-75",
+          "sqlagent/db.py:217-290"
         ]
       },
       {
@@ -1310,7 +1308,7 @@ const flows = {
         "route": "ERROR",
         "desc": "The query did not reach the database. The model gets the reason as text.",
         "payload": "ERROR: only one statement is allowed",
-        "src": "sqlagent/db.py:222-226"
+        "src": "sqlagent/db.py:303-315"
       },
       {
         "from": "agent",
@@ -1320,14 +1318,14 @@ const flows = {
         "route": "tool message",
         "desc": "The loop goes on. The model can correct its query.",
         "payload": "{ \"role\": \"tool\", \"content\": \"ERROR: only one ...\" }",
-        "src": "sqlagent/agent.py:180-185"
+        "src": "sqlagent/agent.py:179-214"
       }
     ]
   },
   "public": {
     "name": "Public mode",
-    "note": "Pull request #12. Not in main yet.",
-    "onlyMode": "prs",
+    "note": "For other people: each role has a key, a fixed list of databases, and limits.",
+    "onlyMode": "public",
     "steps": [
       {
         "from": "user",
@@ -1337,7 +1335,7 @@ const flows = {
         "route": "POST /api/ask",
         "desc": "The browser sends the name and the key of a role with each request.",
         "payload": "Authorization: Basic support:<key>\n{ \"session\": \"shop\", \"q\": \"...\" }",
-        "assumed": "Not in main yet: pull request #12",
+        "src": "sqlagent/web/public.py:92-96",
         "chips": [
           "max 50 kB"
         ]
@@ -1350,7 +1348,7 @@ const flows = {
         "route": "role(), start()",
         "desc": "The server checks the key, the questions for each minute, and the questions at the same time. A role has a fixed database list. A visitor cannot send a URL.",
         "payload": "wrong key                 401\ntoo many in one minute    429\nmore than 4 at once       429",
-        "assumed": "Not in main yet: pull request #12"
+        "src": ["sqlagent/web/public.py:92-96", "sqlagent/web/public.py:98-108"]
       },
       {
         "from": "web",
@@ -1360,7 +1358,7 @@ const flows = {
         "route": "agent(...)",
         "desc": "The agent code is the same. It gets a model client that has limits inside.",
         "payload": "client = Question(public, role, client)",
-        "assumed": "Not in main yet: pull request #12"
+        "src": "sqlagent/web/public.py:122-140"
       },
       {
         "from": "agent",
@@ -1370,7 +1368,7 @@ const flows = {
         "route": "Question.create",
         "desc": "The client checks the time and the daily budget of the role. The spending is in a file, so a restart does not reset it.",
         "payload": "time > 120 s         stop\nspent >= usd_per_day stop",
-        "assumed": "Not in main yet: pull request #12",
+        "src": "sqlagent/web/public.py:134-140",
         "chips": [
           "timeout 120s"
         ]
@@ -1383,7 +1381,7 @@ const flows = {
         "route": "chat.completions",
         "desc": "After the call, the server adds the cost to the spending of the role.",
         "payload": "max_completion_tokens = 4000",
-        "assumed": "Not in main yet: pull request #12"
+        "src": "sqlagent/web/public.py:134-140"
       }
     ]
   },
@@ -1400,8 +1398,8 @@ const flows = {
         "desc": "The program takes a BIRD question and runs its reference query. It skips questions that an earlier run finished.",
         "payload": "gold = db.execute(q[\"SQL\"])",
         "src": [
-          "eval/run.py:50-55",
-          "eval/run.py:37-47"
+          "eval/run.py:83-116",
+          "eval/run.py:70-80"
         ]
       },
       {
@@ -1412,7 +1410,7 @@ const flows = {
         "route": "agent() or one_shot()",
         "desc": "Eight questions run at the same time. <code>--one-shot</code> asks without tools, so the difference shows the effect of the tools.",
         "payload": "agent(client, question, evidence, db)",
-        "src": "eval/run.py:56-62",
+        "src": "eval/run.py:83-116",
         "chips": [
           "8 workers"
         ]
@@ -1425,7 +1423,7 @@ const flows = {
         "route": "chat.completions",
         "desc": "This is the same loop as in <em>Ask a question</em>.",
         "payload": "system + map + question + tools",
-        "src": "sqlagent/agent.py:160-164"
+        "src": "sqlagent/agent.py:179-214"
       },
       {
         "from": "agent",
@@ -1436,8 +1434,8 @@ const flows = {
         "desc": "An answer is correct if its rows equal the reference rows. Order and duplicates do not count.",
         "payload": "set(pred) == set(gold)",
         "src": [
-          "sqlagent/db.py:337-338",
-          "eval/run.py:76-80"
+          "sqlagent/db.py:423-424",
+          "eval/run.py:119-124"
         ]
       },
       {
@@ -1447,9 +1445,8 @@ const flows = {
         "title": "Write one row",
         "route": "append",
         "desc": "Each row has the query, the steps, the tokens, the cost and the time. <code>report.py</code> makes tables with a 95% confidence interval.",
-        "src": "eval/run.py:122-128",
-        "payloadMain": "{ question_id, condition, correct, sql, steps, cost, seconds }",
-        "payloadPrs": "{ question_id, condition, correct, sql, steps, cost, seconds }\n\n// #16: in CI, 50 questions run when the agent changes.\n//      More than 5 wrong answers fail the pull request."
+        "src": "eval/run.py:190-196",
+        "payload": "{ question_id, condition, correct, sql, steps, cost, seconds }\n\n// in CI, 50 questions run when the agent changes.\n// More than 5 wrong answers fail the pull request."
       }
     ]
   }
@@ -1464,7 +1461,7 @@ const flows = {
    throwing (and logs an integrity warning in the console).
    ───────────────────────────────────────────────────────────────────── */
 const state = {
-  mode: "main",
+  mode: "local",
   flow: "ask",
   step: 0,
   playing: false,
@@ -1495,7 +1492,7 @@ const CONFIG = {
               "{repo}/-/blob/{commit}/{path}#L{start}-{end}"  */
 const SOURCE = {
   repo: "https://github.com/berkaykoklu/sql-agent",
-  commit: "d7aff6a",
+  commit: "717c5c6",
   link: "{repo}/blob/{commit}/{path}#L{start}-L{end}"
 };
 
@@ -2152,12 +2149,12 @@ function renderEvidence(step){
   const rows = [];
   const stepRefs = normRefs(step.src), stepAssumed = normAssumed(step.assumed);
   if(stepRefs) rows.push(`<div><span class="src-k">Step</span>${refsHtml(stepRefs)}</div>`);
-  if(stepAssumed !== undefined) rows.push(`<div><span class="src-k">Step</span><span class="src-assumed">Open PR${stepAssumed === true ? "" : " — " + esc(stepAssumed)}</span></div>`);
+  if(stepAssumed !== undefined) rows.push(`<div><span class="src-k">Step</span><span class="src-assumed">Assumed${stepAssumed === true ? "" : " — " + esc(stepAssumed)}</span></div>`);
   const to = nodeById(step.to);
   const nodeRefs = to ? normRefs(to.getAttribute("data-src")) : undefined, na = nodeAssumed(to);
   const target = `Target · ${prettyId(step.to)}`;
   if(nodeRefs) rows.push(`<div><span class="src-k">${target}</span>${refsHtml(nodeRefs)}</div>`);
-  else if(na !== undefined) rows.push(`<div><span class="src-k">${target}</span><span class="src-assumed">Component in an open PR${na === true ? "" : " — " + esc(na)}</span></div>`);
+  else if(na !== undefined) rows.push(`<div><span class="src-k">${target}</span><span class="src-assumed">Assumed component${na === true ? "" : " — " + esc(na)}</span></div>`);
   if(rows.length && grounded) rows.unshift(`<div><span class="src-k">Evidence @ <span class="sha">${esc(String(SOURCE.commit).slice(0, 12))}</span></span></div>`);
   else if(rows.length) rows.unshift(`<div><span class="src-k">Evidence</span></div>`);
   panelSrc.innerHTML = rows.join("");
