@@ -23,7 +23,7 @@ jobs:
           echo "cc48ba16838204e4e214512030cb572eeb5f7bcdd999bae4b9b6ff12ec13b92f  data/minidev.zip" | sha256sum -c
           unzip -q data/minidev.zip 'minidev/MINIDEV/*' -d data/
       - name: 112 sentences
-        run: PYTHONPATH=. uv run --locked python scripts/check_sentence.py --out sentences.jsonl && PYTHONPATH=. uv run --locked python scripts/check_sentence.py --seed 8 --out sentences8.jsonl
+        run: PYTHONPATH=. uv run --locked python scripts/check_sentence.py --out sentences.jsonl && PYTHONPATH=. uv run --locked python scripts/check_sentence.py --seed 9 --out sentences9.jsonl
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
       - name: Keep the result
