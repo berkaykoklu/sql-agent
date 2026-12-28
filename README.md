@@ -619,6 +619,22 @@ uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db
 - The code cannot know every secret. `x7` can hold a salary, and a first name can look like a code. So read the text before you agree.
 - The PostgreSQL grants for the login of the agent are at the end of the review page. Scan with a login that can read more.
 
+To send no row to the model provider at all, add `"rows": "hidden"`. The scanner does this in its first catalog.
+
+```json
+{"rows": "hidden", "tables": {"invoices": {"open": ["invoice_id", "date", "kind", "amount"], "values": ["kind"]}}}
+```
+
+- The person sees the full result. The model gets only its shape: "2 to 20 rows. Columns: city (text); total (number)".
+- The model sees the values of a column only if a `values` list names it. Use this for codes, such as `S` and `R`.
+- For another column, the model can search for a word of the question. The answer is only yes or no.
+- An error of the database can repeat a value, so the model gets only the errors that the SQL text itself causes.
+- There is no sentence above the result, because the model writes it from the rows.
+- What still goes to the provider: the question, the names and types of the open columns, the number of rows of each table, and the yes or
+  no of each search. If the question holds a name, the provider gets this name.
+- The Turkish wholesaler, three runs: 164 of 180 right with hidden rows, 168 with visible rows. −2.2 points, 95% CI [−7.2, +2.2].
+  No measurable difference, but 60 questions cannot show a small one.
+
 These rules are for each closed column, with `open` and with `private`:
 
 - SQLite: the program refuses each query that reads the column, also through an alias or `SELECT *`. It also refuses
