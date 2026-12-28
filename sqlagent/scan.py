@@ -15,6 +15,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy import column, select, table
@@ -50,6 +51,7 @@ _VALUES = {
     "phone numbers": re.compile(r"(?:\+|00|0)\d[\d ()./-]{7,17}\d"),
     "long numbers, such as an identity or a card": re.compile(r"\d(?:[ -]?\d){10,18}"),
 }
+_RATES = set(["rate", "percent", "percentage", "pct", "ratio", "oran", "orani", "yuzde", "discount", "iskonto", "indirim"])
 _DATES = {"YYYY-MM-DD": r"\d{4}-\d\d-\d\d", "YYYY-MM-DD HH:MM:SS": r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?(\.\d+)?", "YYYYMM": r"(19|20)\d\d(0[1-9]|1[0-2])",
           "YYYY-MM": r"\d{4}-\d\d", "DD.MM.YYYY": r"\d\d\.\d\d\.\d{4}", "YYYYMMDD": r"(19|20)\d\d(0[1-9]|1[0-2])[0-3]\d"}
 
@@ -61,6 +63,7 @@ class Column:
     empty: int = 0  # percent
     different: int = 0
     format: str = ""
+    scale: str = ""  # of a rate: 0.2 or 20
     codes: list = field(default_factory=list)
     closed: str = ""  # why it is closed; the model does not get its name
     ask: bool = False  # a person must decide; until then it is closed
@@ -101,12 +104,22 @@ def _why_closed(name: str, key: bool, texts: Sequence[str], full: list) -> str:
     return why
 
 
+def _scale(name: str, full: list) -> str:
+    """A model that sees 20 as a factor multiplies by 20. Our code knows the size of the values and can say it."""
+    if not full or not _RATES & set(words(name)) or not all(isinstance(v, (int, float, Decimal)) for v in full):
+        return ""
+    if min(full) < 0 or max(full) > 100 or max(full) == 0:
+        return ""
+    return "a part of 1, such as 0.2" if max(full) <= 1 else "numbers up to 100, not parts of 1; a percent must be divided by 100.0"
+
+
 def look(name: str, type_: str, key: bool, values: list) -> Column:
     """The facts of one column, from its rows. This runs on this computer only."""
     full = [v for v in values if v is not None and v != ""]
     counts = Counter(full)
     c = Column(type_, key, round(100 * (len(values) - len(full)) / len(values)) if values else 0, len(counts))
     texts = [v for v in full if isinstance(v, str)]
+    c.scale = _scale(name, full)
     dates = any(isinstance(v, (date, datetime)) for v in full)
     if texts and len(texts) == len(full):
         c.format = next((f for f, p in _DATES.items() if all(re.fullmatch(p, t) for t in texts)), "")
@@ -175,7 +188,8 @@ def message(db: Database, found: dict[str, dict[str, Column]]) -> str:
         for name, c in columns.items():
             if c.closed:
                 continue
-            parts = [c.type, *(["key"] if c.key else []), *([f"{c.empty}% empty"] if c.empty else []), *([f"format {c.format}"] if c.format else [])]
+            parts = [c.type, *(["key"] if c.key else []), *([f"{c.empty}% empty"] if c.empty else []), *([f"format {c.format}"] if c.format else []),
+                     *([c.scale] if c.scale else [])]
             if c.codes:
                 parts.append(f"values: {', '.join(map(repr, c.codes))}")
             elif not c.key:
@@ -246,13 +260,15 @@ def catalog(found: dict[str, dict[str, Column]], reply: dict) -> tuple[dict, lis
         entry: dict = {"description": _clean(note.get("description") or ""), "columns": {}, "open": is_open}
         described = _dict(note.get("columns"))
         for c in is_open:
+            if columns[c].scale:  # a fact of our code, also when the model says nothing
+                entry["columns"][c] = columns[c].scale
             said = described.get(c)
             if not isinstance(said, dict) or not (text := _clean(said.get("note") or "")):
                 continue
             if said.get("basis") != "fact":
                 guesses.append(f"{t}.{c}: {text}")  # not for the agent: a wrong guess looks like a rule of the company
                 continue
-            entry["columns"][c] = text
+            entry["columns"][c] = f"{columns[c].scale}. {text}" if columns[c].scale else text
         tables[t] = entry
     return {"rules": [], "tables": tables}, guesses
 

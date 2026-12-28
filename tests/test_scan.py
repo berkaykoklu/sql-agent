@@ -140,3 +140,13 @@ def test_the_agent_reads_the_answers_of_the_company_first(db, tmp_path):
     assert "rules_of" not in db.overview()
     with pytest.raises(ValueError, match="list of sentences"):
         Database.sqlite(tmp_path / "unknown.sqlite", {"open": "all", "rules": "x"}).overview()
+
+
+@pytest.mark.parametrize("name, values, scale", [
+    ("vat_rate", [1, 10, 20], "divided by 100.0"), ("kdv_orani", [1.0, 20.0], "divided by 100.0"), ("discount", [0, 0.1, 0.25], "a part of 1"),
+    ("exchange_rate", [30.5, 140.2], ""), ("amount", [1, 20], ""), ("rate", ["A"], ""), ("rate", [0, 0], ""), ("rate", [], "")])
+def test_our_code_says_if_a_rate_is_a_percent_or_a_part(name, values, scale):
+    found = scan.look(name, "REAL", False, values)
+    assert scale in found.scale and bool(found.scale) == bool(scale)
+    result, _ = scan.catalog({"t": {name: found}}, {})
+    assert result["tables"].get("t", {"columns": {}})["columns"] == ({name: found.scale} if scale else {})
