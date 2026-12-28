@@ -22,7 +22,7 @@ Known gaps:
 
 | Gap | Where |
 |---|---|
-| No Dockerfile | repository root |
+| No deployment and no monitoring | phase 7 |
 
 ## Decisions already made
 
@@ -33,6 +33,9 @@ Known gaps:
    A rented GPU does not beat that at low traffic. Calculate the break-even traffic and report it honestly.
 4. **Expect a low start.** A published benchmark gives Qwen2.5-Coder-7B 42.6% on BIRD dev with no training
    (https://arxiv.org/abs/2606.29733). Success is a clear gain over the base model. It is not necessary to beat the API.
+
+5. **Deployment comes before fine-tuning** (decided on 28 December). Phase 7 and `docs/TODO.md` are next. Phases 4 to 6 wait,
+   and their dates are open. The product works with the API, so it does not need them.
 
 ---
 
@@ -89,7 +92,7 @@ Known gaps:
 
 **Done when:** a PR that breaks the prompt on purpose fails CI, and a PR that changes only docs costs $0.
 
-## Phase 4: Fine-tuning, SFT (11–17 January)
+## Phase 4: Fine-tuning, SFT (waits)
 
 - [ ] Choose the base model. Compare 2–3 current open models of 7–9B on 100 mini-dev questions. Check the license.
   Qwen2.5-Coder-7B is the reference, because published BIRD results exist for it.
@@ -106,7 +109,7 @@ Known gaps:
 **Done when:** the table shows base and SFT with a paired CI.
 **Stop rule:** if SFT is not better than base, do not start DPO. Read 50 failures first.
 
-## Phase 5: Fine-tuning, DPO (18–24 January)
+## Phase 5: Fine-tuning, DPO (waits)
 
 - [ ] Make pairs from the training databases: sample several queries for each question from the SFT model, and run them.
   Chosen = correct result. Rejected = wrong result.
@@ -119,7 +122,7 @@ Known gaps:
 **Done when:** `docs/DECISIONS.md` answers "when does each option win?" with numbers from the table.
 **Remember:** with 300 questions, the CI is about ±5 points. A 2-point gain from DPO is not a result.
 
-## Phase 6: Serving and router (25–31 January)
+## Phase 6: Serving and router (waits)
 
 - [ ] Quantize the best model. Use `llm-compressor`; AutoAWQ is deprecated
   (https://docs.vllm.ai/en/latest/features/quantization/auto_awq/). Measure the accuracy loss.
@@ -132,11 +135,12 @@ Known gaps:
 
 **Done when:** the curve is in the README, with the break-even traffic for the GPU.
 
-## Phase 7: Observability and deployment (1–7 February)
+## Phase 7: Observability and deployment (next)
 
 - [ ] Add Langfuse traces: each step, tokens, cost, latency, route, role. Do not store private data in traces.
 - [ ] Add a simple dashboard: cost for each day, p50 and p95 latency, error rate, share of each route.
-- [ ] Write a Dockerfile. Run as a non-root user.
+- [x] Write a Dockerfile. Run as a non-root user.
+  - Done: `scripts/check_image.py` checks the image in CI.
 - [ ] Deploy to one cloud (Cloud Run is the default choice). Deploy from GitHub Actions after CI passes.
 - [ ] Prepare a demo database without private data, and 8–10 example questions.
 - [ ] Load test with Locust or k6. Find the first bottleneck, fix it, and measure again. Use a fake model for most of the test,

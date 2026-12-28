@@ -46,6 +46,18 @@ jobs:
           PG_URL_SUPPORT: postgresql+psycopg://support:support@127.0.0.1:5432/postgres
           PG_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
 
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the Docker image
+        run: docker build -t sql-agent .
+      - name: Check it from outside, with a fake model
+        run: python3 scripts/check_image.py sql-agent
+
   accuracy:
     # a fork does not get the API key
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository

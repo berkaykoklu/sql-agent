@@ -288,6 +288,23 @@ uv run --env-file .env sqlagent-web --public public.json
   same machine, set `HOST=127.0.0.1`.
 - There are no sessions that can expire. To close the access of a role, change its key and start the server again.
 
+### Run it in Docker
+
+The image runs the public mode only, as a user without root rights. Make a folder `config` with `public.json` and its
+catalogs. In `public.json`, set `"spending_file": "/data/spending.sqlite"`.
+
+```bash
+docker build -t sql-agent .
+docker run --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8000:8000 \
+  -v "$PWD/config:/config:ro" -v sql-agent-data:/data --env-file .env sql-agent
+```
+
+- `.env` needs `OPENAI_API_KEY`, the key of each role and the URL of each database server. They are not in the image.
+- Keep the volume `/data`. Without it, a new container forgets what each role spent today.
+- Run one container. Each container counts the questions of each minute alone.
+- The server speaks HTTP. For other people, put it behind a proxy with HTTPS.
+- `scripts/check_image.py` starts the image with a fake model and checks it from outside. CI runs it on each pull request.
+
 ### A person approves a query
 
 This example uses LangGraph. Each query on a guarded table waits until a person approves it. The state is in a file, so the
