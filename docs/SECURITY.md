@@ -48,7 +48,7 @@ Public mode (`sqlagent-web --public`) adds these:
 
 ## Known limits
 
-- **The provider sees the question and each tool output.** Private columns never leave the database. But a user can type
+- **The provider sees the question, each tool output, and up to 5 rows of the answer.** Private columns never leave the database. But a user can type
   private data into the question.
 - **An attack can still change an answer.** The rules above protect what the model can read, not what it says. A text in the
   data can make the agent give a wrong number, say that the data has no answer, or show words of the attacker as the

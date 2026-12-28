@@ -33,6 +33,7 @@ flowchart LR
 |---|---|---|
 | Web server | A page that shows each step of the agent live | `sqlagent/web/__init__.py`: `create_app` |
 | Sources of an answer | Reads the tables, columns, joins and filters from the SQL that ran | `sqlagent/sources.py`: `sources` |
+| Sentence | Says the answer in the language of the question. A program checks its numbers | `sqlagent/sentence.py`: `sentence` |
 | Path of the data | Draws the rows, joins and steps from the tables to the answer | `sqlagent/path.py`: `path` |
 | Public mode | For other people: keys, a fixed list of databases, and limits | `sqlagent/web/public.py`: `Public`, `Question` |
 | Command line | The same agent in a terminal | `sqlagent/cli.py`: `main` |

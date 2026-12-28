@@ -103,11 +103,12 @@ def test_connect_errors_are_400_with_a_message(bird_dir):
 def test_ask_streams_steps_then_the_final_answer(bird_dir):
     client = app_with([
         reply(tool_calls=[call("describe_table", {"table": "items"})]),
-        reply("<sql>SELECT name FROM items WHERE id = 1</sql>"),
+        reply("<sql>SELECT name FROM items WHERE id = 1</sql>"), reply("The fruit is apple."),
     ])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
     got = events(client.post("/api/ask", json={"session": session, "q": "Which fruit has id 1?"}).text)
-    assert [kind for kind, _ in got] == ["step", "final", "path"]
+    assert [kind for kind, _ in got] == ["step", "final", "sentence", "path"]
+    assert got[2][1] == {"text": "The fruit is apple.", "cost": pytest.approx(0.000015)}
     assert got[0][1]["tool"] == "describe_table"
     final = got[1][1]
     assert final["sql"] == "SELECT name FROM items WHERE id = 1"
@@ -129,7 +130,7 @@ def test_each_step_says_how_long_the_model_and_the_database_took(bird_dir):
     fake.chat.completions.create = slow
     client = TestClient(create_app(lambda: fake), base_url="http://127.0.0.1")
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
-    first, second, final, _ = [data for _, data in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)]
+    first, second, final, *_ = [data for _, data in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)]
     assert first["model_seconds"] >= 0.2 and second["model_seconds"] == 0 and final["model_seconds"] >= 0.2  # one reply, two steps
     parts = sum(e["model_seconds"] + e["data_seconds"] for e in (first, second, final))
     assert parts == pytest.approx(final["seconds"], abs=0.1)  # nothing is missing
@@ -142,7 +143,15 @@ def test_a_picture_that_fails_does_not_touch_the_answer(bird_dir, monkeypatch):
     monkeypatch.setattr("sqlagent.web.path", broken)
     client = app_with([reply("<sql>SELECT name FROM items</sql>")])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
-    assert [kind for kind, _ in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)] == ["final"]
+    assert [kind for kind, _ in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)] == ["final", "sentence"]
+
+
+@pytest.mark.parametrize("answer", [reply("The fruit is apple 7."), RuntimeError("rate limited")])
+def test_a_sentence_that_fails_does_not_touch_the_answer(bird_dir, answer):
+    client = app_with([reply("<sql>SELECT name FROM items WHERE id = 1</sql>"), answer])
+    session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
+    (_, final), (_, said), (last, _) = events(client.post("/api/ask", json={"session": session, "q": "Which fruit?"}).text)
+    assert final["rows"] == [["apple"]] and final["sentence"] and said["text"] == "" and last == "path"
 
 
 def test_a_follow_up_sends_the_earlier_sql_and_the_date_of_the_visitor(bird_dir):
@@ -158,7 +167,7 @@ def test_a_follow_up_sends_the_earlier_sql_and_the_date_of_the_visitor(bird_dir)
     client = TestClient(create_app(lambda: fake), base_url="http://127.0.0.1")
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
     body = {"session": session, "q": "And the month before?", "today": "2026-06-15", "earlier": [{"q": "Last month?", "sql": "SELECT 'May'"}]}
-    (_, final), _ = events(client.post("/api/ask", json=body).text)
+    (_, final), *_ = events(client.post("/api/ask", json=body).text)
     assert "<today>Monday 2026-06-15</today>" in seen[0] and "SELECT 'May'" in seen[0]
     assert final["reading"] == ["April 2026: 2026-04-01 to 2026-04-30"] and final["dates_agree"]
     assert client.post("/api/ask", json=body | {"earlier": body["earlier"] * 5}).status_code == 422
@@ -229,13 +238,13 @@ const block = more => ({id: 1, name: bad, kind: bad, each_row: true, count: 9, c
   groups: null, sorted: null,
   tables: [{name: bad, alias: bad, part: 1, rows: 1, columns: [bad], sample: [[bad]]}], steps: [{op: bad, text: bad, calculations: [bad], rows: 1, uses: [[0, 0]]}], ...more});
 const picture = ["path", {blocks: [block(), block({id: 2, kind: "union", steps: [{op: "union", text: "", rows: 2}]})]}];
-const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, ...more}];
+const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, sentence: true, ...more}];
 """
 VISIT = """
 (async () => {
   const ask = (body, status) => { answers["/api/ask"] = {body, status}; ids.q.value = bad; return ids.askForm.onsubmit({preventDefault() {}}); };
   await connect({source: bad});
-  await ask(events([step("run_sql"), step("column_values"), step("describe_table"), step(bad), final(), picture]));
+  await ask(events([step("run_sql"), step("column_values"), step("describe_table"), step(bad), final(), ["sentence", {text: bad, cost: 0}], picture]));
   ids.stage.onclick({target: {closest: () => ({dataset: {do: "sql"}})}});
   await ask(events([final(), ["path", {blocks: [block()]}]]));
   for (const steps of [["join"], ["join", "filter"], ["group"], ["group", "sort"], ["group", "filter groups"], ["group", "sort", "limit"]]) for (const more of [0, 1]) {

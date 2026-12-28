@@ -129,6 +129,12 @@ def test_the_daily_limit_stops_before_the_next_model_call(serve, config, monkeyp
     assert events(ask(restarted, SUPPORT, "stock").text)[0][0] == "final"
 
 
+def test_the_daily_limit_also_stops_the_sentence(serve, config):
+    config["roles"]["support"]["usd_per_day"] = 0.00001  # the answer costs $0.000015
+    got = dict(events(ask(serve([ANSWER, reply("A sentence.")]), SUPPORT, "stock").text))
+    assert got["final"]["rows"] and got["sentence"] == {"text": "", "cost": 0.0}
+
+
 def test_one_model_call_has_a_limit_for_its_output(load):
     def create(**request):
         assert request == {"messages": [], "max_completion_tokens": MAX_OUTPUT_TOKENS}

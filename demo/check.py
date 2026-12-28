@@ -14,6 +14,7 @@ from sqlagent.agent import agent, dates_agree
 from sqlagent.catalog import load
 from sqlagent.db import Database, QueryError
 from sqlagent.model import LUNA
+from sqlagent.sentence import sentence
 
 FOLDER = Path(__file__).parent
 TODAY = date(2026, 6, 15)
@@ -68,8 +69,13 @@ def main() -> None:
             if not question.isascii():  # the Turkish questions of the conversation
                 ok = ok and not re.search(r"\b(I|the|from|to|and|orders)\b", " ".join(r.reading))
             ok = ok and all(day in r.reading[0] for day in dates)
+            said, more, raw = "", 0.0, ""
+            if ok and sql:
+                said, more, raw = sentence(client, question, r.reading, *shop.fetch(r.sql))
+                ok = bool(said) or not raw  # the numbers of the sentence are in the rows; a long result has no sentence
+            cost += more
             wrong += not ok
-            print("ok   " if ok else "WRONG", question, "=>", r.no_answer or " ".join(r.sql.split()), "\n        ", " | ".join(r.reading))
+            print("ok   " if ok else "WRONG", question, "=>", r.no_answer or " ".join(r.sql.split()), "\n        ", " | ".join(r.reading), "\n        ", said or raw)
     print(f"{wrong} wrong, cost ${cost:.4f}, tokens {dict(tokens)}")
     if wrong > MAX_WRONG:
         raise SystemExit(1)
