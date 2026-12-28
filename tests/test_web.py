@@ -168,7 +168,7 @@ const fetch = async url => new Response(answers[url].body, {status: answers[url]
 ATTACK = """
 const bad = `<img src=x onerror="alert(1)">`, json = JSON.stringify, answers = {
   "/api/sources": {body: json({sources: [{id: bad, label: bad}], custom: true})},
-  "/api/connect": {body: json({session: "s", schema: {name: bad, dialect: bad,
+  "/api/connect": {body: json({session: "s", examples: [bad], schema: {name: bad, dialect: bad,
     tables: [{name: bad, rows: 1}, {name: bad + 2, rows: 2}], joins: [{from: [bad, bad], to: [bad + 2, bad]}]}})}};
 const events = list => list.map(([kind, data]) => `event: ${kind}\\ndata: ${json(data)}\\n\\n`).join("");
 const step = tool => ["step", {tool, args: {table: bad, column: bad, search: bad, query: bad}, output: bad + "\\n" + bad}];

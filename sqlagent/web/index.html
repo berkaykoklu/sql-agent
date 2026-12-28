@@ -30,6 +30,11 @@ h1 .dim{color:#3c4060}
 .ask input::placeholder{color:#555a78}
 .hintrow{display:flex;gap:10px;align-items:center;margin:0 0 30px 22px;color:var(--mute);font-size:13px}
 .hintrow input{flex:1;max-width:620px;background:none;border:0;border-bottom:1px solid var(--line);color:#aab0d0;font:13px Geist;padding:4px 0;outline:0}
+.examples{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 30px 14px}
+.examples:empty{display:none}
+.examples button{font:13px Geist;color:#aab0d0;text-align:left;padding:8px 14px;border-radius:16px;border:0;cursor:pointer;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px var(--line)}
+.examples button:hover,.examples button:focus-visible{color:var(--ink);outline:0;box-shadow:inset 0 0 0 1px rgba(124,140,255,.6)}
+@media(max-width:700px){.examples{flex-wrap:nowrap;overflow-x:auto;margin-left:0;padding:1px 1px 8px}.examples button{flex:0 0 auto;max-width:78vw}}
 .bento{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
 .shell{padding:6px;border-radius:28px;background:rgba(255,255,255,.03);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
 .core{border-radius:22px;background:linear-gradient(180deg,#0d0f1a,#090a12);box-shadow:inset 0 1px 1px rgba(255,255,255,.07);padding:20px;height:100%;min-height:120px}
@@ -105,6 +110,7 @@ td{color:#d6d9f2}
     <button class="pillbtn" id="askBtn" disabled>Ask <i>↗</i></button>
   </form>
   <div class="hintrow rev"><span>hint</span><input id="evidence" placeholder="optional: definitions the agent should use (like BIRD's evidence)"></div>
+  <div class="examples" id="examples" aria-label="Example questions"></div>
 
   <section class="bento">
     <div class="shell rev" style="grid-column:span 8"><div class="core"><div class="lbl"><span>Live schema</span><span id="graphStat">—</span></div><svg id="graph" viewBox="0 0 760 380"></svg></div></div>
@@ -169,8 +175,15 @@ async function connect(body) {
     $("checks").innerHTML = schema.tables.map(t => `<label><input type="checkbox" checked value="${esc(t.name)}">${esc(t.name)}</label>`).join("");
     $("scopeBtn").style.display = "flex";
   }
+  const examples = data.examples || [];
+  $("q").placeholder = examples.length ? "ask your own question, or choose one below" : "ask a question about this database";
+  $("examples").innerHTML = examples.map(q => `<button type="button">${esc(q)}</button>`).join("");
   drawGraph(); resetRun(); closeDrawer();
 }
+$("examples").onclick = e => {
+  if (e.target.tagName !== "BUTTON" || $("askBtn").disabled) return;
+  $("q").value = e.target.textContent; $("askForm").requestSubmit();
+};
 $("connectBtn").onclick = async () => {
   const body = {};
   if ($("url").value.trim()) body.url = $("url").value.trim(); else if ($("source").value) body.source = $("source").value;
@@ -298,7 +311,7 @@ function showFinal(f) {
 const problem = detail => typeof detail === "string" ? detail : detail[0].msg;
 $("askForm").onsubmit = async e => {
   e.preventDefault();
-  const q = $("q").value.trim(); if (!q || !session) return;
+  const q = $("q").value.trim(); if (!q || !session || $("askBtn").disabled) return;
   resetRun(); $("headline").textContent = q; $("graphStat").textContent = "exploring…";
   $("askBtn").disabled = true;
   let i = 0, text = "", ended = false;

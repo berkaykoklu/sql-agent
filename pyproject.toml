@@ -41,7 +41,7 @@ dev = [
 line-length = 120  # for import sorting only: E501 is off, because some prompt lines are longer
 
 [tool.mypy]
-files = ["sqlagent", "eval", "examples", "tests"]
+files = ["sqlagent", "eval", "examples", "demo", "tests"]
 explicit_package_bases = true  # eval/ and tests/ have no __init__.py
 mypy_path = "tests"  # tests import helpers from each other
 check_untyped_defs = true

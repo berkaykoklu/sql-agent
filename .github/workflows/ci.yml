@@ -74,7 +74,7 @@ jobs:
         # with a `paths` filter on the workflow, a required check would wait forever
         run: |
           git diff --quiet HEAD^1 HEAD -- sqlagent ':!sqlagent/web' ':!sqlagent/cli.py' uv.lock .github \
-            eval/run.py eval/gate.json eval/gate_databases.zip || echo "changed=true" >> "$GITHUB_OUTPUT"
+            eval/run.py eval/gate.json eval/gate_databases.zip demo || echo "changed=true" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.agent.outputs.changed
       - name: Install
@@ -92,5 +92,10 @@ jobs:
           gate() { uv run --locked python eval/run.py --questions eval/gate.json --no-hint --out data/gate.jsonl --max-wrong 5; }
           rm -f data/gate.jsonl
           gate || gate
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
+      - name: 10 questions of the demo, at most 2 wrong answers
+        if: steps.agent.outputs.changed
+        run: uv run --locked python demo/check.py
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}

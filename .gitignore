@@ -9,3 +9,4 @@ results_pilot.jsonl
 .DS_Store
 CLAUDE.local.md
 approvals.sqlite*
+demo/shop.sqlite
