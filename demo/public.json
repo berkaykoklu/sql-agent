@@ -4,7 +4,7 @@
  "roles": {
   "demo": {
    "key": "$DEMO_KEY",
-   "usd_per_day": 0.5,
+   "usd_per_day": 0.1,
    "questions_per_minute": 20,
    "databases": {
     "shop": {

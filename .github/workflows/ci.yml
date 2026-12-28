@@ -57,6 +57,10 @@ jobs:
         run: docker build -t sql-agent .
       - name: Check it from outside, with a fake model
         run: python3 scripts/check_image.py sql-agent
+      - name: Build the demo image and check it
+        run: |
+          docker build -f demo/Dockerfile -t sql-agent-demo .
+          python3 scripts/check_image.py sql-agent-demo --demo
 
   accuracy:
     # a fork does not get the API key

@@ -143,7 +143,9 @@ Known gaps:
   have private data.
 - [x] Write a Dockerfile. Run as a non-root user.
   - Done: `scripts/check_image.py` checks the image in CI.
-- [ ] Deploy to one cloud (Cloud Run is the default choice). Deploy from GitHub Actions after CI passes.
+- [ ] Deploy the demo to one cloud. We chose the free plan of Render, because it costs nothing. Cloud Run needs a card.
+  - Ready: `demo/Dockerfile` and `render.yaml`. CI builds the image and checks it. A new version starts after CI passes.
+  - Open: the owner creates the service, and we check it from outside.
 - [x] New web page: one focus, a live map, a chart, the sources of each answer, Turkish and English.
   - Done: the sources match the columns that SQLite reads in 5,895 of 5,897 published queries. The other 2 use `json_each`,
     which is not a table.

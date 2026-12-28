@@ -4,3 +4,6 @@
 !uv.lock
 !sqlagent
 **/__pycache__
+!demo/make_demo.py
+!demo/public.json
+!demo/shop.json
