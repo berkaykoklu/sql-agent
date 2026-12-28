@@ -16,7 +16,9 @@ the tools make no measurable difference when both prompts describe the columns. 
 
 ![Held-out accuracy: one-shot and explorer agent](docs/heldout.svg)
 
-![The local web UI answers a question about the financial database](docs/demo.gif)
+![The web UI answers two questions about the demo shop](docs/demo.gif)
+
+The data and the results in this recording are real. The steps of the model are scripted.
 
 Two recorded runs, step by step: https://berkaykoklu.com/projects/sql-agent
 
@@ -52,8 +54,12 @@ question ─► map of the database (tables, row counts, joins) ─► gpt-6-lun
   - [docs/SECURITY.md](docs/SECURITY.md) has the threat model: each attack, what stops it, its test, and the known
     limits.
 - **It has a local web UI.** `uv run sqlagent-web` opens a page. Connect a database there and watch the agent work.
-  - The table that the agent reads lights up on a schema graph.
-  - The values that it finds appear on the graph.
+  - A live map shows each table as a cloud of points. The table that the agent reads lights up.
+  - Below each answer, the page shows where it comes from: the tables, columns, joins, filters and calculations. A parser reads
+    them from the SQL that ran, not from the text of the model. So the list is real, but the model can still choose a wrong
+    table. The user must check the list.
+  - A result with one name and one number for each row also appears as a chart.
+  - The page is in English and Turkish, with a light and a dark theme.
   - The final query lights up the joins that it uses.
 
 ## Results
@@ -174,7 +180,7 @@ the tools, the guard and the step limit. It calls the OpenAI SDK directly, witho
 |---|---|---|
 | Requests to the model in 1,160 recorded conversations | | **the same in all 1,160** |
 | Lines of code | 36 | 76 |
-| Installed packages, with the web UI | 23 | 49 |
+| Installed packages, with the web UI | 24 | 50 |
 | Time for one question, without the model and the database (median) | 0.05 ms | 3.1 ms |
 
 - The two loops send the same requests, so there is no accuracy run. It would measure only the noise between two runs.

@@ -337,6 +337,10 @@ class Database:
             raise QueryError(f"unknown column '{column_name}' in {real}; columns: {', '.join(columns.values())}")
         return col
 
+    def columns(self) -> dict[str, dict[str, str]]:
+        """The type of each column that a query may use."""
+        return {t: {c["name"]: str(_type_name(c)) for c in cols} for t, cols in self._columns.items()}
+
     def schema_map(self) -> dict:
         """Tables with row counts and joins as (table, column) pairs: feeds the overview text and the UI graph."""
         if self._map is None:
