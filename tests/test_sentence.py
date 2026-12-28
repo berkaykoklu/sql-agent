@@ -56,10 +56,29 @@ def test_a_sentence_with_a_wrong_number_is_not_shown():
     assert all(cost > 0 for _, cost, _ in said)
 
 
-def test_the_model_gets_no_more_rows_than_run_sql_shows():
-    client = FakeClient([reply("There are 50 rows."), reply("Row 1 is first.")])
-    rows = [[f"row {i}"] for i in range(1, 51)]
-    assert sentence(client, "All rows?", [], ["name"], rows)[0] == ""  # the model does not know the number of rows
-    text = client.calls[0]["messages"][1]["content"]
-    assert "row 20" in text and "row 21" not in text and "there are more" in text
-    assert sentence(client, "All rows?", [], ["name"], [["x" * 5000]])[2] and len(client.calls[1]["messages"][1]["content"]) < 1000
+def said(rows, columns=("month", "orders"), text="It is so."):
+    client = FakeClient([reply(text)])
+    return sentence(client, "Orders in each month?", [], columns, rows)[0], client.calls[0]["messages"][1]["content"] if client.calls else ""
+
+
+def test_the_program_finds_the_ends_of_a_long_result():
+    rows = [[f"2026-{m:02}", n] for m, n in enumerate([240, 234, 268, 300, 551, 308, 383], 1)]
+    text, seen = said(rows, text="2026-05 is the highest of 7 months with 551, and 2026-02 the lowest with 234.")
+    assert text and 'highest: ["2026-05", 551]' in seen and 'lowest: ["2026-02", 234]' in seen and "268" not in seen
+    assert said(rows, text="2026-03 has 268.")[0] == ""  # the model did not see it
+
+
+@pytest.mark.parametrize(("columns", "rows"), [
+    (["name"], [[f"row {i}"] for i in range(6)]),  # a list of names
+    (["id", "age"], [[i, i] for i in range(6)]),  # which one is the number?
+    (["name", "n"], [["a", 1], ["b", 1], ["c", 1], ["d", 1], ["e", 1], ["f", 1]]),  # all are the highest
+    (["name", "n"], [["a", None], ["b", 1], ["c", 2], ["d", 3], ["e", 4], ["f", 5]]),
+    (["name", "n"], [[f"row {i}", i] for i in range(50)]),  # there can be more rows
+    (["name", "n"], []),
+])
+def test_no_sentence_and_no_cost_for_a_result_that_needs_a_table(columns, rows):
+    assert said(rows, columns) == ("", "")
+
+
+def test_a_long_value_is_cut():
+    assert len(said([["x" * 5000]], ["name"])[1]) < 1000

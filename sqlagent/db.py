@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DB_DIR = ROOT / "data/minidev/MINIDEV/dev_databases"
 QUESTIONS = ROOT / "data/minidev/MINIDEV/mini_dev_sqlite.json"
 MAX_ROWS = 20
+MAX_FETCHED = 50  # rows that a person sees
 MAX_LOADED = 10_000  # rows that the agent and the web UI read from one query; only scoring reads them all
 MAX_LINE = 300
 MAX_RESULT = 10_000_000  # characters in the rows that a tool or the web UI holds
@@ -302,7 +303,7 @@ class Database:
     def execute(self, sql: str) -> list[tuple]:
         return self._rows(sql)
 
-    def fetch(self, sql: str, limit: int = 50, timeout: float | None = None) -> tuple[list[str], list[list]]:
+    def fetch(self, sql: str, limit: int = MAX_FETCHED, timeout: float | None = None) -> tuple[list[str], list[list]]:
         """Column names and the first rows, JSON-ready, for the result table in the web UI."""
         columns, rows, _ = self._query(sql, limit, timeout=timeout)
         return columns, [[_plain(v) for v in r] for r in rows]
