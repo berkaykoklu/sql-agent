@@ -83,7 +83,8 @@ def _shown(columns: Sequence[str], rows: Sequence[Sequence]) -> list[tuple[str, 
     highest and the lowest row. The program finds them, because a model makes errors in a long list."""
     if len(rows) <= FEW:
         return [("row", row) for row in rows]
-    numeric = [i for i in range(len(columns)) if all(_number(row[i]) for row in rows)]
+    numeric = [i for i, name in enumerate(columns)
+               if all(_number(row[i]) for row in rows) and not re.search(r"(^|_)id$|[a-z]I[dD]$", name, re.ASCII) and name != "ID"]
     if len(rows) >= MAX_FETCHED or len(columns) != 2 or len(numeric) != 1:
         return []
     values = [row[numeric[0]] for row in rows]

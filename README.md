@@ -321,6 +321,22 @@ uv run --env-file .env sqlagent-web --public public.json
   [Watch the server](#watch-the-server).
 - There are no sessions that can expire. To close the access of a role, change its key and start the server again.
 
+### The answer as a sentence
+
+Above the number or the table, the page says the answer in the language of the question: "Geçen ay 310 sipariş aldık."
+
+- The model writes the sentence after the answer is on the screen, so nobody waits for it (`sqlagent/sentence.py`).
+- A program compares each number in the sentence with the rows. When a number is not there, the page shows no sentence.
+- A result with more than 5 rows gets a sentence only when each row is a name with one number. The program finds the highest and
+  the lowest row, because a model makes errors in a long list. Other long results are easier to read as a table.
+- It is one more model call: about $0.00005. The model gets at most 5 rows for it.
+- **Limit:** the program checks numbers, not words. The sentence can still give a correct number a wrong meaning.
+
+We tested it with the correct SQL of 64 mini-dev questions that no earlier version of the prompt had seen: 49 got a sentence, 14 had
+a result that is too long, and the check stopped 1. We read the 49. All numbers and names were correct. In 2 the words were not:
+one said "45% of the hydrogen" for "45% of the atoms are hydrogen", and one named the highest ID (the program now skips IDs).
+`scripts/check_sentence.py` runs this test. Its reader was the author of the prompt, so read the numbers with care.
+
 ### The path to the answer
 
 Below each answer, the page draws the path of the data: rows of the real tables, which rows belong together, and how many rows stay

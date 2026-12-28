@@ -64,6 +64,9 @@ h2{font-size:16px;letter-spacing:0}
 .word{font-size:clamp(34px,5vw,60px);line-height:1.08;font-weight:600;letter-spacing:-.035em;color:var(--accent);overflow-wrap:anywhere}
 .say{font-size:20px;line-height:1.45}
 .meta{margin-top:12px}
+.lead{margin:28px 0 20px;min-height:1.45em;animation:lead .4s ease-out}
+.lead:empty{animation:none}
+@keyframes lead{from{opacity:0;transform:translateY(4px)}}
 
 .tabs{display:flex;gap:4px;margin-bottom:16px;align-items:center}
 .tabs button{border:0;background:none;border-radius:8px;padding:0 14px;min-height:36px;font-size:14px;color:var(--mute)}
@@ -443,6 +446,8 @@ function readView(f) {
   return html`<section class="read"><p class="small">${t("readTitle")}</p>${f.reading.length ? f.reading.map(x => html`<p>${x}</p>`) : html`<p>${t("noReading")}</p>`}
     ${f.dates_agree ? "" : html`<p class="err">${t("disagree")}</p>`}</section>`;
 }
+/* The model writes this text too. The server compares its numbers with the rows. The place stays free until it comes. */
+const sentenceView = run => run.said || run.said === null && run.final.sentence ? html`<p class="say lead">${run.said || ""}</p>` : html`<div style="height:28px"></div>`;
 function resultView(f) {
   if (f.error) return html`<p class="say err">${f.error}</p>`;
   if (f.no_answer) return html`<p class="word">${t("noAnswer")}</p><p class="say">${f.no_answer}</p>`;
@@ -581,13 +586,14 @@ function drawLinks() {
   if (drawn.size) box.insertAdjacentHTML("beforeend", html`<svg aria-hidden="true">${[...drawn].map(d => html`<path pathLength="1" d="${d}"/>`)}</svg>`.text);
 }
 window.addEventListener("resize", drawLinks);
-function report({q, final: f}) {
+function report({q, said, final: f}) {
   const s = f.sources, rows = [f.columns, ...f.rows].map(r => r.map(cell).join("\t")).join("\n");
   const from = s ? [`${t("from")}: ${s.tables.map(x => `${x.name} (${x.columns.map(c => c.name).join(", ") || t("rowsOnly")})`).join("; ")}`,
     ...s.joins.map(([a, b]) => `${t("joined")}: ${a.join(".")} = ${b.join(".")}`), ...s.filters.map(x => `${t("only")}: ${x}`), ...s.calculations.map(x => `${t("calculated")}: ${x}`)] : [];
-  return [q, ...f.reading, "", rows, "", t("proof"), ...from, "", t(s ? "check" : "unread"), "", f.sql].join("\n");
+  return [q, ...f.reading, ...(said ? ["", said] : []), "", rows, "", t("proof"), ...from, "", t(s ? "check" : "unread"), "", f.sql].join("\n");
 }
 
+const costText = f => t("meta", f.steps, f.seconds, f.cost.toFixed(4));
 const clockText = () => t("seconds", Math.round((Date.now() - shown.start) / 1000));
 
 /* ---------- screen ---------- */
@@ -598,7 +604,7 @@ function show() {
   else {
     const f = shown.final, step = shown.steps.at(-1);
     put(stage, html`<h1 class="question">${shown.q}</h1>${shown.failed ? html`<div class="answer"><p class="say err">${shown.failed}</p></div>`
-      : f ? html`<div class="answer">${readView(f)}<div style="height:28px"></div>${resultView(f)}<p class="small meta">${t("meta", f.steps, f.seconds, f.cost.toFixed(4))}${f.exhausted ? t("cap") : ""}</p><div id="path" aria-live="off"></div>${proofView(f)}</div>`
+      : f ? html`<div class="answer">${readView(f)}<div id="sentence" aria-live="polite">${sentenceView(shown)}</div>${resultView(f)}<p class="small meta"><span id="cost">${costText(f)}</span>${f.exhausted ? t("cap") : ""}</p><div id="path" aria-live="off"></div>${proofView(f)}</div>`
       : html`<div><div class="now"><span>${step ? stepText(step) : t("think")}</span><span class="small" id="timer" aria-hidden="true">${clockText()}</span></div><div class="bar"><i></i></div></div>`}`);
   }
   showPath();
@@ -651,7 +657,7 @@ document.querySelector(".center").onclick = () => $("side").classList.remove("op
 $("askForm").onsubmit = async e => {
   e.preventDefault();
   const q = $("q").value.trim(); if (!q || !session || busy) return;
-  const run = {q, steps: [], path: null, final: null, failed: "", start: Date.now(), before: parent()};
+  const run = {q, steps: [], path: null, said: null, final: null, failed: "", start: Date.now(), before: parent()};
   busy = true; runs.unshift(run); calmDown(); open(run);
   $("q").value = ""; $("askBtn").disabled = true; $("askBtn").textContent = t("working");
   const timer = setInterval(() => { const el = $("timer"); if (el) el.textContent = clockText(); }, 500);
@@ -662,7 +668,7 @@ $("askForm").onsubmit = async e => {
     $("askBtn").disabled = false; $("askBtn").textContent = t("ask");
     show(); showSteps(); settle();
   };
-  const on = {step: s => { run.steps.push(s); show(); showSteps(); follow(s); }, error: x => { run.failed = x.message; }, final: f => { run.final = f; done(); }, path: p => { run.path = p; if (shown === run) showPath(); }};
+  const on = {step: s => { run.steps.push(s); show(); showSteps(); follow(s); }, error: x => { run.failed = x.message; }, final: f => { run.final = f; done(); }, sentence: x => { run.said = x.text; run.final.cost += x.cost; if (shown === run) { put($("sentence"), sentenceView(run)); $("cost").textContent = costText(run.final); } }, path: p => { run.path = p; if (shown === run) showPath(); }};
   try {
     const r = await fetch("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({session, q, evidence: $("evidence").value, today: localDay(), earlier: earlier(run)})});
     if (r.ok) {

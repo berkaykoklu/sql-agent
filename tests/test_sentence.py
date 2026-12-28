@@ -70,7 +70,10 @@ def test_the_program_finds_the_ends_of_a_long_result():
 
 @pytest.mark.parametrize(("columns", "rows"), [
     (["name"], [[f"row {i}"] for i in range(6)]),  # a list of names
-    (["id", "age"], [[i, i] for i in range(6)]),  # which one is the number?
+    (["age", "height"], [[i, i] for i in range(6)]),  # which one is the number?
+    (["sex", "ID"], [["F", i] for i in range(6)]),  # the highest ID says nothing
+    (["name", "customer_id"], [[f"row {i}", i] for i in range(6)]),
+    (["name", "CustomerID"], [[f"row {i}", i] for i in range(6)]),
     (["name", "n"], [["a", 1], ["b", 1], ["c", 1], ["d", 1], ["e", 1], ["f", 1]]),  # all are the highest
     (["name", "n"], [["a", None], ["b", 1], ["c", 2], ["d", 3], ["e", 4], ["f", 5]]),
     (["name", "n"], [[f"row {i}", i] for i in range(50)]),  # there can be more rows
