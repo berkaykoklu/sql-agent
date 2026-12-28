@@ -21,9 +21,10 @@ from sqlagent.model import LUNA
 
 WORDS = {  # words that a sentence needs, and that the other languages do not have
     "en": "the of with and from is are for by all each only no not has have does as to in that count counts",
-    "tr": "ve ile bir bu için tüm her olan olarak en göre arasındaki yalnızca yok değil sayıyorum hesaplıyorum buluyorum sayısını toplam",
+    "tr": "ve ile bir bu için tüm her olan olarak en göre arasındaki yalnızca yok değil bulunmuyor istediniz sayıyorum hesaplıyorum buluyorum sayısını toplam",
     "de": "der die das und mit von ist sind für nach alle jede nur nicht kein keine ich zähle als den dem werden wird zum",
-    "es": "el la los las y con de es son para por todos cada solo del una un que cuento calculo como no",
+    "nl": "het een van en met niet geen er zijn alle voor welke ik naar",
+    "es": "el la los las y con de es son para por todos cada solo del una un que cuento calculo como no al quien más",
 }
 QUESTIONS = {
     "en": ["Which city has the most business customers?", "What are the email addresses of our customers in Berlin?",
@@ -46,6 +47,9 @@ BEFORE = {"en": ("Geçen ay kaç müşteri kaydoldu?", "SELECT count(*) FROM cus
 
 def language(text: str) -> str:
     """The language with the most of its words in the text; "?" when no language wins."""
+    text = re.sub(r"['\"“‘][^'\"”’]*['\"”’]", "", text)  # a name or a word of the data
+    if re.search("[ığşİĞŞ]", text):
+        return "tr"
     found = Counter(re.findall(r"\w+", text.replace("İ", "i").lower()))
     score = {name: sum(found[w] for w in set(words.split())) for name, words in WORDS.items()}
     best, second = sorted(score, key=score.__getitem__, reverse=True)[:2]
@@ -55,6 +59,8 @@ def language(text: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--language", choices=QUESTIONS, action="append", help="default: all")
+    parser.add_argument("--repeat", type=int, default=1)
     args = parser.parse_args()
     client = LUNA.client()
     with tempfile.TemporaryDirectory() as folder:
@@ -68,11 +74,15 @@ def main() -> None:
             return {"wanted": wanted, "question": question, "earlier": bool(earlier), "lines": lines, "sql": r.sql,
                     "found": [language(line) for line in lines], "dates_agree": dates_agree(r.reading, r.sql) or not r.sql, "cost": r.cost}
 
-        items = [(name, q, earlier) for name, questions in QUESTIONS.items() for q in questions
+        items = [(name, q, earlier) for name, questions in QUESTIONS.items() if name in (args.language or QUESTIONS)
+                 for q in questions * args.repeat
                  for earlier in ([], [BEFORE.get(name, BEFORE["other"])])]
-        with ThreadPoolExecutor(6) as pool:
+        with ThreadPoolExecutor(8) as pool:
             results = list(pool.map(one, items))
     args.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results))
+    for r in results:
+        if "?" in r["found"]:
+            print("? please read:", r["wanted"], r["question"], "=>", " | ".join(r["lines"]))
     wrong = [r for r in results if set(r["found"]) - {r["wanted"], "?"}]
     for r in wrong:
         print(r["wanted"], r["question"], "=>", " | ".join(r["lines"]))
