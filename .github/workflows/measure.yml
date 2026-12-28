@@ -1,0 +1,48 @@
+name: Measure
+# one paid run, about $0.25; this branch is not for main
+on:
+  push:
+    branches: [measure-scan]
+permissions:
+  contents: write # it adds the result file to this branch; that commit starts no new run
+concurrency: measure
+jobs:
+  measure:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: new # it holds the secret OPENAI_KEY
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install
+        run: uv sync --locked
+      - name: Scan the invented company, then ask it questions with these notes and with no notes
+        run: |
+          mkdir -p measure
+          PYTHONPATH=. uv run --locked python eval/firma/make_firma.py firma.sqlite
+          uv run --locked sqlagent-scan --yes --url sqlite:///firma.sqlite --out measure/scan.json --language Turkish > measure/sent.txt 2> measure/scan.txt
+          python3 - <<'E'
+          import json
+          notes = json.load(open("measure/scan.json"))["tables"]
+          for t in notes.values():
+              t.pop("open")
+          for name, tables in (("notes", notes), ("nothing", {})):
+              tables.setdefault("personel", {})["private"] = ["maas"]
+              json.dump({"open": "all", "tables": tables}, open(f"measure/catalog_{name}.json", "w"), ensure_ascii=False, indent=1)
+          E
+          for n in notes nothing; do
+            PYTHONPATH=. uv run --locked python eval/firma/run.py --repeat 3 --catalog measure/catalog_$n.json --out measure/firma_$n.jsonl > measure/firma_$n.txt &
+          done; wait
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
+      - name: Keep the result
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add measure
+          git commit -m "Result of the measurement"
+          git push
