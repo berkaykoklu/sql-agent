@@ -1,0 +1,13 @@
+2 of 3 firma-18 2025 cirosunu şube şube göster
+1 of 3 firma-28 Vadesi geçmiş ve hâlâ tamamı ödenmemiş kaç satış faturası var?
+0 of 3 firma-31 Bereket Marketçilik'in 2025 cirosu ne kadar?
+2 of 3 firma-38 Geçen ay her şube hedefinin yüzde kaçını gerçekleştirdi?
+2 of 3 firma-39 Bu yılın ilk 8 ayında ciro geçen yılın aynı dönemine göre yüzde kaç arttı?
+0 of 3 firma-41 Vadesi üzerinden 90 günden fazla geçmiş açık alacak toplamı nedir?
+2 of 3 firma-42 Bize en çok borcu olan 5 müşteri kim? Açık alacağa göre sırala.
+1 of 3 firma-43 Açık alacağı risk limitini aşan kaç aktif cari var?
+simple: 48 of 48
+moderate: 54 of 60
+challenging: 40 of 48
+missing: 24 of 24
+all: 166 of 180, cost $0.0759

@@ -1,0 +1,89 @@
+{
+ "tables": {
+  "sube": {
+   "description": "şubeler: ad ve bölge"
+  },
+  "personel": {
+   "description": "çalışanlar ve işten ayrılanlar",
+   "columns": {
+    "isten_cikis": "boş ise hâlâ çalışıyor",
+    "gorev": "genel müdür, şube müdürü, satış temsilcisi, depo görevlisi, muhasebe uzmanı"
+   },
+   "private": [
+    "maas"
+   ],
+   "values": [
+    "gorev"
+   ]
+  },
+  "cari": {
+   "description": "müşteriler",
+   "columns": {
+    "unvan": "müşterinin resmi adı",
+    "temsilci_id": "müşteriden sorumlu satış temsilcisi",
+    "risk_limiti": "TL; açık alacak bu tutarı geçmemeli",
+    "aktif": "1 = aktif, 0 = pasif"
+   },
+   "values": [
+    "sektor",
+    "aktif",
+    "il"
+   ]
+  },
+  "stok": {
+   "description": "ürünler",
+   "columns": {
+    "grup": "ürün grubu",
+    "liste_fiyati": "TL, KDV hariç",
+    "kdv_orani": "yüzde",
+    "pasif": "1 = artık satılmıyor"
+   },
+   "values": [
+    "birim",
+    "kdv_orani",
+    "pasif"
+   ]
+  },
+  "fatura": {
+   "description": "satış ve iade faturaları. Ciro = iptal edilmemiş satışlar eksi iptal edilmemiş iadeler, TL, KDV hariç",
+   "columns": {
+    "tur": "S = satış, I = iade",
+    "iptal": "1 = iptal edildi, hiçbir hesaba girmez",
+    "doviz": "TRY, USD, EUR",
+    "kur": "fatura günündeki TL karşılığı; TRY için 1",
+    "tarih": "YYYY-MM-DD"
+   },
+   "values": [
+    "tur",
+    "doviz",
+    "iptal"
+   ]
+  },
+  "fatura_satir": {
+   "description": "fatura satırları. Net tutar = miktar * birim_fiyat * (1 - iskonto_orani / 100), faturanın dövizi ile",
+   "columns": {
+    "birim_fiyat": "faturanın dövizi ile, KDV hariç",
+    "iskonto_orani": "yüzde"
+   }
+  },
+  "tahsilat": {
+   "description": "müşteriden gelen ödemeler. Açık alacak = iptal edilmemiş satış faturasının KDV dahil TL tutarı eksi tahsilatları; 1 TL'den küçük fark ödenmiş sayılır; iadeler düşülmez",
+   "columns": {
+    "tutar": "TL",
+    "yontem": "havale, kredi kartı, çek, nakit"
+   },
+   "values": [
+    "yontem"
+   ]
+  },
+  "hedef": {
+   "description": "şubelerin aylık ciro hedefi",
+   "columns": {
+    "donem": "YYYYMM",
+    "hedef_tutar": "TL, KDV hariç"
+   }
+  }
+ },
+ "open": "all",
+ "rows": "hidden"
+}
