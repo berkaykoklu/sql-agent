@@ -1,7 +1,9 @@
-"""Runs against the BIRD PostgreSQL dump (scripts/pg_bird.sh) with the read-only role; skipped without PG_URL."""
+"""Runs against the BIRD PostgreSQL dump (scripts/pg_bird.sh, scripts/pg_roles.sql); skipped without PG_URL."""
 import os
 import time
+from urllib.parse import quote
 
+import psycopg
 import pytest
 
 from sqlagent.db import Database, QueryError
@@ -25,6 +27,58 @@ def test_scope_and_overview(pg):
 def test_describe_and_column_values_are_case_insensitive(pg):
     assert pg.describe_table("DISTRICT").splitlines()[0] == "table district:"
     assert "'east Bohemia'" in pg.column_values("District", "A3", search="BOHEMIA")
+
+
+@pytest.fixture(scope="module")
+def support():
+    """A role that may read account, district and two columns of client (scripts/pg_roles.sql)."""
+    return Database(os.environ["PG_URL_SUPPORT"], timeout=1.0)
+
+
+def test_a_role_sees_only_its_own_tables(support):
+    assert support.table_names == ["account", "client", "district"]
+    assert "trans" not in support.overview()
+    assert support.describe_table("trans").startswith("ERROR: unknown table")
+    assert support.run("SELECT count(*) FROM account") == "(4500,)"
+
+
+def test_a_role_sees_only_its_own_columns(support):
+    described = support.describe_table("client")
+    assert "gender" in described and "birth_date" not in described
+    assert support.column_values("client", "birth_date").startswith("ERROR: unknown column")
+    # the join uses client.district_id, which support may not read
+    assert "account.district_id" in support.overview() and "client.district_id" not in support.overview()
+
+
+def test_every_schema_in_the_search_path_is_listed():
+    url = f"{PG_URL}?options={quote('-csearch_path=public,information_schema')}"
+    assert {"account", "sql_features"} <= set(Database(url).table_names)
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT * FROM trans",
+    "SELECT count(*) FROM trans",
+    "SELECT birth_date FROM client",
+    "SELECT a.date FROM account a WHERE EXISTS (SELECT 1 FROM trans t WHERE t.account_id = a.account_id)",
+    "SELECT set_config('role', 'analyst', false)",
+    "SELECT set_config('session_authorization', 'analyst', false)",
+])
+def test_a_role_cannot_leave_its_grants(support, sql):
+    assert support.run(sql).startswith("ERROR: permission denied")
+
+
+def test_a_question_leaves_nothing_in_the_session(pg, support):
+    # a setting or a lock that stays would break or block the questions of other users
+    pg.run("SELECT set_config('search_path', 'nowhere', false), pg_advisory_lock(42)")
+    assert pg.run("SELECT count(*) FROM account") == "(4500,)"
+    assert support.run("SELECT pg_advisory_lock(42)") == "('',)"
+
+
+def test_a_question_sends_no_message_to_other_programs(pg):
+    with psycopg.connect(PG_URL.replace("+psycopg", ""), autocommit=True) as other:
+        other.execute("LISTEN jobs")
+        assert pg.run("SELECT pg_notify('jobs', 'delete everything')") == "('',)"
+        assert list(other.notifies(timeout=0.3)) == []
 
 
 def test_writes_and_extra_statements_never_run(pg):

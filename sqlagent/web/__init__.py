@@ -2,6 +2,7 @@
 import json
 import os
 import queue
+import re
 import threading
 import time
 import uuid
@@ -27,18 +28,26 @@ class Connect(BaseModel):
     tables: list[str] | None = None
 
 
+def _logins() -> dict[str, str]:
+    """PostgreSQL logins: PG_URL, and PG_URL_<ROLE> for each role with its own grants."""
+    return {k.replace("PG_URL", "postgres").lower(): v for k, v in os.environ.items() if re.fullmatch(r"PG_URL(_\w+)?", k) and v}
+
+
 def _sources() -> list[dict]:
     ids = sorted(p.name for p in dbmod.DB_DIR.iterdir() if p.is_dir()) if dbmod.DB_DIR.exists() else []
     out = [{"id": f"sqlite:{i}", "label": f"{i} · SQLite"} for i in ids]
-    if os.environ.get("PG_URL"):
-        out += [{"id": f"postgres:{i}", "label": f"{i} · PostgreSQL"} for i in ids]
+    for login in sorted(_logins()):
+        role = login.removeprefix("postgres").replace("_", " · ", 1)
+        out += [{"id": f"{login}:{i}", "label": f"{i} · PostgreSQL{role}"} for i in ids]
     return out
 
 
 def _open(body: Connect) -> Database:
     if body.source:
         kind, _, db_id = body.source.partition(":")
-        url = os.environ.get("PG_URL") if kind == "postgres" else None
+        if kind != "sqlite" and kind not in _logins():  # never fall back to SQLite, which has no roles
+            raise ValueError(f"unknown source {body.source}")
+        url = _logins().get(kind)
         base = bird(db_id, url)
         if not body.tables:
             return base

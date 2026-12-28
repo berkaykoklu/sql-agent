@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 from types import SimpleNamespace as NS
 
@@ -37,7 +38,8 @@ def bird_dir(db, tmp_path, monkeypatch):
     shutil.copy(db, root / "shop" / "shop.sqlite")
     shutil.copytree(db.parent / "database_description", root / "shop" / "database_description")
     monkeypatch.setattr(sqlagent.db, "DB_DIR", root)
-    monkeypatch.delenv("PG_URL", raising=False)
+    for name in [k for k in os.environ if k.startswith("PG_URL")]:
+        monkeypatch.delenv(name)
     return root
 
 
@@ -57,6 +59,28 @@ def test_sources_list_bird_databases_and_no_postgres_without_pg_url(bird_dir):
     sources = app_with([]).get("/api/sources").json()["sources"]
     assert {"id": "sqlite:shop", "label": "shop · SQLite"} in sources
     assert not any(s["id"].startswith("postgres:") for s in sources)
+
+
+def test_each_role_login_is_its_own_source(bird_dir, monkeypatch):
+    monkeypatch.setenv("PG_URL_SUPPORT", "postgresql+psycopg://support:x@127.0.0.1:1/none")
+    monkeypatch.setenv("PG_URL_EMPTY", "")
+    sources = app_with([]).get("/api/sources").json()["sources"]
+    assert {"id": "postgres_support:shop", "label": "shop · PostgreSQL · support"} in sources
+    assert not {"postgres:shop", "postgres_empty:shop"} & {s["id"] for s in sources}
+
+
+@pytest.mark.parametrize(("source", "port"), [("postgres:shop", 1), ("postgres_support:shop", 2)])
+def test_a_source_connects_with_its_own_login(bird_dir, monkeypatch, source, port):
+    # nothing listens on these ports; the error shows which login was used
+    monkeypatch.setenv("PG_URL", "postgresql+psycopg://all:x@127.0.0.1:1/none")
+    monkeypatch.setenv("PG_URL_SUPPORT", "postgresql+psycopg://support:x@127.0.0.1:2/none")
+    r = app_with([]).post("/api/connect", json={"source": source})
+    assert r.status_code == 400 and f"port {port} failed" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("source", ["postgres:shop", "postgres_admin:shop", "shop"])
+def test_an_unknown_source_never_falls_back_to_the_open_sqlite_copy(bird_dir, source):
+    assert app_with([]).post("/api/connect", json={"source": source}).status_code == 400
 
 
 def test_connect_returns_the_schema_map(bird_dir):

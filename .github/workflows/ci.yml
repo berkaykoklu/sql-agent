@@ -33,10 +33,14 @@ jobs:
       - name: Types
         run: uv run mypy
       - name: Load the PostgreSQL test data
-        run: docker exec -i "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 -q < tests/pg_seed.sql
+        run: |
+          psql() { docker exec -i "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
+          psql < tests/pg_seed.sql
+          psql -v analyst_password=analyst -v support_password=support < scripts/pg_roles.sql
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
       - name: Tests
         run: uv run pytest -q -rs
         env:
           PG_URL: postgresql+psycopg://agent_ro:agent_ro@127.0.0.1:5432/postgres
+          PG_URL_SUPPORT: postgresql+psycopg://support:support@127.0.0.1:5432/postgres

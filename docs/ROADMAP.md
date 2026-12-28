@@ -56,7 +56,7 @@ Known gaps:
 ## Phase 2: Security (28 December – 3 January)
 
 - [x] Limit the rows that the product path loads. Keep the full result for scoring. Measure the effect on accuracy.
-- [ ] Role-based access: one PostgreSQL login for each role (for example `analyst`, `support`), each with its own grants.
+- [x] Role-based access: one PostgreSQL login for each role (for example `analyst`, `support`), each with its own grants.
   - Do not use one shared login with `SET ROLE`. The model can call `set_config('role', …)` inside a `SELECT`.
   - The database map must show only the tables of that role.
 - [ ] PII: mark private columns in the catalog. Block them with column grants or masked views.
