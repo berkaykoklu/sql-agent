@@ -61,3 +61,13 @@ Now a private column is fully closed. A masked view can show a safe part, for ex
 - [ ] Try it by hand: a table with an ID number, a view that masks it, and a login that can read only the view.
 - [ ] Add an example to `scripts/pg_roles.sql` and a test: the login reads the view, but not the table.
 - [ ] Check that the start-up check for private columns accepts a masked view and still refuses an open one.
+
+## 8. Check the grants again while the program runs
+
+The program checks at the start only that a login cannot read a private column. A wrong grant after the start stays
+unseen until the next start (`docs/SECURITY.md`).
+
+- [ ] Write a test first: open the database, give a wrong grant, and expect that the next check refuses it.
+- [ ] Select when to check: at a fixed interval, or before each question. Measure the added time.
+- [ ] When a check fails, close that database for questions and write the reason to the log (fail closed).
+- [ ] Update the known limits in `docs/SECURITY.md`.
