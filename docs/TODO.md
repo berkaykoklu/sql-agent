@@ -51,3 +51,13 @@ It is off by default. On the held-out set it corrected 2 answers and broke 5.
       Compare the options for SQLite and PostgreSQL (for example `pg_trgm`) before you select one.
 - [ ] Check the time on a column with many different values.
 - [ ] This changes a tool output. Measure it on mini-dev before the merge.
+
+## 7. Masked views
+
+Now a private column is fully closed. A masked view can show a safe part, for example the last two digits.
+
+- [ ] Study first: what a PostgreSQL view is, and whose rights it uses to read the table
+      (the owner by default, or the caller with `security_invoker`).
+- [ ] Try it by hand: a table with an ID number, a view that masks it, and a login that can read only the view.
+- [ ] Add an example to `scripts/pg_roles.sql` and a test: the login reads the view, but not the table.
+- [ ] Check that the start-up check for private columns accepts a masked view and still refuses an open one.
