@@ -49,6 +49,9 @@ Public mode (`sqlagent-web --public`) adds these:
 
 - **The provider sees the question and each tool output.** Private columns never leave the database. But a user can type
   private data into the question.
+- **An attack can still change an answer.** The rules above protect what the model can read, not what it says. A text in the
+  data can make the agent give a wrong number, say that the data has no answer, or show words of the attacker as the
+  reason. The page shows each step and the query, so a user can check them.
 - **One function call does not stop at the time limit.** The database checks the time only between two steps. The worst
   call that we found, `trim(x, y)` on SQLite with two long values, ran for 216 seconds. `position()` on PostgreSQL has the
   same problem.

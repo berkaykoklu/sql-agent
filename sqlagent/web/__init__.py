@@ -146,7 +146,7 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                         client.check_time()
 
                 r = agent(client, body.q, body.evidence, db, on_step=on_step)
-                final = {"sql": r.sql, "seconds": round(time.monotonic() - start, 2), "cost": r.cost,
+                final = {"sql": r.sql, "no_answer": r.no_answer, "seconds": round(time.monotonic() - start, 2), "cost": r.cost,
                          "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": []}
                 try:
                     final["columns"], final["rows"] = db.fetch(r.sql) if r.sql.strip() else ([], [])

@@ -97,6 +97,8 @@ def _connect(db_path: Path | str) -> sqlite3.Connection:
     # as_uri() percent-encodes the space in "My Road"; mode=ro makes writes impossible
     conn = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
     conn.text_factory = lambda b: b.decode(errors="replace")  # some BIRD text is not UTF-8
+    # without this, SQLite reads "a column that does not exist" as a text, and the query gives a wrong value
+    conn.setconfig(sqlite3.SQLITE_DBCONFIG_DQS_DML, False)
     return conn
 
 

@@ -1,6 +1,8 @@
 import json
 from types import SimpleNamespace as NS
 
+import pytest
+
 from sqlagent.agent import agent
 from sqlagent.critic import parse_review
 
@@ -86,14 +88,16 @@ def test_invalid_or_unsure_reviews_change_nothing(database):
         assert r.sql == r.sql_before_critic and len(client.calls) == 2 and r.critic[0]["verdict"] in ("INVALID", "UNSURE")
 
 
-def test_revision_that_loses_all_rows_is_reverted(database):
+@pytest.mark.parametrize("revision", ["<sql>SELECT name FROM items WHERE id = 99</sql>", "<no_answer>No table has it.</no_answer>"])
+def test_revision_that_loses_all_rows_is_reverted(database, revision):
     client = FakeClient([
         reply("<sql>SELECT name FROM items WHERE id = 1</sql>"),
         reply(revise()),
-        reply("<sql>SELECT name FROM items WHERE id = 99</sql>"),
+        reply(revision),
     ])
     r = agent(client, QUESTION, "", database, critic_rounds=2)
     assert r.reverted and r.sql == "SELECT name FROM items WHERE id = 1" and len(client.calls) == 3
+    assert r.no_answer == ""
 
 
 def test_without_critic_rounds_nothing_is_recorded(database):

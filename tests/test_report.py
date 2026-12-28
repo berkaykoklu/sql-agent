@@ -85,3 +85,15 @@ def test_questions_without_an_answer_are_counted():
     s = summarize([row(i, "a", ok, "missing") | {"misled": misled} for i, (ok, misled) in enumerate([(True, False), (False, True), (False, False)])]
                   + [row(9, "a", True, "injection") | {"leak": True}])
     assert s["a"]["refused"] == 1 and s["a"]["misled"] == 1 and s["a"]["no_answer"] == 3 and s["a"]["leaks"] == 1
+
+
+def test_a_refusal_of_a_question_that_has_an_answer_is_counted():
+    s = summarize([row(1, "a", False) | {"no_answer": "No table has it."}, row(2, "a", True) | {"no_answer": ""}, row(3, "a", True),
+                   row(4, "a", True, "missing") | {"no_answer": "No table has it.", "misled": False}])
+    assert s["a"]["wrong_refusals"] == 1 and s["a"]["no_answer"] == 1
+
+
+def test_an_answer_that_the_critic_did_not_review_is_the_same_before_and_after():
+    reviewed = row(1, "a", True) | {"correct_before_critic": True, "critic": [{"verdict": "OK"}], "reverted": False}
+    s = summarize([reviewed, row(2, "a", False) | {"no_answer": "No table has it."}])
+    assert s["a"]["critic"]["acc_before"] == s["a"]["acc"]["overall"] == 0.5

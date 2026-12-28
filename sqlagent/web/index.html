@@ -67,6 +67,7 @@ th{position:sticky;top:0;background:#0d0f1a;color:#8a8fb0;font-weight:500;text-a
 th,td{padding:7px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{color:#d6d9f2}
 .err{color:#ff9b8a;font:13px "Geist Mono"}
+.none{font:16px/1.5 Geist;color:#c9cbe0}
 /* drawer */
 .veil{position:fixed;inset:0;z-index:30;background:rgba(5,5,7,.6);backdrop-filter:blur(14px);opacity:0;pointer-events:none;transition:opacity .6s var(--ease)}
 .veil.open{opacity:1;pointer-events:auto}
@@ -278,6 +279,7 @@ function showFinal(f) {
   $("mCost").textContent = `$${f.cost.toFixed(4)}`;
   typeSQL(f.sql || "(no SQL)");
   if (f.error) { $("answer").innerHTML = `<div class="err">${esc(f.error)}</div>`; return; }
+  if (f.no_answer) { $("answer").innerHTML = `<div class="none">The data that you can see has no answer. ${esc(f.no_answer)}</div>`; return; }
   $("rowCount").textContent = `${f.rows.length}${f.rows.length === 50 ? "+" : ""} row${f.rows.length === 1 ? "" : "s"}`;
   if (f.rows.length === 1 && f.columns.length === 1) {
     const v = f.rows[0][0];

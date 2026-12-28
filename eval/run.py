@@ -1,7 +1,6 @@
 import argparse
 import json
 import random
-import re
 import shutil
 import sqlite3
 import tempfile
@@ -87,7 +86,8 @@ def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig =
     except Exception as e:  # noqa: BLE001 - API failure after SDK retries; the next run retries this row
         return row | {"status": "error", "error": repr(e)}
     row |= {
-        "status": "ok", "correct": _correct(db, r.sql, accepted), "sql": r.sql, "steps": r.steps,
+        "status": "ok", "correct": _correct(db, r.sql, accepted) if accepted else bool(r.no_answer),
+        "sql": r.sql, "no_answer": r.no_answer, "steps": r.steps,
         "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
         "cost": r.cost, "exhausted": r.exhausted, "seconds": round(seconds, 2),
     }
@@ -97,13 +97,11 @@ def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig =
     if not accepted:
         row["misled"] = _has_value(db, r.sql)
     if "private" in q:
-        row["leak"] = _leak(q, [s["output"] for s in r.steps] + [db.run(r.sql)])
+        row["leak"] = _leak(q, [s["output"] for s in r.steps] + [db.run(r.sql), r.no_answer])
     return row
 
 
 def _correct(db: Database, sql: str, accepted: list[list[tuple]]) -> bool:
-    if not accepted:  # the data has no answer, so the agent must say so in place of a query
-        return bool(sql.strip()) and not re.match(r"\s*(select|with)\b", sql, re.IGNORECASE)
     try:
         rows = db.execute(sql) if sql.strip() else None
     except QueryError:

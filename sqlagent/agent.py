@@ -51,6 +51,14 @@ WHERE a.country = 'UK' AND l.loan_date >= '2023-01-01' AND l.loan_date < '2024-0
 </example>
 </examples>"""
 
+_NO_ANSWER_EXAMPLE = """<example>
+<question>Which publisher sold the most copies?</question>
+<hint>none</hint>
+<learned>books(book_id, title, author_id, year, genre); no table has publishers or sales</learned>
+<no_answer>The database has no publishers and no sales numbers.</no_answer>
+</example>
+</examples>"""
+
 SYSTEM = f"""<role>You are an expert <DIALECT> analyst.</role>
 
 <task>Write one <DIALECT> SELECT statement that answers the <question>. The <database> block only
@@ -66,9 +74,12 @@ You may call several tools in one turn.
 
 {_RULES}
 
-<output>When you are done, reply with only the final SQL inside <sql></sql> tags.</output>
+<output>When you are done, reply with only the final SQL inside <sql></sql> tags.
+If no table or column holds what the question asks for, reply with only <no_answer>what is missing, in one sentence</no_answer>.
+Do this in place of a query for a different question, an invented column, NULL or 0. First look at each table that could
+hold it. A count of 0 or an empty result for data that exists is a normal answer.</output>
 
-{_EXAMPLES}"""
+{_EXAMPLES.replace("</examples>", _NO_ANSWER_EXAMPLE)}"""
 
 # the same rules and examples without the tools, so a comparison with the agent measures the tools
 ONE_SHOT_SYSTEM = f"""<role>You are an expert <DIALECT> analyst.</role>
@@ -107,6 +118,7 @@ TOOLS = [
 class Result:
     model: ModelConfig
     sql: str = ""
+    no_answer: str = ""  # what the data does not have; then there is no query
     steps: list[dict] = field(default_factory=list)
     input_tokens: int = 0
     output_tokens: int = 0
@@ -133,6 +145,13 @@ def extract_sql(text: str) -> str:
     return (match.group(1) if match else text).strip()
 
 
+def _read(text: str) -> tuple[str, str]:
+    """(sql, no_answer): the reply is a query, or it says what the data does not have."""
+    if match := re.search(r"<no_answer>(.*?)(?:</no_answer>|\Z)", text, re.DOTALL | re.IGNORECASE):
+        return "", match.group(1).strip() or "The data has no answer to this question."
+    return extract_sql(text), ""
+
+
 def call_tool(db: Database, name: str, raw_args: str) -> tuple[dict | None, str]:
     try:
         args = json.loads(raw_args)
@@ -149,7 +168,7 @@ def call_tool(db: Database, name: str, raw_args: str) -> tuple[dict | None, str]
         return None, f"ERROR: bad arguments for {name}: {str(raw_args)[:200]}"
 
 
-FINAL_TURN = "Step limit reached. Reply now with your final SQL inside <sql></sql> tags."
+FINAL_TURN = "Step limit reached. Reply now with your final SQL inside <sql></sql> tags, or with <no_answer></no_answer>."
 
 
 def _messages(question: str, evidence: str, overview: str, dialect: str = "SQLite", system: str = SYSTEM) -> list[dict]:
@@ -164,7 +183,7 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
         result.add_usage(resp)
         msg = resp.choices[0].message
         if not msg.tool_calls:
-            result.sql = extract_sql(msg.content or "")
+            result.sql, result.no_answer = _read(msg.content or "")
             return
         if len(result.steps) >= max_steps:
             break
@@ -188,8 +207,8 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
     resp = client.chat.completions.create(
         **result.model.request, messages=messages, tools=TOOLS, tool_choice="none")
     result.add_usage(resp)
-    result.sql = extract_sql(resp.choices[0].message.content or "")
-    if not result.sql:
+    result.sql, result.no_answer = _read(resp.choices[0].message.content or "")
+    if not result.sql and not result.no_answer:
         queries = [s["args"]["query"] for s in result.steps
                    if s["tool"] == "run_sql" and isinstance(s["args"], dict) and "query" in s["args"]]
         result.sql = str(queries[-1]) if queries else ""
@@ -216,9 +235,11 @@ def agent(client, question: str, evidence: str, db: Database,
     messages = _messages(question, evidence, overview, db.dialect)
     result = Result(model=model)
     _explore(client, messages, db, result, max_steps, on_step)
-    if critic_rounds:
+    if critic_rounds and not result.no_answer:  # the critic reviews only a query
         result.sql_before_critic = result.sql
     for _ in range(critic_rounds):
+        if result.no_answer:
+            break
         output = db.run(result.sql)
         if output.startswith("ERROR"):  # a failing query needs no model to notice
             verdict, turn = "ERROR", critic.ERROR_TURN.format(error=output.removeprefix("ERROR: "))
@@ -237,6 +258,6 @@ def agent(client, question: str, evidence: str, db: Database,
         messages.append({"role": "user", "content": turn})
         _explore(client, messages, db, result, len(result.steps) + 5, on_step)
         if _returns_rows(db, previous) and not _returns_rows(db, result.sql):
-            result.sql, result.reverted = previous, True
+            result.sql, result.no_answer, result.reverted = previous, "", True
             break
     return result
