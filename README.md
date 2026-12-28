@@ -553,6 +553,15 @@ Evaluation:
   uv run python eval/make_heldout.py data/bird_dev/dev.json --exclude data/heldout_300.json \
     --simple 191 --moderate 109 --out data/heldout_2.json   # SHA-256 b03c8d5b962e…
   ```
+- `eval/make_turkish.py` makes a Turkish copy of mini-dev: 495 questions from [BIRDTurk](https://huggingface.co/datasets/metunlp/birdturk),
+  with the SQL and the databases of mini-dev. Then only the language of the question is different. It leaves out 3 questions, because
+  mini-dev changed them after the translation. The licence of BIRDTurk is CC BY-NC-SA 4.0, so download the questions yourself:
+
+  ```bash
+  curl -sSfL --create-dirs -o data/birdturk/dev_tr.json \
+    https://huggingface.co/datasets/metunlp/birdturk/resolve/bb1c95577395223a8f893693b164bd8384089c7a/dev/dev_tr.json
+  uv run python eval/make_turkish.py data/birdturk/dev_tr.json   # writes data/minidev_tr.json
+  ```
 - `eval/check_training_data.py` stops a training set that has a question or a database of BIRD dev. It compares the
   column names too, because a copy can have another name for the database or its tables:
 
