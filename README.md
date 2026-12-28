@@ -106,6 +106,26 @@ uv run python eval/report.py results_one_shot_notes.jsonl results_explorer.jsonl
 uv run python eval/report.py results_one_shot_no_hint.jsonl results_explorer_no_hint.jsonl --baseline one_shot_notes:no_hint
 ```
 
+### Table descriptions in the first message
+
+The first message lists the tables of the database. It can now also show a description of each table from the catalog. We
+wrote one for each of the 75 tables, from the schemas, the column notes and the data, not from the questions. Then we ran
+mini-dev without the hint.
+
+| | Accuracy | Tool calls to open a table, per question | $ per question |
+|---|---|---|---|
+| Without descriptions | 54.0% | 2.66 | $0.00135 |
+| With descriptions | 53.8% | 2.42 | $0.00133 |
+
+- There is no measurable difference: −0.2 points, 95% CI [−3.2, +2.8]. The descriptions fixed 28 answers and broke 29.
+- We expected +2 to +3 points. The table names of BIRD are already clear, and the agent can open a table to read more.
+  A database with unclear names can give another result. We did not measure that.
+- It is one run for each side, on different days.
+
+```bash
+uv run python eval/report.py results_explorer_no_answer.jsonl results_table_notes.jsonl --baseline explorer:no_hint:no_answer
+```
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`
