@@ -104,6 +104,29 @@ tr+tr td{border-top:1px solid var(--line)}
 .sql{font:14px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
 .sql .k{color:var(--accent);font-weight:500}.sql .v,.sql .n{color:var(--mute)}
 
+.path{margin-top:48px;border-top:2px solid var(--ink);padding-top:18px}
+.path header{display:flex;justify-content:space-between;align-items:center;gap:16px}.path header .plain{margin:0;color:var(--accent);flex:none}
+.path header+p{margin:4px 0 0}
+.part{margin-top:28px}.part+.part{border-top:1px solid var(--line);padding-top:22px}
+.part h3{font-size:15px;font-weight:600;margin:0 0 12px}.part h3+p{margin:-8px 0 12px}
+.from{overflow-x:auto;padding-bottom:6px}
+.from>div{position:relative;display:flex;gap:64px;width:max-content;align-items:flex-start}
+.from svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.from path{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:1;animation:draw .7s var(--ease) .75s backwards}
+.src{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden;animation:in .5s var(--ease) backwards}
+.src p{display:flex;justify-content:space-between;gap:20px;margin:0;padding:9px 12px;font:500 14px var(--mono)}.src p .small{font-family:var(--sans);font-weight:400}
+.src th,.src td,.got th,.got td{padding:6px 12px;font-size:14px;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.src th,.got th{position:static;background:var(--soft);color:var(--ink);font:13px var(--mono)}
+.src td,.got td{border-top:1px solid var(--line)}
+.flow{list-style:none;margin:18px 0 0;padding:0}
+.flow li{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:2px 16px;align-items:baseline;padding:10px 0;border-top:1px solid var(--line);animation:in .5s var(--ease) backwards}
+.flow code{font:14px/1.5 var(--mono);overflow-wrap:anywhere}.flow b{font-weight:500;font-variant-numeric:tabular-nums}
+.flow i{grid-column:2/-1;height:6px;border-radius:3px;background:var(--accent);min-width:2px;transform-origin:left;animation:grow-x .6s var(--ease) backwards;animation-delay:inherit}
+.got{display:inline-block;max-width:100%;overflow-x:auto;border:1px solid var(--accent);border-radius:10px;background:var(--panel);margin-top:8px;animation:in .5s var(--ease) backwards}
+.got table{width:auto}
+.path:not(.play) *{animation-play-state:paused!important}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+
 .ask{padding:14px clamp(20px,5vw,64px) 22px;background:var(--ground)}
 .ask>*{max-width:760px;margin-inline:auto}
 .box{display:flex;gap:8px;padding:7px;border:1px solid var(--dot);border-radius:16px;background:var(--panel);transition:border-color .15s}
@@ -149,6 +172,7 @@ dialog p{margin:14px 0}
   .ask{position:fixed;inset:auto 0 0;padding:10px 12px 14px;border-top:1px solid var(--line);z-index:4}
   .proof dl>div{grid-template-columns:1fr}.proof dd+dd{grid-column:1}
   .cols{height:200px}
+  .flow li{grid-template-columns:minmax(0,1fr) auto}.flow li>span:nth-child(2){grid-row:2;grid-column:1/-1}.flow i{grid-column:1/-1}
   .hint{padding-bottom:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -214,6 +238,10 @@ const TEXT = {
     describe_table_done: "Read the columns of {0}", column_values_done: "Looked at the values of {0}", run_sql_done: "Tested a query on {0}", theData: "the data",
     wrote: "Wrote the answer and ran the query", modelTime: "AI model: {0} s", dataTime: "Database and our program: {0} s", seconds: "{0} s", meta: "Steps: {0}, time: {1} s, cost: ${2}", cap: " The agent reached its step limit.", chart: "Chart", table: "Table",
     rows: "{0} rows", oneRow: "1 row", first: "First 50 rows", noRows: "The query found no rows.", noAnswer: "This data has no answer to the question.", noSql: "The agent did not write a query.",
+    pathTitle: "The path to the answer", pathNote: "A program made this from the SQL. Each row and each number comes from the database.", replay: "Play again", part: "Part {0}", lastPart: "Last part, the answer",
+    eachRow: "The database runs this part again for each row of another part, so it has no numbers here.", firstOf: "The first {0} of {1}",
+    join: "Match rows", "left join": "Match rows, keep all", filter: "Keep only", group: "Make groups", calculate: "Calculate", "filter groups": "Keep only groups", distinct: "Remove repeats", sort: "Sort", limit: "Take the first",
+    union: "Put together", intersect: "Keep what is in both", except: "Take away",
     proof: "Where this answer comes from", from: "Tables and columns", joined: "Joined on", only: "Only rows where", calculated: "Calculated", all: "All rows, no filter", rowsOnly: "no column, only its rows",
     check: "A program read this list from the SQL that ran, so these tables and columns are real. The AI chose them, and it can choose wrong. Check the list before you use the answer.",
     unread: "The program could not read the sources of this query. Check the SQL before you use the answer.", showSql: "Show the SQL", hideSql: "Hide the SQL", copy: "Copy answer with sources", copied: "Copied",
@@ -230,6 +258,10 @@ const TEXT = {
     describe_table_done: "Kolonları okudu: {0}", column_values_done: "Değerlere baktı: {0}", run_sql_done: "Sorgu denedi: {0}", theData: "veri",
     wrote: "Cevabı yazdı ve sorguyu çalıştırdı", modelTime: "Yapay zekâ modeli: {0} sn", dataTime: "Veritabanı ve programımız: {0} sn", seconds: "{0} sn", meta: "Adım: {0}, süre: {1} sn, maliyet: ${2}", cap: " Ajan adım sınırına ulaştı.", chart: "Grafik", table: "Tablo",
     rows: "{0} satır", oneRow: "1 satır", first: "İlk 50 satır", noRows: "Sorgu hiç satır bulamadı.", noAnswer: "Bu veride sorunun cevabı yok.", noSql: "Ajan bir sorgu yazmadı.",
+    pathTitle: "Cevabın yolu", pathNote: "Bunu bir program SQL'den çıkardı. Her satır ve her sayı veritabanından geliyor.", replay: "Yeniden oynat", part: "Bölüm {0}", lastPart: "Son bölüm, cevap",
+    eachRow: "Veritabanı bu bölümü başka bir bölümün her satırı için yeniden çalıştırır. Bu yüzden burada sayı yok.", firstOf: "{1} içinden ilk {0}",
+    join: "Satırları eşleştir", "left join": "Eşleştir, hepsini tut", filter: "Yalnızca şunlar", group: "Grupla", calculate: "Hesapla", "filter groups": "Yalnızca şu gruplar", distinct: "Tekrarları çıkar", sort: "Sırala", limit: "İlk satırları al",
+    union: "Birleştir", intersect: "İkisinde de olanlar", except: "Çıkar",
     proof: "Bu cevap nereden geldi", from: "Tablolar ve kolonlar", joined: "Birleştirme", only: "Yalnızca şu satırlar", calculated: "Hesap", all: "Tüm satırlar, filtre yok", rowsOnly: "kolon yok, yalnızca satırları",
     check: "Bu listeyi bir program, çalışan SQL'den çıkardı. Yani tablolar ve kolonlar gerçek. Ama onları yapay zekâ seçti ve yanlış seçebilir. Cevabı kullanmadan önce listeyi kontrol et.",
     unread: "Program bu sorgunun kaynaklarını okuyamadı. Cevabı kullanmadan önce SQL'i kontrol et.", showSql: "SQL'i göster", hideSql: "SQL'i gizle", copy: "Cevabı kaynaklarıyla kopyala", copied: "Kopyalandı",
@@ -428,6 +460,46 @@ function proofView(f) {
     <div class="actions"><button type="button" class="plain" data-do="sql">${t(sqlOpen ? "hideSql" : "showSql")}</button><button type="button" class="plain" data-do="copy">${t("copy")}</button></div>
     ${sqlOpen ? html`<pre class="sql">${new Html(highlight(f.sql))}</pre>` : ""}</section>`;
 }
+/* ---------- the path of the data: a program made it from the SQL and from real rows ---------- */
+const partName = text => String(text).replace(/\[part (\d+)\]/g, (_, n) => `[${t("part", n)}]`);
+const rowsText = n => n === null ? "" : n === 1 ? t("oneRow") : t("rows", number(n));
+const smallTable = (columns, rows) => html`<table><thead><tr>${columns.map((c, i) => html`<th class="${rows.length && typeof rows[0][i] === "number" ? "num" : ""}">${partName(c)}</th>`)}</tr></thead>
+  <tbody>${rows.map(r => html`<tr>${r.map(v => html`<td class="${typeof v === "number" ? "num" : ""}" title="${cell(v)}">${typeof v === "number" && !Number.isInteger(v) ? number(v) : cell(v)}</td>`)}</tr>`)}</tbody></table>`;
+function partView(b, blocks) {
+  const main = b === blocks.at(-1), many = blocks.length > 1, counts = [...b.tables.map(x => x.rows), ...b.steps.map(s => s.rows)].filter(n => n);
+  const most = Math.max(1, ...counts), size = x => x.part ? (blocks.find(p => p.id === x.part) || {count: null}).count : x.rows;
+  let wait = b.links.length ? 1.1 : .5; const later = () => (wait += .3).toFixed(1);
+  return html`<div class="part">${many ? html`<h3>${main ? t("lastPart") : t("part", b.id)}${b.name ? ": " + b.name : ""}</h3>` : ""}${b.each_row ? html`<p class="small">${t("eachRow")}</p>` : ""}
+    ${b.tables.length ? html`<div class="from" tabindex="0"><div data-block="${b.id}">${b.tables.map((x, i) => html`<div class="src" style="animation-delay:${i * .15}s"><p>${x.name}<span class="small">${x.part ? t("part", x.part) + ", " : ""}${rowsText(size(x))}</span></p>${x.columns.length ? smallTable(x.columns, x.sample) : ""}</div>`)}</div></div>` : ""}
+    <ol class="flow">${b.steps.map(s => html`<li style="animation-delay:${later()}s"><span>${TEXT[lang][s.op] ? t(s.op) : s.op}</span><span>${s.text ? html`<code>${partName(s.text)}</code>` : ""}${s.op === "union" || b.kind === "union" && b.parts && !s.text ? b.parts.map(n => t("part", n)).join(" + ") : ""}${(s.calculations || []).map(c => html`<div><code>${partName(c)}</code></div>`)}</span><b>${rowsText(s.rows)}</b>${s.rows === null ? "" : html`<i style="width:${s.rows / most * 100}%"></i>`}</li>`)}</ol>
+    ${b.columns.length ? html`<div class="got" style="animation-delay:${later()}s">${smallTable(b.columns, b.rows)}</div>${b.count > b.rows.length ? html`<p class="small">${t("firstOf", b.rows.length, rowsText(b.count))}</p>` : ""}` : ""}</div>`;
+}
+let watcher = null;
+function showPath() {
+  if (watcher) watcher.disconnect();
+  const p = shown && shown.path, place = $("path");
+  if (!p || !place) return;
+  put(place, html`<section class="path"><header><h2>${t("pathTitle")}</h2><button type="button" class="plain" data-do="replay">${t("replay")}</button></header><p class="small">${t("pathNote")}</p>${p.blocks.map(b => partView(b, p.blocks))}</section>`);
+  drawLinks();
+  watcher = new IntersectionObserver(seen => { if (seen.some(x => x.isIntersecting)) { place.querySelector(".path").classList.add("play"); watcher.disconnect(); } }, {threshold: .1});
+  watcher.observe(place);
+}
+/* A line goes from a row to the row of the next table that it was joined with. */
+function drawLinks(again) {
+  if (!shown || !shown.path) return;
+  for (const b of shown.path.blocks) {
+    const box = document.querySelector(`[data-block="${Number(b.id)}"]`); if (!box) continue;
+    const zero = box.getBoundingClientRect(), cards = [...box.querySelectorAll(".src")].map(c => [...c.querySelectorAll("tbody tr")]), lines = new Set();
+    for (const link of b.links) for (let i = 0; i + 1 < link.length; i++) {
+      const from = (cards[i] || [])[link[i]], to = (cards[i + 1] || [])[link[i + 1]]; if (!from || !to) continue;
+      const a = from.getBoundingClientRect(), z = to.getBoundingClientRect(), x = a.right - zero.left, y = a.top + a.height / 2 - zero.top, x2 = z.left - zero.left, y2 = z.top + z.height / 2 - zero.top, m = (x + x2) / 2;
+      lines.add(`M${x} ${y}C${m} ${y} ${m} ${y2} ${x2} ${y2}`);
+    }
+    const old = box.querySelector("svg"); if (old) old.remove();
+    if (lines.size) box.insertAdjacentHTML("beforeend", html`<svg aria-hidden="true" class="${again ? "still" : ""}">${[...lines].map(d => html`<path pathLength="1" d="${d}"/>`)}</svg>`.text);
+  }
+}
+window.addEventListener("resize", () => drawLinks(true));
 function report({q, final: f}) {
   const s = f.sources, rows = [f.columns, ...f.rows].map(r => r.map(cell).join("\t")).join("\n");
   const from = s ? [`${t("from")}: ${s.tables.map(x => `${x.name} (${x.columns.map(c => c.name).join(", ") || t("rowsOnly")})`).join("; ")}`,
@@ -445,9 +517,10 @@ function show() {
   else {
     const f = shown.final, step = shown.steps.at(-1);
     put(stage, html`<h1 class="question">${shown.q}</h1>${shown.failed ? html`<div class="answer"><p class="say err">${shown.failed}</p></div>`
-      : f ? html`<div class="answer">${readView(f)}<div style="height:28px"></div>${resultView(f)}<p class="small meta">${t("meta", f.steps, f.seconds, f.cost.toFixed(4))}${f.exhausted ? t("cap") : ""}</p>${proofView(f)}</div>`
+      : f ? html`<div class="answer">${readView(f)}<div style="height:28px"></div>${resultView(f)}<p class="small meta">${t("meta", f.steps, f.seconds, f.cost.toFixed(4))}${f.exhausted ? t("cap") : ""}</p><div id="path"></div>${proofView(f)}</div>`
       : html`<div><div class="now"><span>${step ? stepText(step) : t("think")}</span><span class="small" id="timer" aria-hidden="true">${clockText()}</span></div><div class="bar"><i></i></div></div>`}`);
   }
+  showPath();
   put($("history"), html`${runs.map((r, i) => html`<button type="button" class="plain" data-run="${i}" aria-current="${r === shown}">${r.q}</button>`)}`);
   $("fresh").hidden = !runs.length;
   const before = busy ? null : parent();
@@ -478,6 +551,7 @@ $("stage").onclick = e => {
   if (b.dataset.ask !== undefined) { $("q").value = b.textContent; $("askForm").requestSubmit(); }
   if (b.dataset.view) { view = b.dataset.view; $("stage").classList.remove("still"); show(); }
   if (b.dataset.do === "connect") $("connection").showModal();
+  if (b.dataset.do === "replay") { $("stage").classList.remove("still"); showPath(); }
   if (b.dataset.do === "sql") { sqlOpen = !sqlOpen; again(); }
   if (b.dataset.do === "copy") navigator.clipboard.writeText(report(shown)).then(() => { b.textContent = t("copied"); });
 };
@@ -491,12 +565,18 @@ document.querySelector(".center").onclick = () => $("side").classList.remove("op
 $("askForm").onsubmit = async e => {
   e.preventDefault();
   const q = $("q").value.trim(); if (!q || !session || busy) return;
-  const run = {q, steps: [], final: null, failed: "", start: Date.now(), before: parent()};
+  const run = {q, steps: [], path: null, final: null, failed: "", start: Date.now(), before: parent()};
   busy = true; runs.unshift(run); calmDown(); open(run);
   $("q").value = ""; $("askBtn").disabled = true; $("askBtn").textContent = t("working");
   const timer = setInterval(() => { const el = $("timer"); if (el) el.textContent = clockText(); }, 500);
-  let text = "";
-  const on = {step: s => { run.steps.push(s); show(); showSteps(); follow(s); }, error: x => { run.failed = x.message; }, final: f => { run.final = f; }};
+  let text = "", ended = false;
+  const done = () => {  // the answer is on the screen before the picture comes
+    if (ended) return;
+    ended = true; clearInterval(timer); busy = false; $("stage").classList.remove("still");
+    $("askBtn").disabled = false; $("askBtn").textContent = t("ask");
+    show(); showSteps(); settle();
+  };
+  const on = {step: s => { run.steps.push(s); show(); showSteps(); follow(s); }, error: x => { run.failed = x.message; }, final: f => { run.final = f; done(); }, path: p => { run.path = p; if (shown === run) showPath(); }};
   try {
     const r = await fetch("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({session, q, evidence: $("evidence").value, today: localDay(), earlier: earlier(run)})});
     if (r.ok) {
@@ -509,9 +589,7 @@ $("askForm").onsubmit = async e => {
     } else run.failed = problem((await r.json()).detail);
   } catch (err) { console.error(err); }
   if (!run.final && !run.failed) run.failed = t("lost");
-  clearInterval(timer); busy = false; $("stage").classList.remove("still");
-  $("askBtn").disabled = false; $("askBtn").textContent = t("ask");
-  show(); showSteps(); settle();
+  done();
 };
 
 /* ---------- connection ---------- */

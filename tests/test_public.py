@@ -73,12 +73,12 @@ def test_a_role_reaches_only_its_own_databases(serve):
     assert r["session"] == "stock" and [t["name"] for t in r["schema"]["tables"]] == ["items"]
     assert client.post("/api/connect", json={"source": "shop"}, auth=SUPPORT).status_code == 400
     assert ask(client, SUPPORT, "shop").status_code == 404
-    assert events(ask(client, ANALYST, "shop").text)[-1][1]["rows"] == [[6]]
+    assert events(ask(client, ANALYST, "shop").text)[0][1]["rows"] == [[6]]
 
 
 def test_a_private_column_stays_hidden(serve):
     client = serve([reply("<sql>SELECT note FROM items</sql>")])
-    final = events(ask(client, ANALYST, "shop").text)[-1][1]
+    final = events(ask(client, ANALYST, "shop").text)[0][1]
     assert final["rows"] == [] and "prohibited" in final["error"]
 
 
@@ -124,9 +124,9 @@ def test_the_daily_limit_stops_before_the_next_model_call(serve, config, monkeyp
     assert kind == "error" and "daily limit" in data["message"]
     restarted = serve([ANSWER])
     assert "daily limit" in events(ask(restarted, SUPPORT, "stock").text)[-1][1]["message"]
-    assert events(ask(restarted, ANALYST, "shop").text)[-1][0] == "final"  # another role has its own limit
+    assert events(ask(restarted, ANALYST, "shop").text)[0][0] == "final"  # another role has its own limit
     monkeypatch.setattr(public_mode, "today", lambda: "tomorrow")
-    assert events(ask(restarted, SUPPORT, "stock").text)[-1][0] == "final"
+    assert events(ask(restarted, SUPPORT, "stock").text)[0][0] == "final"
 
 
 def test_one_model_call_has_a_limit_for_its_output(load):

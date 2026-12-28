@@ -107,7 +107,7 @@ def test_ask_streams_steps_then_the_final_answer(bird_dir):
     ])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
     got = events(client.post("/api/ask", json={"session": session, "q": "Which fruit has id 1?"}).text)
-    assert [kind for kind, _ in got] == ["step", "final"]
+    assert [kind for kind, _ in got] == ["step", "final", "path"]
     assert got[0][1]["tool"] == "describe_table"
     final = got[1][1]
     assert final["sql"] == "SELECT name FROM items WHERE id = 1"
@@ -129,10 +129,20 @@ def test_each_step_says_how_long_the_model_and_the_database_took(bird_dir):
     fake.chat.completions.create = slow
     client = TestClient(create_app(lambda: fake), base_url="http://127.0.0.1")
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
-    first, second, final = [data for _, data in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)]
+    first, second, final, _ = [data for _, data in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)]
     assert first["model_seconds"] >= 0.2 and second["model_seconds"] == 0 and final["model_seconds"] >= 0.2  # one reply, two steps
     parts = sum(e["model_seconds"] + e["data_seconds"] for e in (first, second, final))
     assert parts == pytest.approx(final["seconds"], abs=0.1)  # nothing is missing
+
+
+def test_a_picture_that_fails_does_not_touch_the_answer(bird_dir, monkeypatch):
+    def broken(*_):
+        raise RuntimeError("no picture")
+
+    monkeypatch.setattr("sqlagent.web.path", broken)
+    client = app_with([reply("<sql>SELECT name FROM items</sql>")])
+    session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
+    assert [kind for kind, _ in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)] == ["final"]
 
 
 def test_a_follow_up_sends_the_earlier_sql_and_the_date_of_the_visitor(bird_dir):
@@ -148,7 +158,7 @@ def test_a_follow_up_sends_the_earlier_sql_and_the_date_of_the_visitor(bird_dir)
     client = TestClient(create_app(lambda: fake), base_url="http://127.0.0.1")
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
     body = {"session": session, "q": "And the month before?", "today": "2026-06-15", "earlier": [{"q": "Last month?", "sql": "SELECT 'May'"}]}
-    [(_, final)] = events(client.post("/api/ask", json=body).text)
+    (_, final), _ = events(client.post("/api/ask", json=body).text)
     assert "<today>Monday 2026-06-15</today>" in seen[0] and "SELECT 'May'" in seen[0]
     assert final["reading"] == ["April 2026: 2026-04-01 to 2026-04-30"] and final["dates_agree"]
     assert client.post("/api/ask", json=body | {"earlier": body["earlier"] * 5}).status_code == 422
@@ -203,7 +213,7 @@ const written = [], ids = {}, element = () => new Proxy(function () {}, {apply: 
   get: (e, k) => k === Symbol.toPrimitive ? () => "" : k in e && k !== "name" && k !== "length" ? e[k] : element(),
   set: (e, k, v) => { if (k === "innerHTML") written.push(v); e[k] = v; return true; }});
 const document = new Proxy({getElementById: id => ids[id] ??= element()}, {get: (d, k) => d[k] ?? element()});
-const matchMedia = element(), setInterval = element(), clearInterval = element(), requestAnimationFrame = element();
+const matchMedia = element(), setInterval = element(), clearInterval = element(), requestAnimationFrame = element(), IntersectionObserver = function () { return element(); };
 const window = element(), getComputedStyle = element(), localStorage = {getItem: () => null, setItem() {}}, navigator = {language: "en"};
 const fetch = async url => new Response(answers[url].body, {status: answers[url].status ?? 200});
 """
@@ -215,13 +225,16 @@ const bad = `<img src=x onerror="alert(1)">`, json = JSON.stringify, answers = {
 const events = list => list.map(([kind, data]) => `event: ${kind}\\ndata: ${json(data)}\\n\\n`).join("");
 const step = tool => ["step", {tool, args: {table: bad, column: bad, search: bad, query: bad}, output: bad + "\\n" + bad}];
 const sources = {tables: [{name: bad, columns: [{name: bad, note: bad}]}], joins: [[[bad, bad], [bad, bad]]], filters: [bad], calculations: [bad]};
+const block = more => ({id: 1, name: bad, kind: bad, each_row: true, count: 9, columns: [bad], rows: [[bad]], links: [[0]], parts: [1],
+  tables: [{name: bad, alias: bad, part: 1, rows: 1, columns: [bad], sample: [[bad]]}], steps: [{op: bad, text: bad, calculations: [bad], rows: 1}], ...more});
+const picture = ["path", {blocks: [block(), block({id: 2, kind: "union", steps: [{op: "union", text: "", rows: 2}]})]}];
 const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, ...more}];
 """
 VISIT = """
 (async () => {
   const ask = (body, status) => { answers["/api/ask"] = {body, status}; ids.q.value = bad; return ids.askForm.onsubmit({preventDefault() {}}); };
   await connect({source: bad});
-  await ask(events([step("run_sql"), step("column_values"), step("describe_table"), step(bad), final()]));
+  await ask(events([step("run_sql"), step("column_values"), step("describe_table"), step(bad), final(), picture]));
   ids.stage.onclick({target: {closest: () => ({dataset: {do: "sql"}})}});
   await ask(events([final({columns: [bad], rows: [[bad]]})]));
   await ask(events([final({rows: [[bad, 1], [bad + 2, 2], [bad + 3, 3]]})]));
