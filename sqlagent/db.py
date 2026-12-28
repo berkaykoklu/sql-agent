@@ -403,8 +403,10 @@ class Database:
         listing = "\n".join(lines)
         joins = [f"{j['from'][0]}.{j['from'][1]} → {j['to'][0]}" + (f".{j['to'][1]}" if j["to"][1] else "")
                  for j in m["joins"]]
+        rules = "".join(f"- {_clip(r)}\n" for r in cat.rules(self.catalog))
+        rules = f"<rules_of_the_company>\n{rules}</rules_of_the_company>\n" if rules else ""
         return (f'<database name="{m["name"]}" dialect="{m["dialect"]}">\n<tables>\n{listing}\n</tables>\n'
-                f"<joins>\n{chr(10).join(joins) or '(none declared)'}\n</joins>\n</database>")
+                f"{rules}<joins>\n{chr(10).join(joins) or '(none declared)'}\n</joins>\n</database>")
 
     def describe_table(self, table_name: str) -> str:
         try:

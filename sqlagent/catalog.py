@@ -1,5 +1,5 @@
 """What the user tells the agent about their data:
-{"tables": {name: {"description": str, "columns": {col: str}, "open": [col], "private": [col]}}}.
+{"rules": ["Sales are without tax and minus returns."], "tables": {name: {"description": str, "columns": {col: str}, "open": [col], "private": [col]}}}.
 
 With one "open" list, every column and table that no list names is closed. {"open": "all"} opens everything but the private columns."""
 import csv
@@ -20,6 +20,14 @@ def _entry(catalog: Catalog | None, table: str) -> dict:
     return next((v for k, v in tables.items() if k.lower() == table.lower()), {})
 
 
+def rules(catalog: Catalog | None) -> list[str]:
+    """The definitions of the company, in its own words."""
+    found = (catalog or {}).get("rules", [])
+    if not isinstance(found, list) or not all(isinstance(r, str) for r in found):
+        raise ValueError('"rules" must be a list of sentences')
+    return [" ".join(r.split()) for r in found if r.strip()]
+
+
 def table_note(catalog: Catalog | None, table: str) -> str:
     return _entry(catalog, table).get("description", "")
 
@@ -33,7 +41,7 @@ def _listed(catalog: Catalog | None, key: str) -> set[tuple[str, str]]:
     """The (table, column) pairs of one kind of list, in lower case."""
     tables = (catalog or {}).get("tables", {})
     # a misspelled key must not leave a private column open
-    unknown = (catalog or {}).keys() - {"tables", "open"}
+    unknown = (catalog or {}).keys() - {"tables", "open", "rules"}
     unknown = unknown.union(*(entry.keys() - {"description", "columns", "open", "private"} for entry in tables.values()))
     if unknown:
         raise ValueError(f"unknown catalog key: {', '.join(sorted(unknown))}")
