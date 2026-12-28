@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 from datetime import date
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
@@ -28,6 +28,7 @@ from sqlagent.agent import agent, dates_agree
 from sqlagent.db import Database, QueryError, bird
 from sqlagent.model import LUNA
 from sqlagent.path import path
+from sqlagent.sentence import sentence
 from sqlagent.sources import sources as sources_of
 from sqlagent.web.monitor import POLICY
 from sqlagent.web.public import MAX_BODY, Public, Question, Refused
@@ -120,6 +121,16 @@ class Stopwatch:
         return lap
 
 
+def _say(say) -> tuple[str, float]:
+    try:
+        return say()[:2]
+    except Refused:  # the limit of the visitor
+        return "", 0.0
+    except Exception:
+        logging.getLogger(__name__).exception("no sentence")
+        return "", 0.0
+
+
 def create_app(client_factory=LUNA.client, public: Public | None = None) -> FastAPI:
     def visitor(request: Request, login: Annotated[HTTPBasicCredentials | None, Depends(HTTPBasic(auto_error=False))]) -> str:
         if public and request.url.path == "/admin":
@@ -195,7 +206,7 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
             loop.call_soon_threadsafe(events.put_nowait, item)
 
         def work():
-            start, outcome, answer = time.monotonic(), "failed", None
+            start, outcome, answer, say = time.monotonic(), "failed", None, None
             try:
                 client = Question(public, role, client_factory()) if public else client_factory()
                 watch = Stopwatch(client)
@@ -213,10 +224,13 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                 try:
                     final["columns"], rows = db.fetch(r.sql) if r.sql.strip() else ([], [])
                     final["rows"], answer = rows, (r.sql, rows) if r.sql.strip() else None
+                    if rows:
+                        say = partial(sentence, client, body.q, r.reading, final["columns"], rows)
                     final["sources"] = sources_of(r.sql, db)
                     outcome = "no_answer" if r.no_answer else "answered" if r.sql.strip() else "failed"
                 except QueryError as e:
                     final["error"] = str(e)
+                final["sentence"] = say is not None  # a sentence can come
                 send(("final", final | watch.lap() | {"seconds": round(time.monotonic() - start, 2)}))
             except Exception as e:  # a model or network failure must end the stream, not hang it
                 message = str(e)
@@ -228,7 +242,10 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
             finally:
                 if public:
                     public.record(role, outcome, time.monotonic() - start)
-                try:  # the visitor has the answer now, so the picture can take some time, and it can fail
+                try:  # the visitor has the answer now, so the sentence and the picture can take some time, and they can fail
+                    if say:
+                        text, cost = _say(say)
+                        send(("sentence", {"text": text, "cost": cost}))
                     if answer and (drawn := path(answer[0], db, answer[1])):
                         send(("path", drawn))
                 except Exception:

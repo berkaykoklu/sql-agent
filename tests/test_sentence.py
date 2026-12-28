@@ -82,3 +82,8 @@ def test_no_sentence_and_no_cost_for_a_result_that_needs_a_table(columns, rows):
 
 def test_a_long_value_is_cut():
     assert len(said([["x" * 5000]], ["name"])[1]) < 1000
+
+
+def test_the_model_gets_short_numbers_and_quotation_marks_stay_in_pairs():
+    assert "[89.66, 0.196, 2.76083, 7]" in said([[89.6595448448538, 0.19569471624, 2.76083, 7]], ["a", "b", "c", "d"])[1]
+    assert said([["Rome"]], ["city"], "The city is “Rome”")[0] == "The city is “Rome”"
