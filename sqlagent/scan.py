@@ -250,8 +250,8 @@ def catalog(found: dict[str, dict[str, Column]], reply: dict) -> tuple[dict, lis
             if not isinstance(said, dict) or not (text := _clean(said.get("note") or "")):
                 continue
             if said.get("basis") != "fact":
-                guesses.append(f"{t}.{c}: {text}")
-                text = f"not confirmed: {text}"
+                guesses.append(f"{t}.{c}: {text}")  # not for the agent: a wrong guess looks like a rule of the company
+                continue
             entry["columns"][c] = text
         tables[t] = entry
     return {"rules": [], "tables": tables}, guesses
@@ -264,7 +264,7 @@ def review(found: dict[str, dict[str, Column]], guesses: list[str], questions: l
               [f"`{name}`: {f.closed}" for name, f in closed if f.ask]),
              ("Closed, because they look sensitive", "Open one only if its values may go to the model provider.",
               [f"`{name}`: {f.closed}" for name, f in closed if not f.ask]),
-             ("Check these guesses", "Correct each wrong one. Then remove the words \"not confirmed\".", guesses),
+             ("Check these guesses", "The agent does not see them. Correct each one, and copy it to the note of the column in the catalog.", guesses),
              ("Open now", "The agent can read these columns, and their values can go to the model provider. Close each one that must stay secret.",
               [f"`{t}`: {', '.join(c for c, f in columns.items() if not f.closed)}" for t, columns in found.items()
                if not all(f.closed for f in columns.values())]),

@@ -608,6 +608,7 @@ uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db
 2. The program shows the full text for the larger model (`gpt-6.2-sol`), and asks you before it sends the text. The text has the table
    names, the open columns, their types, and the values of codes such as `S` and `R`. It has no rows and no name of a closed column.
 3. The model writes the notes, says which notes are a guess, and asks 10 questions at most. It cannot open a column.
+   The agent does not see a guess until you copy it to the catalog.
 4. Read `catalog.review.md`. Decide which columns to open or close, correct the guesses, and write your answers in `rules`:
 
 ```json
