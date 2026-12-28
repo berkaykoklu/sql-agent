@@ -46,11 +46,14 @@ It is off by default. On the held-out set it corrected 2 answers and broke 5.
 `column_values` finds only values that contain the search text. On SQLite, the search `Yıldız` does not find
 `Yildiz` or `YILDIZ`, and a search with a typing error finds nothing. The model can search again, but it may not.
 
-- [ ] Write tests first: Turkish letters (`ı`, `İ`, `ş`, `ğ`), capital letters and one typing error.
-- [ ] When the search finds nothing, return the most similar values (fuzzy search).
+- [x] Write tests first: Turkish letters (`ı`, `İ`, `ş`, `ğ`), capital letters and one typing error.
+- [x] When the search finds nothing, return the most similar values (fuzzy search).
       Compare the options for SQLite and PostgreSQL (for example `pg_trgm`) before you select one.
-- [ ] Check the time on a column with many different values.
-- [ ] This changes a tool output. Measure it on mini-dev before the merge.
+      Result: Python code for both, `sqlagent/similar.py`. See the README.
+- [x] Check the time on a column with many different values. The longest of five was 1.8 seconds (long texts), with a limit of 1 second
+      for the new part.
+- [x] This changes a tool output. Measure it on mini-dev before the merge.
+      Result: no measurable difference, −0.2 points, 95% CI [−2.8, +2.4]. See the README.
 
 ## 7. Masked views
 

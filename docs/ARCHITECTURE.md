@@ -73,7 +73,7 @@ sequenceDiagram
 | Tool | The model learns |
 |---|---|
 | `describe_table(table)` | Columns, types, keys and the meaning of each column |
-| `column_values(table, column, search)` | How a value is written, for example `'east Bohemia'` |
+| `column_values(table, column, search)` | How a value is written, for example `'east Bohemia'`. If nothing matches, the values that are almost the same |
 | `run_sql(query)` | The first 20 rows, or the error |
 
 - An error is not the end. The model gets it as text and tries again.
