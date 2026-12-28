@@ -76,6 +76,17 @@ unseen until the next start (`docs/SECURITY.md`).
 - [x] When a check fails, close that database for questions and write the reason to the log (fail closed).
 - [x] Update the known limits in `docs/SECURITY.md`.
 
+## 9. Measure Turkish questions
+
+All results on BIRD are for English questions. People also ask in Turkish.
+
+- [x] Join the Turkish questions of BIRDTurk with the SQL and the databases of mini-dev: `eval/make_turkish.py`.
+- [x] Check the translation before the run. The numbers of the questions are the same as in BIRD dev. We read 40 random pairs and found no
+      error in the meaning. 3 questions are left out, because mini-dev changed them later.
+- [x] Run the agent without the hint and compare it with `results_similar.jsonl` on the same questions.
+      Result: −3.2 points, 95% CI [−6.5, 0.0]. Where the translation changed a value of the data: −10.3 points [−16.9, −3.7]. See the README.
+- [ ] Help the agent when the person says a value in another language than the data ("Almanya" for `Germany`).
+
 ## 10. Test on a company database in Turkish
 
 - [x] Make an invented Turkish company with business rules, and 60 questions with reference queries: `eval/firma`.
