@@ -11,8 +11,16 @@ from pathlib import Path
 Catalog = dict
 
 
+def _once(pairs: list[tuple[str, object]]) -> dict:
+    """json keeps the last of two equal names, so a second entry for a table would remove its private list."""
+    if len(found := dict(pairs)) < len(pairs):
+        names = [name for name, _ in pairs]
+        raise ValueError(f"two times in the catalog: {', '.join(sorted({n for n in names if names.count(n) > 1}))}")
+    return found
+
+
 def load(path: Path | str) -> Catalog:
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(), object_pairs_hook=_once)
 
 
 def _entry(catalog: Catalog | None, table: str) -> dict:
@@ -30,7 +38,7 @@ def column_note(catalog: Catalog | None, table: str, column: str) -> str:
 
 
 def _listed(catalog: Catalog | None, key: str) -> set[tuple[str, str]]:
-    """The (table, column) pairs of one kind of list, in lower case."""
+    """The (table, column) pairs of one kind of list, as the catalog writes them."""
     tables = (catalog or {}).get("tables", {})
     # a misspelled key must not leave a private column open
     unknown = (catalog or {}).keys() - {"tables", "open"}
@@ -40,16 +48,16 @@ def _listed(catalog: Catalog | None, key: str) -> set[tuple[str, str]]:
     for name, entry in tables.items():
         if not isinstance(entry.get(key, []), list):
             raise ValueError(f'"{key}" of {name} must be a list of column names')  # noqa: TRY004 - a wrong file, like the others
-    return {(t.lower(), c.lower()) for t, entry in tables.items() for c in entry.get(key, [])}
+    return {(t, c) for t, entry in tables.items() for c in entry.get(key, [])}
 
 
 def private_columns(catalog: Catalog | None) -> set[tuple[str, str]]:
-    """Columns that no query may read."""
-    return _listed(catalog, "private")
+    """Columns that no query may read, in lower case."""
+    return {(t.lower(), c.lower()) for t, c in _listed(catalog, "private")}
 
 
 def open_columns(catalog: Catalog | None) -> set[tuple[str, str]] | None:
-    """The only columns that a query may read; None if the catalog has no "open" list."""
+    """The only columns that a query may read, as the catalog writes them; None if the catalog has no "open" list."""
     columns = _listed(catalog, "open")
     has_list = any("open" in entry for entry in (catalog or {}).get("tables", {}).values())
     if "open" in (catalog or {}):
@@ -59,7 +67,7 @@ def open_columns(catalog: Catalog | None) -> set[tuple[str, str]] | None:
             raise ValueError('use "open": "all" or the "open" lists of the tables, not both')
     if not has_list:
         return None
-    if both := columns & private_columns(catalog):
+    if both := {(t.lower(), c.lower()) for t, c in columns} & private_columns(catalog):
         raise ValueError(f"open and private: {', '.join(sorted(f'{t}.{c}' for t, c in both))}")
     return columns
 

@@ -589,13 +589,14 @@ The model provider gets values of each open column. So everything in your own da
 {"tables": {"client": {"columns": {"gender": "F or M"}, "open": ["client_id", "gender"]}}}
 ```
 
-- A column or a table that no `open` list names is closed, also a new one. The model does not see its name. The error for
-  `SELECT *` does not name it.
+- A column or a table that no `open` list names is closed, also a new one. The program does not tell its name to the model.
+  On PostgreSQL, a query can still find names in the system tables (see `docs/SECURITY.md`).
 - `{"open": "all"}` opens the full database. Then `"private": ["birth_date"]` in a table closes one column. Use this only
   for data without secrets, because a column that you forget stays open.
 - Without `open`, the program does not start. The BIRD databases (`--db`) are public, so they are open.
 - An open text column can hold a secret in one of its values, for example in a note. Do not open such a column.
-- PostgreSQL: the login must not read more than the open columns. If it can, the program does not start.
+- PostgreSQL: the login must not read more than the open columns. If it can, the program does not start. This includes functions
+  that read with the rights of their owner (`SECURITY DEFINER`), and the view of the extension `pg_stat_statements`. The error names each one.
 
 These rules are for each closed column, with `open` and with `private`:
 

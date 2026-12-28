@@ -6,12 +6,14 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime
 from datetime import time as dtime
 from decimal import Decimal
+from functools import partial
 from itertools import islice, repeat
 from pathlib import Path
 
 import psycopg
 from sqlalchemy import bindparam, column, create_engine, distinct, func, inspect, make_url, select, table, text
 from sqlalchemy.engine.interfaces import ReflectedColumn
+from sqlalchemy.engine.reflection import ObjectKind
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
 
@@ -50,23 +52,33 @@ _EXPOSED = text("""WITH RECURSIVE derived(child, parent) AS (
   UNION SELECT r.ev_class, d.refobjid FROM pg_depend d JOIN pg_rewrite r ON r.oid = d.objid
   WHERE d.classid = 'pg_rewrite'::regclass AND d.refclassid = 'pg_class'::regclass
 ), family(oid, mark) AS (
-  SELECT oid, lower(relname) FROM pg_class WHERE lower(relname) = ANY(:tables)
+  SELECT oid, relname::text FROM pg_class WHERE relname = ANY(:tables)
   UNION SELECT d.child, f.mark FROM derived d JOIN family f ON f.oid = d.parent
 )
-SELECT DISTINCT f.mark, lower(a.attname), f.oid::regclass::text
+SELECT DISTINCT f.mark, a.attname, f.oid::regclass::text
 FROM family f JOIN pg_attribute a ON a.attrelid = f.oid JOIN pg_roles r ON pg_has_role(r.oid, 'MEMBER')
 WHERE a.attnum > 0 AND has_column_privilege(r.oid, f.oid, a.attnum, 'SELECT')""")
 
-# Each column outside the system schemas that the login can read, also through a role that it can switch to. The last value is
-# false for a table that another schema hides: the catalog cannot name it.
-_GRANTED = text("""SELECT DISTINCT lower(c.relname), lower(a.attname), c.oid::regclass::text, pg_table_is_visible(c.oid)
-FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid JOIN pg_roles r ON pg_has_role(r.oid, 'MEMBER')
+# Each column outside the system schemas that the login can read, also through a role that it can switch to. A partition has the
+# name of its parent, which shows the same rows. The last value is false for a table that another schema hides: the catalog
+# cannot name it.
+_GRANTED = text("""SELECT DISTINCT p.relname, a.attname, c.oid::regclass::text, pg_table_is_visible(p.oid)
+FROM pg_class c JOIN pg_class p ON p.oid = coalesce(pg_partition_root(c.oid), c.oid)
+JOIN pg_attribute a ON a.attrelid = c.oid JOIN pg_roles r ON pg_has_role(r.oid, 'MEMBER')
 WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND a.attnum > 0 AND NOT a.attisdropped
   AND c.relnamespace NOT IN (SELECT oid FROM pg_namespace WHERE nspname IN ('pg_catalog', 'information_schema') OR nspname LIKE 'pg\\_toast%')
-  AND has_column_privilege(r.oid, c.oid, a.attnum, 'SELECT')""")
+  AND has_schema_privilege(r.oid, c.relnamespace, 'USAGE') AND has_column_privilege(r.oid, c.oid, a.attnum, 'SELECT')""")
+
+# Each function that a SELECT of the login can call and that reads with the rights of its owner. By default, everybody can call a new function.
+_AS_OWNER = """SELECT DISTINCT f.oid::regprocedure::text FROM pg_proc f JOIN pg_roles r ON pg_has_role(r.oid, 'MEMBER')
+WHERE f.prosecdef AND f.prokind <> 'p' AND f.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype)
+  AND has_schema_privilege(r.oid, f.pronamespace, 'USAGE') AND has_function_privilege(r.oid, f.oid, 'EXECUTE')"""
 
 # SQLite does not report the join columns of these two to the authorizer, so they could read a hidden column
 _SILENT_JOIN = re.compile(r"\b(natural|using)\b", re.IGNORECASE)
+# texts, quoted names and comments, as SQLite reads them: a word in them is not a join
+_NOT_CODE = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\n]*|/\*.*?(?:\*/|\Z)""", re.DOTALL)
+_JSON_ROWS = {"json_each", "json_tree"}
 
 
 class QueryError(Exception):
@@ -95,7 +107,7 @@ def _normalize(url: str) -> str:
 
 def db_file(db_id: str) -> Path:
     path = DB_DIR / db_id / f"{db_id}.sqlite"
-    if not path.exists():
+    if Path(db_id).name != db_id or not path.exists():  # a path would open any file, and nobody chose what is open in it
         known = sorted(p.name for p in DB_DIR.iterdir())
         raise SystemExit(f"unknown db '{db_id}'; choose from: {', '.join(known)}")
     return path
@@ -147,6 +159,26 @@ def _pairs(columns) -> str:
     return ", ".join(sorted(f"{t}.{c}" for t, c in columns))
 
 
+def _ascii_lower(name: str) -> str:
+    """SQLite sees no difference between A and a, but it does between Ü and ü."""
+    return name.encode().lower().decode()
+
+
+def _real_names(listed: set[tuple[str, str]], real: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """The names in the database. Capital letters in the catalog do not count, but two names can differ only in them."""
+    levels = (lambda t, c: (t, c)), (lambda t, c: (t, c.lower())), (lambda t, c: (t.lower(), c.lower()))
+    names: list[dict[tuple[str, str], set[tuple[str, str]]]] = [{}, {}, {}]
+    for name in real:
+        for level, same in zip(levels, names, strict=True):
+            same.setdefault(level(*name), set()).add(name)
+    found = {name: next((same[key] for level, same in zip(levels, names, strict=True) if (key := level(*name)) in same), set()) for name in listed}
+    if unknown := [name for name, same in found.items() if not same]:  # a typing error
+        raise QueryError(f"open columns that do not exist: {_pairs(unknown)}")
+    if unclear := [name for name, same in found.items() if len(same) > 1]:
+        raise QueryError(f"two names differ only in capital letters; write the exact name in the catalog: {_pairs(unclear)}")
+    return {name for same in found.values() for name in same}
+
+
 def _type_name(col: ReflectedColumn) -> str:
     try:
         return str(col["type"]) or "ANY"
@@ -177,30 +209,31 @@ class Database:
         insp = inspect(self.engine)
         self._private = cat.private_columns(catalog)
         self._open = cat.open_columns(catalog)  # None: everything is open but the private columns
+        # on PostgreSQL the grants protect the data, so an open list can also name a view or a foreign table
+        kind = ObjectKind.ANY if self.kind == "postgresql" and self._open is not None else ObjectKind.TABLE
+        hidden = self._private or self._open is not None
+        real = {(t, c["name"]) for (_, t), cols in insp.get_multi_columns(kind=kind).items() for c in cols} if hidden else set()
+        if self._open is not None:
+            self._open = _real_names(self._open, real)
         self.check_grants()
-        names = names_all = insp.get_table_names()
+        names = insp.get_table_names() if self._open is None else sorted({t for t, _ in self._open})
         if tables is not None:
             wanted = {t.lower() for t in tables}
-            if missing := wanted - {n.lower() for n in names}:
+            if missing := wanted - {n.lower() for n in names} - {t.lower() for t, _ in real}:
                 raise QueryError(f"tables that do not exist: {', '.join(sorted(missing))}")
             names = [n for n in names if n.lower() in wanted]
         self.table_names = sorted(names, key=str.lower)
         self._scope = {t.lower() for t in self.table_names} if tables is not None else None
-        self._columns = {t: cols for (_, t), cols in insp.get_multi_columns(filter_names=self.table_names).items()}
+        self._columns = {t: cols for (_, t), cols in insp.get_multi_columns(filter_names=self.table_names, kind=kind).items()}
         self._pks = {t: set(pk.get("constrained_columns") or [])
                      for (_, t), pk in insp.get_multi_pk_constraint(filter_names=self.table_names).items()}
         self._fks = {t: fks for (_, t), fks in insp.get_multi_foreign_keys(filter_names=self.table_names).items()}
-        if self._private or self._open is not None:
-            known = {(t.lower(), c["name"].lower()) for (_, t), cols in insp.get_multi_columns().items() for c in cols}
-            if unknown := self._private - known:  # a typing error would leave the real column open
-                raise QueryError(f"private columns that do not exist: {_pairs(unknown)}")
-            if unknown := (self._open or set()) - known:
-                raise QueryError(f"open columns that do not exist: {_pairs(unknown)}")
+        if unknown := self._private - {(t.lower(), c.lower()) for t, c in real}:  # a typing error would leave the real column open
+            raise QueryError(f"private columns that do not exist: {_pairs(unknown)}")
         readable = set(self._rows(_READABLE)) if self.kind == "postgresql" else None
 
         def shown(t: str, c: str) -> bool:
-            name = (t.lower(), c.lower())
-            return (name not in self._private and (self._open is None or name in self._open)
+            return ((t.lower(), c.lower()) not in self._private and (self._open is None or (t, c) in self._open)
                     and (readable is None or (t, c) in readable))
 
         self._columns = {t: [c for c in cols if shown(t, c["name"])] for t, cols in self._columns.items()}
@@ -215,8 +248,9 @@ class Database:
                      for t, fks in self._fks.items()}
         # a view can hide a silent join, so no view is open on a database with hidden data
         self._hides = bool(self._private) or self._open is not None or self._scope is not None
-        self._views = {v.lower() for v in insp.get_view_names()} if self._hides else set()
-        self._closed_tables = {t.lower() for t in names_all} - {t for t, _ in self._open} if self._open is not None else set()
+        # SQLite reports a query that only counts rows as a read of the column "", so a closed column with this name closes the count
+        nameless = {t for t, c in real if not c and self._open is not None and (t, c) not in self._open}
+        self._countable = {_ascii_lower(t) for t in self.table_names if t not in nameless}
         self._map: dict | None = None
 
     def check_grants(self) -> None:
@@ -227,13 +261,18 @@ class Database:
             raise QueryError("this login has rights on the server (superuser or replication); "
                              "use a login that has only SELECT grants")
         if self._private:
-            rows = self._rows(_EXPOSED.bindparams(tables=[t for t, _ in self._private]))
-            if exposed := {(where, c) for t, c, where in rows if (t, c) in self._private}:
+            marked = {t for t, _ in self._private}
+            tables = [t for (t,) in self._rows("SELECT DISTINCT relname FROM pg_class") if t.lower() in marked]
+            rows = self._rows(_EXPOSED.bindparams(tables=tables))
+            if exposed := {(where, c.lower()) for t, c, where in rows if (t.lower(), c.lower()) in self._private}:
                 raise QueryError(f"this login can read private columns: {_pairs(exposed)}")
         if self._open is not None:
             more = {(where, c) for t, c, where, visible in self._rows(_GRANTED) if not visible or (t, c) not in self._open}
             if more:
                 raise QueryError(f"this login can read columns that are not open: {_clip(_pairs(more))}")
+            if functions := sorted(f for (f,) in self._rows(_AS_OWNER)):
+                raise QueryError("this login can call functions that read with the rights of their owner (SECURITY DEFINER). "
+                                 f"Revoke EXECUTE on them from PUBLIC and from the login: {_clip(', '.join(functions))}")
 
     @classmethod
     def sqlite(cls, path: Path | str, catalog: cat.Catalog | None = None, tables: list[str] | None = None,
@@ -251,7 +290,9 @@ class Database:
         raw = conn.connection.driver_connection
         # sqlite3's own timeout only covers lock waits; the progress handler aborts a running query
         raw.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)
-        raw.set_authorizer(self._authorize)
+        # not from the start of the program: a table or a view can be new
+        now = dict(conn.exec_driver_sql("SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view')").all()) if self._hides else {}
+        raw.set_authorizer(partial(self._authorize, {_ascii_lower(name): kind for name, kind in now.items()}))
         raw.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE)
         raw.setlimit(sqlite3.SQLITE_LIMIT_LIKE_PATTERN_LENGTH, MAX_PATTERN)
         try:
@@ -266,7 +307,9 @@ class Database:
         if isinstance(statement, str):
             if self.kind != "sqlite":
                 check_single_select(statement)  # SQLite has the authorizer and its driver runs one statement only
-            elif self._hides and _SILENT_JOIN.search(statement):
+            elif self._hides and not _LEADING.match(statement):  # EXPLAIN shows the name of an index, also on a closed column
+                raise QueryError("only SELECT or WITH queries are allowed")
+            elif self._hides and _SILENT_JOIN.search(_NOT_CODE.sub(" ", statement)):
                 raise QueryError("NATURAL JOIN and USING are not allowed on this database; use JOIN ... ON")
         deadline = time.monotonic() + timeout
         try:
@@ -301,24 +344,32 @@ class Database:
                     result.close()
                     return columns, rows, total
         except (SQLAlchemyError, psycopg.Error) as e:
-            message = str(getattr(e, "orig", None) or e)
+            error = getattr(e, "orig", None) or e
+            message = str(error)
             if time.monotonic() > deadline or "statement timeout" in message:
                 raise QueryError("timeout") from e
-            if self._open is not None and "prohibited" in message:  # SQLite names the closed column, also for SELECT *
-                raise QueryError("a table or column in this query is not open; use only what describe_table shows") from e
+            if self._open is not None and ("prohibited" in message or message == "not authorized"  # SQLite names the closed column
+                                           or isinstance(error, psycopg.errors.InsufficientPrivilege)):
+                raise QueryError("a table or column in this query is not open; use only what describe_table shows. "
+                                 "SELECT * also reads the columns that are not open") from e
+            hint = error.diag.message_hint if isinstance(error, psycopg.Error) else None
+            if hint and self._open is not None and set(re.findall(r'\.([^".]+)"', hint)) - {c for _, c in self._open}:
+                message = re.sub(r"\n[^\n]*" + re.escape(hint), "", message)  # it proposes a similar name, also of a closed column
             raise QueryError(message.strip()) from e
 
-    def _authorize(self, action, arg1, arg2, _database, view):
-        if action not in _READ_ACTIONS or str(view).lower() in self._views:
+    def _authorize(self, now, action, arg1, arg2, _database, view):
+        if action not in _READ_ACTIONS or view is not None and now.get(_ascii_lower(view)) == "view":
             return sqlite3.SQLITE_DENY
-        # with a table scope, model SQL may not read other tables (or sqlite_master) either
-        if action == sqlite3.SQLITE_READ and self._scope is not None and str(arg1).lower() not in self._scope:
-            return sqlite3.SQLITE_DENY
-        if action == sqlite3.SQLITE_READ and self._open is not None:
-            table_name, column_name = str(arg1).lower(), str(arg2).lower()
-            # without a column name, the query only counts rows, and the table can also be a WITH name of the query
-            if (table_name in self._closed_tables or table_name.startswith("sqlite_") if not column_name
-                    else (table_name, column_name) not in self._open):
+        if action == sqlite3.SQLITE_READ and (self._scope is not None or self._open is not None):
+            name = _ascii_lower(arg1)
+            if not arg2:  # the query only counts rows; a name that is not in the file is a WITH name of the query
+                closed = name.startswith("sqlite_") or name in now and name not in self._countable
+            elif name in _JSON_ROWS and name not in now:
+                closed = False  # its values come from its arguments, and SQLite reports these
+            else:  # with a table scope, model SQL may not read other tables (or sqlite_master) either
+                closed = (self._scope is not None and arg1.lower() not in self._scope
+                          or self._open is not None and (arg1, arg2) not in self._open)
+            if closed:
                 return sqlite3.SQLITE_DENY
         # SQLite names the real table and column here, also for an alias, a view or SELECT *
         if action == sqlite3.SQLITE_READ and self._private:
