@@ -33,6 +33,11 @@ def test_scope_and_overview(pg):
     assert 'dialect="PostgreSQL"' in o and "account (4,500 rows)" in o and "trans" not in o
 
 
+def test_a_search_with_a_typing_error_shows_the_similar_value(pg):
+    out = pg.column_values("district", "A3", search="east Bohemja")
+    assert out.startswith("no value contains") and "'east Bohemia'" in out
+
+
 def test_describe_and_column_values_are_case_insensitive(pg):
     assert pg.describe_table("DISTRICT").splitlines()[0] == "table district:"
     assert "'east Bohemia'" in pg.column_values("District", "A3", search="BOHEMIA")

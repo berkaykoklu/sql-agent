@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
 
 from sqlagent import catalog as cat
+from sqlagent.similar import similar
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_DIR = ROOT / "data/minidev/MINIDEV/dev_databases"
@@ -395,6 +396,15 @@ class Database:
             lines.append(_clip(line))
         return "\n".join(lines)
 
+    def _similar(self, t, c, search: str) -> list[tuple]:
+        """It reads the most common values only, and it has a short time: the search already has its answer."""
+        try:
+            rows = self._query(select(c, func.count()).where(c.is_not(None)).group_by(c).order_by(func.count().desc()).limit(MAX_LOADED),
+                               timeout=min(self.timeout, 1.0))[1]
+        except QueryError:
+            return []
+        return similar(search, [(v, n) for v, n in rows if isinstance(v, str) and len(v) <= MAX_LINE])
+
     def column_values(self, table_name: str, column_name: str, search: str | None = None) -> str:
         try:
             real = self._resolve_table(table_name)
@@ -413,6 +423,9 @@ class Database:
                 header = f"most common values of {real}.{col} ({n} distinct):"
         except QueryError as e:
             return f"ERROR: {e}"
+        if not rows and search and (near := self._similar(t, c, str(search))):
+            header = f"no value contains '{search}'; similar values of {real}.{col}, not the same, so check that one is meant:"
+            rows = near
         if not rows:
             return f"{header}\n(no matching values)"
         return header + "\n" + "\n".join(_clip(f"{_plain(value)!r} ({count})") for value, count in rows)
