@@ -2,14 +2,13 @@
 
 How sql-agent works, from a question to an answer.
 
-- This file describes `main` at commit `d7aff6a` (25 December 2026). [Open pull requests](#what-the-open-pull-requests-change)
-  has the parts that are not merged.
 - [`architecture.html`](architecture.html) is the same system as an interactive diagram. Download it and open it in a browser.
-  Click through each step, and switch between `main` and the open pull requests.
+  Click through each step, and switch between the local and the public way to run it.
+- The code names in this file have a test (`tests/test_docs.py`). It fails when a name does not exist.
 
 ## The idea
 
-1. The model does not get the data. It gets a **map**: tables, row counts and joins.
+1. The model does not get the data. It gets a **map**: tables, their descriptions, row counts and joins.
 2. The model asks for the details that it needs, with three tools.
 3. The model writes one `SELECT`. The program runs it.
 4. **The prompt is not a defence.** The guard and the grants of the database decide what a query can do.
@@ -32,14 +31,16 @@ flowchart LR
 
 | Part | What it does | Code |
 |---|---|---|
-| Web server | Local page. Streams each step of the agent. Listens on `127.0.0.1` only | `sqlagent/web/__init__.py:52-114` |
-| Command line | The same agent in a terminal | `sqlagent/cli.py:10-39` |
-| Explorer agent | The loop between the model and the tools | `sqlagent/agent.py:160-242` |
-| Critic | A second model call that reviews the answer. Off by default, because it did not help | `sqlagent/critic.py:73-81` |
-| Model settings | Name, price and server of the model | `sqlagent/model.py:7-35` |
-| Database class | Schema, the three tools, and the read-only guard | `sqlagent/db.py:104-320` |
-| Catalog | What each table and column means. A JSON file, or the BIRD CSV files | `sqlagent/catalog.py:12-53` |
-| Evaluation | Runs BIRD questions and compares the rows | `eval/run.py:50-135` |
+| Web server | A page that shows each step of the agent live | `sqlagent/web/__init__.py`: `create_app` |
+| Public mode | For other people: keys, a fixed list of databases, and limits | `sqlagent/web/public.py`: `Public`, `Question` |
+| Command line | The same agent in a terminal | `sqlagent/cli.py`: `main` |
+| Explorer agent | The loop between the model and the tools | `sqlagent/agent.py`: `agent` |
+| Critic | A second model call that reviews the answer. Off by default, because it did not help | `sqlagent/critic.py`: `review` |
+| Model settings | Name, price and server of the model | `sqlagent/model.py`: `ModelConfig` |
+| Database class | Schema, the three tools, and the read-only guard | `sqlagent/db.py`: `Database` |
+| Catalog | What each table and column means, and which columns are private. A JSON file, or the BIRD CSV files | `sqlagent/catalog.py`: `load`, `private_columns`, `from_bird_csv` |
+| Evaluation | Runs BIRD questions and compares the rows | `eval/run.py`: `evaluate` |
+| Approval example | A person approves each query on a guarded table. Uses LangGraph. The product does not use it | `examples/langgraph_approval.py`: `Approvals` |
 
 ## How a question runs
 
@@ -60,7 +61,7 @@ sequenceDiagram
         A->>M: the text
         A-->>W: the step (live)
     end
-    M->>A: final query in sql tags
+    M->>A: final query, or "the data has no answer"
     A->>W: result
     W->>D: run the final query (first 50 rows)
     W-->>P: rows, query, time, cost
@@ -75,10 +76,33 @@ sequenceDiagram
 - An error is not the end. The model gets it as text and tries again.
 - After 15 tool calls, the model gets one last turn without tools. One turn can hold many calls, so the number can be a
   little higher.
-- A typical question takes about 6 seconds and costs about $0.001.
+- The model can also say that the data has no answer. Then no query runs.
+- A typical question takes about 5 seconds and costs about $0.001.
 
 **Before the first question**, the person connects a database. The `Database` class reads the schema one time and counts the
 rows. The tools use this copy. A table name from the model is used only if it matches a name in this copy.
+On PostgreSQL, the map shows only what the login can read. Each query uses a new connection.
+
+## Two ways to run it
+
+| | Local | Public (`--public`) |
+|---|---|---|
+| For | You, on your computer | Other people |
+| Who can open it | Only this computer (`127.0.0.1`) | A person with the key of a role |
+| Databases | Any URL that you enter | A fixed list for each role |
+| Limits | None | Questions for each minute, 4 at the same time, 120 seconds, a daily budget |
+| Docker | No | Yes, see the [README](../README.md#run-it-in-docker) |
+
+```mermaid
+flowchart LR
+    visitor([Visitor + key]) --> web[Web server<br/>--public]
+    web --> limits{Key, rate}
+    limits -->|refused| visitor
+    limits -->|ok| agent[Explorer agent]
+    agent --> budget{Time and<br/>daily budget left?}
+    budget -->|yes| llm[(gpt-6-luna)]
+    agent --> db[Database class] --> pg[(Login of<br/>this role)]
+```
 
 ## What stops a bad query
 
@@ -90,34 +114,27 @@ We assume that the model can write any query. The cause can be a mistake, or an 
 | No writes | `mode=ro` and an authorizer | read-only transaction |
 | Time limit of 10 seconds | progress handler | `statement_timeout` |
 | Forbidden tables | the authorizer, if you give a table list | **the grants of the login** |
+| Private columns | the authorizer. It also refuses views, `NATURAL JOIN` and `USING` | **the grants of the login**. The program does not start if they are too wide |
 
-- On a server database, a table list only focuses the agent. It does not protect data.
+- On PostgreSQL, a table list only focuses the agent. It does not protect data. Give each role its own login.
+- The program refuses a login with superuser rights.
 - The program refuses other databases, because it has no read-only guard for them.
 - The program reads at most 10,000 rows of one agent query. The model sees 20 of them.
 
-### A known hole in `main`
-
-SQLite does not report the join columns of `NATURAL JOIN` and `USING` to the authorizer. So a query can read a table that is
-not in the table list. We tested it on 28 December 2026 with the table list `items` and the forbidden table `regions`:
-
-| Query | SQLite 3.45.1 | SQLite 3.53.1 |
-|---|---|---|
-| `SELECT name FROM (SELECT NULL AS name) FULL JOIN regions USING (name)` | refused | **shows the values** |
-| `SELECT COUNT(*) FROM (SELECT 'Prague' AS name) JOIN regions USING (name)` | **shows that the value exists** | **shows that the value exists** |
-
-Pull request #10 refuses these joins. We ran the three queries of this test on the code of the last open pull request with
-SQLite 3.45.1, and it refused all of them.
+[`SECURITY.md`](SECURITY.md) has each attack, its test and the known limits.
 
 ## Where data goes
 
 | Data | Where it goes | How long |
 |---|---|---|
 | Question, map, tool results | OpenAI | See the terms of OpenAI |
-| Open connections and sessions | Memory of the web server | Until the server stops. Nothing removes them earlier |
+| Open databases | Memory of the web server | Until the server stops |
+| Spending of each role and day (public mode) | The spending file | Until you delete it |
 | Answers of the evaluation | `results_*.jsonl` in the repository | Permanent. They are published evidence |
 | API key and database URLs | Environment variables, usually from `.env` | Not in the repository |
 
-**Tool results contain real values from your database.** Do not connect private data to `main`.
+**Tool results contain real values from your database, and they go to OpenAI.** Mark private columns in the catalog. The program
+does not read them.
 
 ## How we measure it
 
@@ -129,42 +146,20 @@ The evaluation uses the same agent code as the product. An answer is correct if 
 | Explorer agent | **65.0%** |
 
 These runs use the BIRD hint. See the [README](../README.md#results) for the runs without it and for the limits of the numbers.
-On each pull request, CI runs lint, types and all tests with a small PostgreSQL database.
+They are from before the agent could say that the data has no answer.
 
-## What the open pull requests change
-
-The pull requests build on each other, so the order matters.
-
-| PR | Change in the architecture |
-|---|---|
-| #9 | One PostgreSQL login for each role. The map shows only what the login can read. A new connection for each query |
-| #10 | Private columns, marked in the catalog. Closes the SQLite hole |
-| #11 | Prompt injection tests and `docs/SECURITY.md`. Refuses a login with superuser rights |
-| #12 | Public mode: a key, a fixed database list, a rate limit and a daily budget for each role |
-| #13, #14 | Evaluation only: a second held-out set, and questions that attack the agent or have no answer |
-| #15 | The agent can say that the data has no answer |
-| #16 | Accuracy gate in CI: 50 questions when the agent changes, at most 5 wrong answers |
-| #17 | A check that training data has nothing from BIRD dev |
-
-```mermaid
-flowchart LR
-    visitor([Visitor + key]) --> web[Web server<br/>--public]
-    web --> limits{Key, rate,<br/>daily budget}
-    limits -->|refused| visitor
-    limits -->|ok| agent[Explorer agent]
-    agent --> budget{Time and<br/>budget left?}
-    budget -->|yes| llm[(gpt-6-luna)]
-    agent --> db[Database class] --> pg[(Login of<br/>this role)]
-```
+On each pull request, CI runs:
+- lint, types and all tests, with a small PostgreSQL database;
+- the Docker image with a fake model, checked from outside;
+- 50 questions with the real model, if the agent changed. More than 5 wrong answers fail the pull request.
 
 ## What comes later
 
-The [roadmap](ROADMAP.md) plans these parts. No code exists for them yet: a fine-tuned small model on vLLM, a router that sends
-easy questions to it, Langfuse traces, and a deployment to one cloud.
+The [roadmap](ROADMAP.md) plans these parts. No code exists for them yet. First: monitoring and a deployment to one cloud.
+Later: a fine-tuned small model, and a router that sends easy questions to it.
 
 ## Limits of this document
 
 - It does not include the application design of 26 December 2026. That file was not in the repository.
-- The line numbers are for commit `d7aff6a`.
+- The links in the diagram go to one fixed commit. The commit is in the panel of each step.
 - We made the diagram with [architecture-diagram-skill](https://github.com/konraddzbik/architecture-diagram-skill) (MIT license).
-  In the diagram, a dashed line with the label "open PR" shows a part that is not in `main`.

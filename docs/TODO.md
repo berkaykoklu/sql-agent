@@ -38,7 +38,8 @@ It is off by default. On the held-out set it corrected 2 answers and broke 5.
 
 ## 5. Update the architecture document
 
-- [ ] `docs/ARCHITECTURE.md` and `docs/architecture.html` show PRs #9 to #17 as open. They are merged.
+- [x] `docs/ARCHITECTURE.md` and `docs/architecture.html` show PRs #9 to #17 as open. They are merged.
+      `tests/test_docs.py` now fails when a code name in the document does not exist.
 
 ## 6. Find values that are written differently
 
