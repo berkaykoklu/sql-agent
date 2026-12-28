@@ -142,6 +142,9 @@ Known gaps:
 - [x] Write a Dockerfile. Run as a non-root user.
   - Done: `scripts/check_image.py` checks the image in CI.
 - [ ] Deploy to one cloud (Cloud Run is the default choice). Deploy from GitHub Actions after CI passes.
+- [x] New web page: one focus, a live map, a chart, the sources of each answer, Turkish and English.
+  - Done: the sources match the columns that SQLite reads in 5,895 of 5,897 published queries. The other 2 use `json_each`,
+    which is not a table.
 - [x] Prepare a demo database without private data, and 8–10 example questions.
   - Done: `demo/`, an invented shop and 10 questions. CI asks them to the real model.
 - [ ] Load test with Locust or k6. Find the first bottleneck, fix it, and measure again. Use a fake model for most of the test,

@@ -23,6 +23,7 @@ import sqlagent.db as dbmod
 from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError, bird
 from sqlagent.model import LUNA
+from sqlagent.sources import sources as sources_of
 from sqlagent.web.public import MAX_BODY, Public, Question, Refused
 
 PAGE = Path(__file__).with_name("index.html")
@@ -149,9 +150,10 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
 
                 r = agent(client, body.q, body.evidence, db, on_step=on_step)
                 final = {"sql": r.sql, "no_answer": r.no_answer, "seconds": round(time.monotonic() - start, 2), "cost": r.cost,
-                         "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": []}
+                         "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": [], "sources": None}
                 try:
                     final["columns"], final["rows"] = db.fetch(r.sql) if r.sql.strip() else ([], [])
+                    final["sources"] = sources_of(r.sql, db)
                 except QueryError as e:
                     final["error"] = str(e)
                 events.put(("final", final))

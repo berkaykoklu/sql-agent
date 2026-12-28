@@ -111,6 +111,8 @@ def test_ask_streams_steps_then_the_final_answer(bird_dir):
     final = got[1][1]
     assert final["sql"] == "SELECT name FROM items WHERE id = 1"
     assert final["columns"] == ["name"] and final["rows"] == [["apple"]] and final["steps"] == 1
+    assert [(t["name"], [c["name"] for c in t["columns"]]) for t in final["sources"]["tables"]] == [("items", ["name", "id"])]
+    assert final["sources"]["filters"] == ["items.id = 1"]
 
 
 def test_the_final_event_says_what_the_data_does_not_have(bird_dir):
@@ -158,11 +160,12 @@ def test_sql_highlighting_keeps_literals_readable_and_escaped():
 
 # A fake browser for the script of the page. It keeps each text that the page sets as HTML.
 BROWSER = """
-const html = [], ids = {}, element = () => new Proxy(function () {}, {apply: element,
+const written = [], ids = {}, element = () => new Proxy(function () {}, {apply: element,
   get: (e, k) => k === Symbol.toPrimitive ? () => "" : k in e && k !== "name" && k !== "length" ? e[k] : element(),
-  set: (e, k, v) => { if (k === "innerHTML") html.push(v); e[k] = v; return true; }});
+  set: (e, k, v) => { if (k === "innerHTML") written.push(v); e[k] = v; return true; }});
 const document = new Proxy({getElementById: id => ids[id] ??= element()}, {get: (d, k) => d[k] ?? element()});
-const matchMedia = element(), setTimeout = element(), requestAnimationFrame = element();
+const matchMedia = element(), setInterval = element(), clearInterval = element(), requestAnimationFrame = element();
+const window = element(), getComputedStyle = element(), localStorage = {getItem: () => null, setItem() {}}, navigator = {language: "en"};
 const fetch = async url => new Response(answers[url].body, {status: answers[url].status ?? 200});
 """
 ATTACK = """
@@ -172,21 +175,24 @@ const bad = `<img src=x onerror="alert(1)">`, json = JSON.stringify, answers = {
     tables: [{name: bad, rows: 1}, {name: bad + 2, rows: 2}], joins: [{from: [bad, bad], to: [bad + 2, bad]}]}})}};
 const events = list => list.map(([kind, data]) => `event: ${kind}\\ndata: ${json(data)}\\n\\n`).join("");
 const step = tool => ["step", {tool, args: {table: bad, column: bad, search: bad, query: bad}, output: bad + "\\n" + bad}];
-const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, ...more}];
+const sources = {tables: [{name: bad, columns: [{name: bad, note: bad}]}], joins: [[[bad, bad], [bad, bad]]], filters: [bad], calculations: [bad]};
+const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, ...more}];
 """
 VISIT = """
 (async () => {
-  const ask = (body, status) => { answers["/api/ask"] = {body, status}; return ids.askForm.onsubmit({preventDefault() {}}); };
+  const ask = (body, status) => { answers["/api/ask"] = {body, status}; ids.q.value = bad; return ids.askForm.onsubmit({preventDefault() {}}); };
   await connect({source: bad});
   await ask(events([step("run_sql"), step("column_values"), step("describe_table"), step(bad), final()]));
+  ids.stage.onclick({target: {closest: () => ({dataset: {do: "sql"}})}});
   await ask(events([final({columns: [bad], rows: [[bad]]})]));
+  await ask(events([final({rows: [[bad, 1], [bad + 2, 2], [bad + 3, 3]]})]));
   await ask(events([final({error: bad})]));
   await ask(events([final({sql: "", no_answer: bad})]));
   await ask(events([["error", {message: bad}]]));
   await ask(json({detail: [{msg: bad}]}), 422);
   answers["/api/connect"] = {body: json({detail: bad}), status: 400};
   await connect({url: bad});
-  console.log(json(html));
+  console.log(json(written));
 })();
 """
 
@@ -205,6 +211,42 @@ def test_a_value_from_the_server_never_becomes_html():
     assert not [h for h in html_of(page) if "<img" in h]
     calls = [m.start() for m in re.finditer(r"\besc(Html)?\(", page)]
     assert calls
+    # the only text that goes in as HTML without the escape: html`` itself, and the SQL, which highlight() escapes
+    assert page.count("new Html(") == 1 + page.count("new Html(highlight(f.sql))") and "innerHTML" not in page.replace("el.innerHTML = content.text", "")
     for i in calls:  # the check above must fail when one escape is missing
         broken = page[:i] + re.sub("esc(Html)?", "String", page[i:], count=1)
         assert [h for h in html_of(broken) if "<img" in h], page[i:i + 60]
+
+
+@pytest.mark.parametrize(("columns", "rows", "form"), [
+    (["month", "orders"], [["2026-01", 5], ["2026-02", 7], ["2026-03", 6]], "time"),
+    (["year", "orders"], [[2024, 5], [2025, 7], [2026, 6]], "time"),
+    (["orders", "city"], [[9, "Paris"], [7, "Rome"], [2, "Oslo"]], "names"),
+    (["city", "orders"], [["Paris", 9], ["Rome", 7]], None),  # two rows: a table is easier to read
+    (["city", "change"], [["Paris", 9], ["Rome", -7], ["Oslo", 2]], None),
+    (["city", "orders"], [["Paris", 9], ["Rome", None], ["Oslo", 2]], None),
+    (["city", "orders"], [["Paris", 9], ["Paris", 7], ["Oslo", 2]], None),  # one name, two rows
+    (["id", "orders"], [[1, 9], [2, 7], [3, 2]], None),  # an id is not a name
+    (["month", "orders"], [["2026-02", 5], ["2026-01", 7], ["2026-03", 6]], None),
+    (["city", "orders", "returns"], [["Paris", 9, 1], ["Rome", 7, 1], ["Oslo", 2, 1]], None),
+    (["city", "orders"], [[f"city {i}", i] for i in range(21)], None),
+])
+def test_a_chart_appears_only_when_its_form_is_clear(columns, rows, form):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    match = re.search(r"// --- chart\n(.*?)// --- end chart", PAGE.read_text(), re.DOTALL)
+    assert match
+    out = subprocess.run([node, "-e", match.group(1) + "console.log(JSON.stringify(chartOf(JSON.parse(process.argv[1]))))", "--",
+                          json.dumps({"columns": columns, "rows": rows})], capture_output=True, text=True, check=True).stdout
+    chart = json.loads(out)
+    assert (chart and ("time" if chart["time"] else "names")) == form
+
+
+def test_both_languages_have_the_same_texts():
+    page = PAGE.read_text()
+    en, tr = re.findall(r"^  (?:en|tr): \{(.*?)\},$", page, re.DOTALL | re.MULTILINE)
+    keys = [re.findall(r"(\w+): \"((?:[^\"])*)\"", text) for text in (en, tr)]
+    assert [k for k, _ in keys[0]] == [k for k, _ in keys[1]] and len(keys[0]) > 50
+    for (key, a), (_, b) in zip(*keys):
+        assert sorted(re.findall(r"\{\d\}", a)) == sorted(re.findall(r"\{\d\}", b)), key

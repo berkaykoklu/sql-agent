@@ -32,6 +32,7 @@ flowchart LR
 | Part | What it does | Code |
 |---|---|---|
 | Web server | A page that shows each step of the agent live | `sqlagent/web/__init__.py`: `create_app` |
+| Sources of an answer | Reads the tables, columns, joins and filters from the SQL that ran | `sqlagent/sources.py`: `sources` |
 | Public mode | For other people: keys, a fixed list of databases, and limits | `sqlagent/web/public.py`: `Public`, `Question` |
 | Command line | The same agent in a terminal | `sqlagent/cli.py`: `main` |
 | Explorer agent | The loop between the model and the tools | `sqlagent/agent.py`: `agent` |
