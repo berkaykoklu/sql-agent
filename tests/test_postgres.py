@@ -35,7 +35,7 @@ def test_scope_and_overview(pg):
 
 def test_a_search_with_a_typing_error_shows_the_similar_value(pg):
     out = pg.column_values("district", "A3", search="east Bohemja")
-    assert out.startswith("no value of district.A3 contains") and "'east Bohemia'" in out
+    assert out.startswith("no value of district.a3 contains") and "'east Bohemia'" in out
 
 
 def test_describe_and_column_values_are_case_insensitive(pg):
