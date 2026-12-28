@@ -1,5 +1,6 @@
 {
  "spending_file": "/data/spending.sqlite",
+ "admin_key": "$ADMIN_KEY",
  "roles": {
   "demo": {
    "key": "$DEMO_KEY",

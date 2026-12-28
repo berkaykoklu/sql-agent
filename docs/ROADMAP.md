@@ -137,8 +137,10 @@ Known gaps:
 
 ## Phase 7: Observability and deployment (next)
 
-- [ ] Add Langfuse traces: each step, tokens, cost, latency, route, role. Do not store private data in traces.
-- [ ] Add a simple dashboard: cost for each day, p50 and p95 latency, error rate, share of each route.
+- [x] Add a simple dashboard: cost for each day, p50 and p95 latency, errors, for each role.
+  - Done: `/admin` in public mode, without another service or account. The share of each route comes with the router (phase 6).
+- [ ] Traces of each step (Langfuse or OpenTelemetry). Decide if we need them: a trace has the question and the query, so it can
+  have private data.
 - [x] Write a Dockerfile. Run as a non-root user.
   - Done: `scripts/check_image.py` checks the image in CI.
 - [ ] Deploy to one cloud (Cloud Run is the default choice). Deploy from GitHub Actions after CI passes.

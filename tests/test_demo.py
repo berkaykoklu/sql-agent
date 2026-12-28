@@ -27,6 +27,7 @@ def shop(tmp_path_factory):
 def page(shop, monkeypatch):
     """The real demo config, with the folders of this test in place of the folders of the container."""
     monkeypatch.setenv("DEMO_KEY", "key")
+    monkeypatch.setenv("ADMIN_KEY", "admin-key")
     text = (DEMO / "public.json").read_text().replace("/config/", f"{shop.parent}/").replace("/data/", f"{shop.parent}/")
     (shop.parent / "public.json").write_text(text)
     (shop.parent / "shop.json").write_text((DEMO / "shop.json").read_text())
