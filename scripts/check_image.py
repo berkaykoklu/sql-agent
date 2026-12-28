@@ -63,7 +63,8 @@ def main(image: str) -> None:
     files = docker("run", "--rm", "--entrypoint", "find", image, "/app", "/config", "/data", "-not", "-path", "*/.venv/*")
     check("the image has no project files, only the installed program",
           set(files.split()) == {"/app", "/app/.venv", "/config", "/data"})
-    no_config = subprocess.run(["docker", "run", "--rm", image], capture_output=True, text=True)
+    check("it does not run as root", docker("run", "--rm", "--entrypoint", "id", image, "-u") != "0")
+    no_config = subprocess.run(["docker", "run", "--rm", image], check=False, capture_output=True, text=True)
     check("without a config file it does not start", no_config.returncode != 0 and "public.json" in no_config.stderr)
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -86,9 +87,8 @@ def main(image: str) -> None:
                 except OSError:
                     time.sleep(0.5)
             else:
-                print(subprocess.run(["docker", "logs", box], capture_output=True, text=True).stderr)
+                print(subprocess.run(["docker", "logs", box], check=False, capture_output=True, text=True).stderr)
                 check("the server starts", False)
-            check("it does not run as root", docker("exec", box, "id", "-u") != "0")
             check("it refuses a visitor without a key", request("/api/sources")[0] == 401)
             check("it refuses a wrong key", request("/api/sources", "wrong")[0] == 401)
             check("the right key opens the list", '"demo"' in request("/api/sources", KEY)[1])
