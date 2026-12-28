@@ -157,6 +157,19 @@ the agent must say how it read the question. We ran mini-dev without the hint wi
 uv run python eval/report.py results_explorer_no_answer.jsonl results_talk.jsonl --baseline explorer:no_hint:no_answer
 ```
 
+### The language of the answer
+
+The agent says how it read the question, in the language of the question. Sometimes it used a different one, most often Turkish for
+an English question. The prompt had a Turkish example and a rule about Turkish. Now the model first writes the name of the language.
+
+| Answers in a different language | Old prompt | New prompt |
+|---|---|---|
+| 128 English questions (16 questions, each asked 8 times) | 6 | 0 |
+| 32 Turkish, German and Spanish questions | not measured again | 0 |
+
+- To write the same rule again without Turkish words was not enough: 1 of 64 answers was still in a different language.
+- Half of the questions came after a question in a different language. `scripts/check_language.py` runs this test (about $0.02).
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`
