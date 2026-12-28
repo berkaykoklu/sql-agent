@@ -424,7 +424,8 @@ class Database:
         except QueryError as e:
             return f"ERROR: {e}"
         if not rows and search and (near := self._similar(t, c, str(search))):
-            header = f"no value contains '{search}'; similar values of {real}.{col}, not the same, so check that one is meant:"
+            header = (f"no value of {real}.{col} contains '{search}', so a query with it finds nothing. These values are written almost the same. "
+                      "When the question means one of them, use its spelling in the SQL:")
             rows = near
         if not rows:
             return f"{header}\n(no matching values)"

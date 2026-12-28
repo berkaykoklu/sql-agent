@@ -44,8 +44,8 @@ def cities(tmp_path):
 def test_the_tool_says_that_the_value_is_not_the_same(cities):
     db = Database.sqlite(cities)
     out = db.column_values("city", "name", "Istambul")
-    assert "no value contains 'Istambul'" in out and "'Istanbul' (2)" in out and "Berlin" not in out
-    assert "similar" not in db.column_values("city", "name", "Istan")  # a normal match does not change
+    assert "no value of city.name contains 'Istambul'" in out and "'Istanbul' (2)" in out and "Berlin" not in out
+    assert "almost" not in db.column_values("city", "name", "Istan")  # a normal match does not change
     assert db.column_values("city", "name", "Paris").endswith("(no matching values)")
     assert db.column_values("city", "size", "9").endswith("(no matching values)")
 
@@ -62,5 +62,5 @@ def test_a_column_with_many_values_does_not_hold_the_agent(tmp_path):
         conn.execute("CREATE TABLE t (name TEXT)")
         conn.executemany("INSERT INTO t VALUES (?)", ((f"some long name of product number {i} with words",) for i in range(200_000)))
     start = time.monotonic()
-    assert Database.sqlite(path).column_values("t", "name", "prodduct nummber").startswith("no value contains")
+    assert Database.sqlite(path).column_values("t", "name", "prodduct nummber").startswith("no value of t.name contains")
     assert time.monotonic() - start < 4
