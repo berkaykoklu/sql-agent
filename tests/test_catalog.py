@@ -1,6 +1,7 @@
 import json
 
 from sqlagent.catalog import column_note, from_bird_csv, load, table_note
+from sqlagent.db import Database
 
 
 def test_bird_csv_becomes_a_catalog_with_case_insensitive_lookup(db):
@@ -26,3 +27,11 @@ def test_text_under_an_unnamed_trailing_column_is_kept(tmp_path):
         'frequency,frequency,frequency of the acount,text,,"""POPLATEK PO OBRATU"" stands for issuance after transaction"\n')
     note = column_note(from_bird_csv(tmp_path), "account", "frequency")
     assert note == 'frequency of the acount; values: "POPLATEK PO OBRATU" stands for issuance after transaction'
+
+
+def test_the_model_sees_a_table_description_before_it_opens_the_table(db):
+    plain = Database.sqlite(db)
+    notes = {"tables": {"ITEMS": {"description": "one row per fruit\n in the shop"}, "regions": {"columns": {"name": "a region"}}}}
+    described = Database.sqlite(db, catalog=notes)
+    assert described.overview() == plain.overview().replace("items (6 rows)", "items (6 rows) — one row per fruit in the shop")
+    assert "one row per fruit" in described.describe_table("items")

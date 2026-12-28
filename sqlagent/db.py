@@ -349,7 +349,12 @@ class Database:
 
     def overview(self) -> str:
         m = self.schema_map()
-        listing = "\n".join(f"{t['name']} ({'?' if t['rows'] is None else format(t['rows'], ',')} rows)" for t in m["tables"])
+        lines = []
+        for t in m["tables"]:
+            line = f"{t['name']} ({'?' if t['rows'] is None else format(t['rows'], ',')} rows)"
+            note = " ".join(cat.table_note(self.catalog, t["name"]).split())
+            lines.append(_clip(f"{line} — {note}") if note else line)
+        listing = "\n".join(lines)
         joins = [f"{j['from'][0]}.{j['from'][1]} → {j['to'][0]}" + (f".{j['to'][1]}" if j["to"][1] else "")
                  for j in m["joins"]]
         return (f'<database name="{m["name"]}" dialect="{m["dialect"]}">\n<tables>\n{listing}\n</tables>\n'

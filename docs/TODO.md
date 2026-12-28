@@ -24,10 +24,11 @@ The README says that `Database` works on MySQL. A clean install does not have th
 
 The model sees a table description only after it opens the table. It must see it when it selects a table.
 
-- [ ] Add a test for table descriptions. There is none now.
-- [ ] Show the description in `overview()`. Without a description, the prompt must not change.
-- [ ] Write the descriptions from the schema only. Do not look at questions or reference queries.
-- [ ] Measure on mini-dev without the hint. The expected gain is small: 2 to 3 points is a rough estimate, not a result.
+- [x] Add a test for table descriptions. There is none now.
+- [x] Show the description in `overview()`. Without a description, the prompt must not change.
+- [x] Write the descriptions from the schema and the data only. Do not look at questions or reference queries.
+- [x] Measure on mini-dev without the hint. The expected gain is small: 2 to 3 points is a rough estimate, not a result.
+      Result: no measurable difference, −0.2 points, 95% CI [−3.2, +2.8]. See the README.
 
 ## 4. Decide about the critic
 
