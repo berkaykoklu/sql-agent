@@ -19,25 +19,15 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install
         run: uv sync --locked
-      - name: The answers of the company, and the rate check
+      - name: Facts and answers without the guesses, one after the other because of the token limit for each minute
         run: |
-          git fetch -q origin rate-check
-          git worktree add ../rates HEAD
-          git show FETCH_HEAD:sqlagent/agent.py > ../rates/sqlagent/agent.py
-          (cd ../rates && uv sync --locked -q)
           export PYTHONPATH=.
-          M="$GITHUB_WORKSPACE/measure"
-          for n in answers only_answers; do
-            uv run --locked python eval/firma/run.py --repeat 3 --catalog measure/firma_$n.json --out $M/r_firma_$n.jsonl > $M/r_firma_$n.txt &
+          for n in facts only_answers; do
+            uv run --locked python eval/firma/run.py --repeat 3 --catalog measure/firma_$n.json --out measure/s_firma_$n.jsonl > measure/s_firma_$n.txt
           done
-          for n in nothing sol answers; do
-            uv run --locked python scripts/check_notes.py --repeat 4 --catalog measure/rental_$n.json --out $M/r_rental_$n.jsonl > $M/r_rental_$n.txt &
+          for n in facts nothing; do
+            uv run --locked python scripts/check_notes.py --repeat 4 --catalog measure/rental_$n.json --out measure/s_rental_$n.jsonl > measure/s_rental_$n.txt
           done
-          wait
-          cd ../rates
-          uv run --locked python eval/firma/run.py --repeat 3 --out $M/r_firma_rates.jsonl > $M/r_firma_rates.txt &
-          uv run --locked python scripts/check_notes.py --repeat 4 --out $M/r_rental_rates.jsonl > $M/r_rental_rates.txt &
-          wait
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
       - name: Keep the result
