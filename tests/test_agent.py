@@ -1,10 +1,11 @@
 import json
+from datetime import date
 from types import SimpleNamespace as NS
 
 import pytest
 
 from sqlagent import cli
-from sqlagent.agent import TOOLS, _returns_rows, agent, extract_sql, one_shot
+from sqlagent.agent import TOOLS, _returns_rows, agent, dates_agree, extract_sql, one_shot
 from sqlagent.model import LUNA, ModelConfig
 
 LOCAL = ModelConfig("local-7b", usd_per_m_input=1.0, usd_per_m_output=2.0)
@@ -202,3 +203,36 @@ def test_the_command_line_shows_the_query_or_the_missing_data(database, monkeypa
     monkeypatch.setattr("sys.argv", ["sqlagent", "--url", "sqlite://", "q"])
     cli.main()
     assert f"=== final\n{shown}" in capsys.readouterr().out
+
+
+def test_the_published_prompt_has_nothing_from_a_conversation(database):
+    client = FakeClient([reply("<sql>SELECT 1</sql>")])
+    agent(client, "q", "", database)
+    text = "".join(m["content"] for m in client.calls[0]["messages"])
+    assert not any(tag in text for tag in ("<talk>", "<today>", "<earlier>", "<reading>"))
+
+
+def test_a_conversation_gives_the_date_and_the_earlier_queries(database):
+    client = FakeClient([reply("<sql>SELECT 2</sql>\n<reading>\n- Items sold in May 2026.\n- \"best\" is the highest price.\n</reading>")])
+    r = agent(client, "And the best?", "", database, today=date(2026, 6, 15), earlier=[("How many?", "SELECT 1"), ("Who?", "")])
+    system, user = (m["content"] for m in client.calls[0]["messages"])
+    assert "<reading>" in system and "<today>Monday 2026-06-15</today>" in user
+    assert user.index("SELECT 1") < user.index("no answer in the data") < user.index("And the best?")
+    assert (r.sql, r.reading) == ("SELECT 2", ["Items sold in May 2026.", '"best" is the highest price.'])
+
+
+def test_an_answer_that_is_not_in_the_data_also_has_a_reading(database):
+    client = FakeClient([reply("<no_answer>No table has it.</no_answer><reading>Suppliers of shoes.")])
+    r = agent(client, "q", "", database, today=date(2026, 6, 15))
+    assert (r.sql, r.no_answer, r.reading) == ("", "No table has it.", ["Suppliers of shoes."])
+
+
+@pytest.mark.parametrize(("sql", "agree"), [
+    ("d >= '2026-05-01' AND d < '2026-06-01'", True), ("d BETWEEN '2026-05-01' AND '2026-05-31'", True),
+    ("strftime('%Y-%m', d) = '2026-05'", True), ("d LIKE '2026-05%'", True), ("ym = 202605", True),
+    ("d >= '2026-04-01' AND d < '2026-05-01'", False), ("d >= '2025-05-01' AND d < '2025-06-01'", False), ("1 = 1", False),
+])
+def test_the_dates_of_the_reading_must_be_in_the_sql(sql, agree):
+    first, last = "I count the orders from 2026-05-01 to 2026-05-31.", "The data ends on 2026-11-30."
+    for lines in ([first, last], [f"{first} {last}"]):
+        assert dates_agree(lines, f"SELECT count(*) FROM orders WHERE {sql}") == agree

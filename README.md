@@ -58,6 +58,9 @@ question ─► map of the database (tables, row counts, joins) ─► gpt-6-lun
   - Below each answer, the page shows where it comes from: the tables, columns, joins, filters and calculations. A parser reads
     them from the SQL that ran, not from the text of the model. So the list is real, but the model can still choose a wrong
     table. The user must check the list.
+  - A question can continue the one before it: "And the month before?". The agent gets the last 4 questions with their SQL.
+  - Above each answer, the agent says how it read the question, with exact dates: "last month" is 2026-05-01 to 2026-05-31. The
+    model writes this text, so the server compares its dates with the SQL and warns when they differ.
   - A result with one name and one number for each row also appears as a chart.
   - The page is in English and Turkish, with a light and a dark theme.
   - The final query lights up the joins that it uses.

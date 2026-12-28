@@ -1,7 +1,9 @@
 import html
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 
 from sqlagent import critic
 from sqlagent.db import Database
@@ -81,6 +83,31 @@ hold it. A count of 0 or an empty result for data that exists is a normal answer
 
 {_EXAMPLES.replace("</examples>", _NO_ANSWER_EXAMPLE)}"""
 
+# added for a person who talks to the agent; the BIRD evaluation does not use it, so its published prompt stays the same
+TALK = """
+
+<talk>
+The <question> comes from a person in a conversation. <today> is the date of this person.
+- <earlier> holds the previous questions and their SQL. When the question continues them ("and the month before?",
+  "only in the app"), keep each filter and calculation of the last SQL that the question does not change.
+  When the question is complete without them, ignore <earlier>.
+- Turn each relative date into fixed dates and write these in the SQL. Do not use the clock of the database.
+  "Last month" is the full calendar month before <today>. "The month before" is the month before the one in <earlier>.
+- For a relative date, look up the first and the last date in the data with run_sql.
+After the <sql></sql> or the <no_answer></no_answer>, add <reading></reading>. It tells the person how you read the question.
+- Write every word in the language of the question. Write one statement for each line, 4 lines at most.
+- Line 1 says what you calculate, and from which rows. It is a statement, not a copy of the question.
+  It is complete without <earlier>, and it has the names and dates that you used. Write each period with its first and its
+  last day as YYYY-MM-DD. Example in English: "Last month" is May 2026: I count all orders from 2026-05-01 to 2026-05-31.
+  Example in Turkish: "Geçen ay" Mayıs 2026: 2026-05-01 ile 2026-05-31 arasındaki tüm siparişleri sayıyorum.
+- Then one line for each word that has more than one meaning, such as "best" or "active": the one meaning that you used.
+- Then, only when it is true: a line that says that the data covers only a part of the period, with its last date, and a line
+  that starts with "Approximate:" (in the language of the question) and says which part of the result is not exact and why.
+- The language of the <question> decides the language of the <reading> and of the <no_answer>: a Turkish question gets
+  Turkish sentences only, also when the database and <earlier> are in English.
+- State what you did. Never write "probably", "maybe", "about" or "I think".
+</talk>"""
+
 # the same rules and examples without the tools, so a comparison with the agent measures the tools
 ONE_SHOT_SYSTEM = f"""<role>You are an expert <DIALECT> analyst.</role>
 
@@ -118,6 +145,7 @@ TOOLS = [
 class Result:
     model: ModelConfig
     sql: str = ""
+    reading: list[str] = field(default_factory=list)  # how the agent read the question; only in a conversation
     no_answer: str = ""  # what the data does not have; then there is no query
     steps: list[dict] = field(default_factory=list)
     input_tokens: int = 0
@@ -152,6 +180,31 @@ def _read(text: str) -> tuple[str, str]:
     return extract_sql(text), ""
 
 
+def _reading(text: str) -> tuple[str, list[str]]:
+    """(the reply without the reading, the lines of the reading)"""
+    match = re.search(r"<reading>(.*?)(?:</reading>|\Z)", text, re.DOTALL | re.IGNORECASE)
+    if not match:
+        return text, []
+    lines = [html.unescape(line).strip(" -•\t") for line in match[1].splitlines()]
+    return text[:match.start()] + text[match.end():], [line for line in lines if line]
+
+
+def dates_agree(reading: list[str], sql: str) -> bool:
+    """Each date in the first sentence of the reading is in the SQL: the day, the day after it, its month or its year.
+    A later sentence can name the last date of the data, which is not in the SQL."""
+    first = re.split(r"(?<=[.!])\s", reading[0])[0] if reading else ""
+    for text in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", first):
+        try:
+            day = date.fromisoformat(text)
+        except ValueError:
+            return False
+        # BIRD and other databases also write a month as 201305
+        forms = (text, str(day + timedelta(1)), text[:7] + "'", text[:7] + "%", f"{day:%Y%m}", f"'{day:%Y}'", f"'{day:%Y}%", f"= {day:%Y}")
+        if not any(form in sql for form in forms):
+            return False
+    return True
+
+
 def call_tool(db: Database, name: str, raw_args: str) -> tuple[dict | None, str]:
     try:
         args = json.loads(raw_args)
@@ -171,8 +224,14 @@ def call_tool(db: Database, name: str, raw_args: str) -> tuple[dict | None, str]
 FINAL_TURN = "Step limit reached. Reply now with your final SQL inside <sql></sql> tags, or with <no_answer></no_answer>."
 
 
-def _messages(question: str, evidence: str, overview: str, dialect: str = "SQLite", system: str = SYSTEM) -> list[dict]:
+def _messages(question: str, evidence: str, overview: str, dialect: str = "SQLite", system: str = SYSTEM,
+              today: date | None = None, earlier: Sequence[tuple[str, str]] = ()) -> list[dict]:
     user = f"{overview}\n<hint>{evidence or 'none'}</hint>\n<question>{question}</question>"
+    if today:
+        system += TALK
+        turns = "\n".join(f"<turn>\n<question>{q}</question>\n<sql>{sql or 'no answer in the data'}</sql>\n</turn>" for q, sql in earlier)
+        user = f"{overview}\n<today>{today:%A} {today}</today>\n<earlier>\n{turns or 'none'}\n</earlier>{user.removeprefix(overview)}\n"
+        user += "Write the <reading> in the language of this question."
     return [{"role": "system", "content": system.replace("<DIALECT>", dialect)}, {"role": "user", "content": user}]
 
 
@@ -183,7 +242,8 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
         result.add_usage(resp)
         msg = resp.choices[0].message
         if not msg.tool_calls:
-            result.sql, result.no_answer = _read(msg.content or "")
+            text, result.reading = _reading(msg.content or "")
+            result.sql, result.no_answer = _read(text)
             return
         if len(result.steps) >= max_steps:
             break
@@ -207,7 +267,8 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
     resp = client.chat.completions.create(
         **result.model.request, messages=messages, tools=TOOLS, tool_choice="none")
     result.add_usage(resp)
-    result.sql, result.no_answer = _read(resp.choices[0].message.content or "")
+    text, result.reading = _reading(resp.choices[0].message.content or "")
+    result.sql, result.no_answer = _read(text)
     if not result.sql and not result.no_answer:
         queries = [s["args"]["query"] for s in result.steps
                    if s["tool"] == "run_sql" and isinstance(s["args"], dict) and "query" in s["args"]]
@@ -230,10 +291,13 @@ def _returns_rows(db: Database, sql: str) -> bool:
 
 
 def agent(client, question: str, evidence: str, db: Database,
-          max_steps: int = 15, critic_rounds: int = 0, on_step=None, model: ModelConfig = LUNA) -> Result:
+          max_steps: int = 15, critic_rounds: int = 0, on_step=None, model: ModelConfig = LUNA,
+          today: date | None = None, earlier: Sequence[tuple[str, str]] = ()) -> Result:
+    """With `today`, a person talks to the agent: it can use the `earlier` questions with their SQL, and it says how it read
+    the question."""
     db.check_grants()  # before the model gets anything
     overview = db.overview()
-    messages = _messages(question, evidence, overview, db.dialect)
+    messages = _messages(question, evidence, overview, db.dialect, today=today, earlier=earlier)
     result = Result(model=model)
     _explore(client, messages, db, result, max_steps, on_step)
     if critic_rounds and not result.no_answer:  # the critic reviews only a query

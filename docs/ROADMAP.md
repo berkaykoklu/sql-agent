@@ -145,6 +145,9 @@ Known gaps:
 - [x] New web page: one focus, a live map, a chart, the sources of each answer, Turkish and English.
   - Done: the sources match the columns that SQLite reads in 5,895 of 5,897 published queries. The other 2 use `json_each`,
     which is not a table.
+- [x] Follow-up questions, and the agent says how it read each question.
+  - The web page and the command line use this longer prompt. The published BIRD results use the prompt without it.
+- [ ] Measure the longer prompt on mini-dev (`eval/run.py --no-hint --talk`), and compare it with the published result.
 - [x] Prepare a demo database without private data, and 8–10 example questions.
   - Done: `demo/`, an invented shop and 10 questions. CI asks them to the real model.
 - [ ] Load test with Locust or k6. Find the first bottleneck, fix it, and measure again. Use a fake model for most of the test,

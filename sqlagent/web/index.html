@@ -57,6 +57,8 @@ h2{font-size:16px;letter-spacing:0}
 @keyframes grow-y{from{transform:scaleY(0)}}
 @keyframes grow-x{from{transform:scaleX(0)}}
 .still *{animation:none!important}
+.read{margin-top:18px;padding-left:14px;border-left:2px solid var(--accent)}
+.read p{margin:2px 0}.read p:nth-of-type(n+3){color:var(--mute)}
 .answer{animation:in .5s var(--ease);margin-top:28px}
 .number{font-size:clamp(60px,9vw,112px);line-height:1;font-weight:600;letter-spacing:-.05em;color:var(--accent);overflow-wrap:anywhere}
 .word{font-size:clamp(34px,5vw,60px);line-height:1.08;font-weight:600;letter-spacing:-.035em;color:var(--accent);overflow-wrap:anywhere}
@@ -108,6 +110,8 @@ tr+tr td{border-top:1px solid var(--line)}
 .box:focus-within{border-color:var(--accent);outline:2px solid var(--soft)}
 .box input{flex:1;min-width:0;border:0;background:none;padding:0 12px;outline:0;font-size:17px}
 .box ::placeholder,.hint::placeholder{color:var(--mute);opacity:1}
+.follow{display:flex;gap:8px;align-items:center;padding:0 0 6px 20px;font-size:14px;color:var(--mute)}
+.follow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.follow button{margin:0;color:var(--accent);flex:none;min-height:36px}
 .hint{display:block;width:100%;margin-top:6px;border:0;background:none;font-size:14px;padding:6px 20px}
 
 .live header{display:flex;justify-content:space-between;align-items:center}
@@ -165,6 +169,7 @@ dialog p{margin:14px 0}
   <main class="center">
     <div class="stage" id="stage" aria-live="polite"></div>
     <form class="ask" id="askForm" autocomplete="off">
+      <div class="follow" id="follow" hidden><span id="followText"></span><button type="button" class="plain" id="alone" data-t="alone"></button></div>
       <div class="box"><input id="q" data-label="placeholder" maxlength="2000" disabled><button class="primary" id="askBtn" data-t="ask" disabled></button></div>
       <input class="hint own" id="evidence" data-label="hint" maxlength="2000">
     </form>
@@ -195,7 +200,9 @@ const $ = id => document.getElementById(id);
 
 /* ---------- text ---------- */
 const TEXT = {
-  en: {menu: "Menu", fresh: "New question", connection: "Connection", otherLanguage: "Türkçe", dark: "Dark theme", light: "Light theme", ask: "Ask", working: "Working",
+  en: {menu: "Menu", fresh: "New question", follow: "Continues: {0}", alone: "New topic", placeholderNext: "Continue, for example: and the month before?",
+    readTitle: "How the agent read your question", noReading: "The agent did not say how it read the question. Check the filters below.",
+    disagree: "The dates in this text are not the dates in the SQL. Trust the filters below, or ask again with exact dates.", connection: "Connection", otherLanguage: "Türkçe", dark: "Dark theme", light: "Light theme", ask: "Ask", working: "Working",
     placeholder: "Ask a question about this data", hint: "Optional: a definition that the agent must use", hello: "Ask your data.",
     intro: "Each answer shows where it comes from.", notConnected: "No database is connected.", tables: "{0}, {1} tables, read-only",
     liveTitle: "What the agent looks at", pause: "Pause motion", play: "Play motion", mapLabel: "The tables of the database. The agent's current table is highlighted.",
@@ -209,7 +216,9 @@ const TEXT = {
     readyMade: "Ready-made databases", ownUrl: "Your own SQLAlchemy URL", catalog: "Catalog (optional JSON)", connect: "Connect database", close: "Close", choose: "Choose…", connecting: "Connecting…",
     connected: "Connected to {0}. Only single SELECT queries reach the database.", chooseFirst: "Choose a database or enter a URL.", badCatalog: "The catalog is not valid JSON.",
     scopeTitle: "Tables that the agent can see", scopeApply: "Apply tables", scopeNote: "On SQLite, each query obeys this list. On a server database it only focuses the agent: limit the access with the rights of the login.", lost: "The connection was lost. Connect again."},
-  tr: {menu: "Menü", fresh: "Yeni soru", connection: "Bağlantı", otherLanguage: "English", dark: "Koyu tema", light: "Açık tema", ask: "Sor", working: "Çalışıyor",
+  tr: {menu: "Menü", fresh: "Yeni soru", follow: "Devamı: {0}", alone: "Yeni konu", placeholderNext: "Devam et, örneğin: peki ya önceki ay?",
+    readTitle: "Ajan soruyu böyle anladı", noReading: "Ajan soruyu nasıl anladığını yazmadı. Aşağıdaki filtreleri kontrol et.",
+    disagree: "Bu yazıdaki tarihler SQL'deki tarihlerle aynı değil. Aşağıdaki filtrelere güven ya da soruyu kesin tarihle yeniden sor.", connection: "Bağlantı", otherLanguage: "English", dark: "Koyu tema", light: "Açık tema", ask: "Sor", working: "Çalışıyor",
     placeholder: "Bu veri hakkında bir soru sor", hint: "İsteğe bağlı: ajanın kullanacağı bir tanım", hello: "Verine sor.",
     intro: "Her cevap nereden geldiğini gösterir.", notConnected: "Bağlı bir veritabanı yok.", tables: "{0}, {1} tablo, salt okunur",
     liveTitle: "Ajan nereye bakıyor", pause: "Hareketi durdur", play: "Hareketi başlat", mapLabel: "Veritabanındaki tablolar. Ajanın baktığı tablo vurgulanır.",
@@ -374,6 +383,12 @@ function chartView(c) {
     <i style="height:${c.values[i] / top * 88}%;animation-delay:${i * 30}ms"></i>${i === best || i === end || !i ? html`<b style="bottom:${c.values[i] / top * 88}%">${number(c.values[i])}</b>` : ""}
     <em>${name}: ${number(c.values[i])}</em></div>`)}</div><div class="axis small"><span>${c.names[0]}</span><span>${c.names[end]}</span></div>`;
 }
+/* The model writes this text. The server compares its dates with the SQL. */
+function readView(f) {
+  if (f.error || !f.sql && !f.reading.length) return "";
+  return html`<section class="read"><p class="small">${t("readTitle")}</p>${f.reading.length ? f.reading.map(x => html`<p>${x}</p>`) : html`<p>${t("noReading")}</p>`}
+    ${f.dates_agree ? "" : html`<p class="err">${t("disagree")}</p>`}</section>`;
+}
 function resultView(f) {
   if (f.error) return html`<p class="say err">${f.error}</p>`;
   if (f.no_answer) return html`<p class="word">${t("noAnswer")}</p><p class="say">${f.no_answer}</p>`;
@@ -405,7 +420,7 @@ function report({q, final: f}) {
   const s = f.sources, rows = [f.columns, ...f.rows].map(r => r.map(cell).join("\t")).join("\n");
   const from = s ? [`${t("from")}: ${s.tables.map(x => `${x.name} (${x.columns.map(c => c.name).join(", ") || t("rowsOnly")})`).join("; ")}`,
     ...s.joins.map(([a, b]) => `${t("joined")}: ${a.join(".")} = ${b.join(".")}`), ...s.filters.map(x => `${t("only")}: ${x}`), ...s.calculations.map(x => `${t("calculated")}: ${x}`)] : [];
-  return [q, "", rows, "", t("proof"), ...from, "", t(s ? "check" : "unread"), "", f.sql].join("\n");
+  return [q, ...f.reading, "", rows, "", t("proof"), ...from, "", t(s ? "check" : "unread"), "", f.sql].join("\n");
 }
 
 const clockText = () => t("seconds", Math.round((Date.now() - shown.start) / 1000));
@@ -418,13 +433,25 @@ function show() {
   else {
     const f = shown.final, step = shown.steps.at(-1);
     put(stage, html`<h1 class="question">${shown.q}</h1>${shown.failed ? html`<div class="answer"><p class="say err">${shown.failed}</p></div>`
-      : f ? html`<div class="answer">${resultView(f)}<p class="small meta">${t("meta", f.steps, f.seconds, f.cost.toFixed(4))}${f.exhausted ? t("cap") : ""}</p>${proofView(f)}</div>`
+      : f ? html`<div class="answer">${readView(f)}<div style="height:28px"></div>${resultView(f)}<p class="small meta">${t("meta", f.steps, f.seconds, f.cost.toFixed(4))}${f.exhausted ? t("cap") : ""}</p>${proofView(f)}</div>`
       : html`<div><div class="now"><span>${step ? stepText(step) : t("think")}</span><span class="small" id="timer" aria-hidden="true">${clockText()}</span></div><div class="bar"><i></i></div></div>`}`);
   }
   put($("history"), html`${runs.map((r, i) => html`<button type="button" class="plain" data-run="${i}" aria-current="${r === shown}">${r.q}</button>`)}`);
   $("fresh").hidden = !runs.length;
+  const before = busy ? null : parent();
+  $("follow").hidden = !before;
+  if (before) $("followText").textContent = t("follow", before.q);
+  $("q").placeholder = t(before ? "placeholderNext" : "placeholder");
   $("where").textContent = schema ? t("tables", schema.name, schema.tables.length) : "";
 }
+/* The next question continues the answer on the screen, until the person says no. */
+const parent = () => shown && shown.final && !shown.final.error && !shown.closed ? shown : null;
+function earlier(run) {
+  const turns = [];
+  for (let r = run.before; r && turns.length < 4; r = r.before) turns.unshift({q: r.q, sql: r.final.sql});
+  return turns.every(x => x.sql.length <= 5000) ? turns : [];
+}
+const localDay = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 function again() {  // the same answer: keep the place, and do not play the animations again
   const stage = $("stage"), y = stage.scrollTop;
   stage.classList.add("still"); show(); stage.scrollTop = y;
@@ -444,6 +471,7 @@ $("stage").onclick = e => {
 };
 $("history").onclick = e => { const b = e.target.closest("button"); if (b && !busy) open(runs[b.dataset.run]); };
 $("fresh").onclick = () => { if (!busy) { open(null); $("q").focus(); } };
+$("alone").onclick = () => { shown.closed = true; again(); $("q").focus(); };
 $("menu").onclick = () => $("side").classList.toggle("open");
 document.querySelector(".center").onclick = () => $("side").classList.remove("open");
 
@@ -451,14 +479,14 @@ document.querySelector(".center").onclick = () => $("side").classList.remove("op
 $("askForm").onsubmit = async e => {
   e.preventDefault();
   const q = $("q").value.trim(); if (!q || !session || busy) return;
-  const run = {q, steps: [], final: null, failed: "", start: Date.now()};
+  const run = {q, steps: [], final: null, failed: "", start: Date.now(), before: parent()};
   busy = true; runs.unshift(run); calmDown(); open(run);
   $("q").value = ""; $("askBtn").disabled = true; $("askBtn").textContent = t("working");
   const timer = setInterval(() => { const el = $("timer"); if (el) el.textContent = clockText(); }, 500);
   let text = "";
   const on = {step: s => { run.steps.push(s); show(); showSteps(); follow(s); }, error: x => { run.failed = x.message; }, final: f => { run.final = f; }};
   try {
-    const r = await fetch("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({session, q, evidence: $("evidence").value})});
+    const r = await fetch("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({session, q, evidence: $("evidence").value, today: localDay(), earlier: earlier(run)})});
     if (r.ok) {
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
       for (let part; !(part = await reader.read()).done;) {
