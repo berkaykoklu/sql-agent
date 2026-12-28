@@ -1,0 +1,36 @@
+{
+ "open": "all",
+ "tables": {
+  "branches": {
+   "description": "One row represents one rental branch.",
+   "columns": {
+    "city_tax_rate": "not confirmed: Candidate tax rate for rentals linked by branch_id; rate scale and taxable charges are unconfirmed."
+   }
+  },
+  "car_classes": {
+   "description": "One row represents one car class.",
+   "columns": {
+    "insurance_rate": "not confirmed: Candidate insurance rate for rentals, reached through cars.class_id; whether it is a percentage or a daily charge is unconfirmed."
+   }
+  },
+  "cars": {
+   "description": "One row represents one car.",
+   "columns": {
+    "sold": "not confirmed: Likely 0 = not sold, 1 = sold. The flag does not show when the car was sold."
+   }
+  },
+  "damages": {
+   "description": "One row represents one damage record linked to a rental.",
+   "columns": {
+    "disputed": "not confirmed: Likely 0 = not disputed, 1 = disputed. Whether disputed records count in financial totals is unconfirmed."
+   }
+  },
+  "rentals": {
+   "description": "One row represents one car rental. If daily_price excludes both charges, rates are fractions, and tax applies to rent plus insurance, total = days * daily_price * (1 + car_classes.insurance_rate) * (1 + branches.city_tax_rate).",
+   "columns": {
+    "start_date": "Stored as text in YYYY-MM-DD format.",
+    "state": "not confirmed: C likely means closed or completed; O likely means open; T is unclear. Do not infer which states count in sales."
+   }
+  }
+ }
+}

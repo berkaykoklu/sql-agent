@@ -1,0 +1,71 @@
+{
+ "open": "all",
+ "tables": {
+  "cari": {
+   "description": "Her satır bir cari hesabı gösterir.",
+   "columns": {
+    "kayit_tarihi": "YYYY-MM-DD biçiminde metin.",
+    "temsilci_id": "personel.personel_id ile eşleşir; temsilcinin şubesi için personel.sube_kodu kullanılır.",
+    "risk_limiti": "not confirmed: Muhtemelen cari hesabın kredi risk üst sınırıdır; para birimi belirtilmemiştir.",
+    "aktif": "not confirmed: 1 aktif, 0 pasif cari hesabı gösteriyor olabilir; geçmiş işlemleri dışlamak için tek başına kullanılmamalı."
+   }
+  },
+  "fatura": {
+   "description": "Her satır bir fatura başlığını gösterir.",
+   "columns": {
+    "tarih": "YYYY-MM-DD biçiminde metin.",
+    "vade_tarihi": "YYYY-MM-DD biçiminde metin.",
+    "tur": "not confirmed: S satış, I iade faturası olabilir.",
+    "doviz": "Faturalarda görülen para birimi kodları: EUR, TRY, USD.",
+    "kur": "not confirmed: Muhtemelen fatura dövizini TL'ye çevirmek için kullanılan kurdur; tutarın kurla çarpılacağı mı bölüneceği mi doğrulanmalı.",
+    "iptal": "not confirmed: 1 iptal, 0 iptal edilmemiş fatura olabilir; satış ve açık alacak filtreleri için anlamı doğrulanmalı."
+   }
+  },
+  "fatura_satir": {
+   "description": "Her satır bir fatura kalemidir; fiyat KDV hariçse indirimli KDV'li tutar = miktar × birim_fiyat × (1 − iskonto_orani/100.0) × (1 + stok.kdv_orani/100.0).",
+   "columns": {
+    "miktar": "not confirmed: Ölçü birimi muhtemelen stok.birim alanından gelir; farklı birimlerdeki miktarları doğrudan toplamayın.",
+    "birim_fiyat": "not confirmed: Muhtemelen işlem anındaki fiyat fatura.doviz cinsinden burada tutulur; stok.liste_fiyati ile değiştirilmemeli.",
+    "iskonto_orani": "not confirmed: 0, 5, 10 ve 15 muhtemelen yüzde puanıdır; SQLite'ta katsayı için 100.0'a bölün."
+   }
+  },
+  "hedef": {
+   "description": "Her satır bir şubenin aylık hedefini gösterir.",
+   "columns": {
+    "donem": "YYYYMM biçiminde metin; YYYY-MM-DD biçimindeki tarihle doğrudan eşleşmez.",
+    "hedef_tutar": "not confirmed: Muhtemelen parasal bir satış hedefidir; para birimi ve gerçekleşen satışla aynı hesap esasına dayanıp dayanmadığı doğrulanmalı."
+   }
+  },
+  "personel": {
+   "description": "Her satır bir personel kaydını gösterir.",
+   "columns": {
+    "ise_giris": "YYYY-MM-DD biçiminde metin.",
+    "isten_cikis": "not confirmed: Dolu değerler YYYY-MM-DD biçimindedir; boş değer çalışanın hâlâ görevde olduğu anlamına gelebilir.",
+    "yonetici_id": "Aynı tablodaki personel_id ile eşleşir; kayıtların yaklaşık %1'inde boştur."
+   },
+   "private": [
+    "maas"
+   ]
+  },
+  "stok": {
+   "description": "Her satır bir stok kalemini gösterir.",
+   "columns": {
+    "liste_fiyati": "not confirmed: Muhtemelen güncel liste fiyatıdır; geçmiş fatura tutarı için fatura_satir.birim_fiyat yerine kullanılmamalı.",
+    "kdv_orani": "not confirmed: 1, 10 ve 20 muhtemelen yüzde puanıdır; geçmiş faturaya uygulanacak oranın burada saklanıp saklanmadığı doğrulanmalı.",
+    "pasif": "Gözlenen tek değer 0; pasif kayıt örneği yok."
+   }
+  },
+  "sube": {
+   "description": "Her satır bir şubeyi gösterir.",
+   "columns": {}
+  },
+  "tahsilat": {
+   "description": "Her satır bir faturaya bağlı tahsilat kaydını gösterir.",
+   "columns": {
+    "fatura_no": "fatura.fatura_no ile eşleşir. Satır ve tahsilat tutarlarının katlanmaması için iki tabloyu ayrı ayrı fatura bazında toplayıp birleştirin.",
+    "tarih": "YYYY-MM-DD biçiminde metin.",
+    "tutar": "Bu tabloda ayrı bir döviz ya da kur alanı listelenmemiştir; tutarı fatura bakiyesinden düşmeden önce para birimini doğrulayın."
+   }
+  }
+ }
+}

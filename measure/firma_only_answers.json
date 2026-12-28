@@ -1,0 +1,22 @@
+{
+ "open": "all",
+ "rules": [
+  "Net satış (ciro) = iptal = 0 olan satış faturaları (tur = 'S') eksi iptal = 0 olan iade faturaları (tur = 'I').",
+  "Net satış KDV hariç raporlanır; fatura_satir.birim_fiyat KDV hariçtir.",
+  "Açık alacağa yalnızca iptal = 0 olan satış faturaları (tur = 'S') girer; iadeler düşülmez.",
+  "Açık alacakta tahsilat.tutar, faturanın KDV dahil tutarından düşülür.",
+  "Açık alacakta bütün tahsilatlar düşülür, tarihine bakılmaz.",
+  "tahsilat.tutar TL cinsindendir.",
+  "Dövizli tutar TL'ye çevrilirken fatura.kur ile çarpılır.",
+  "Geçmiş faturalarda da stok.kdv_orani kullanılır.",
+  "hedef.hedef_tutar TL'dir.",
+  "hedef.donem için satış fatura.tarih alanına göre gruplanır."
+ ],
+ "tables": {
+  "personel": {
+   "private": [
+    "maas"
+   ]
+  }
+ }
+}

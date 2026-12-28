@@ -1,0 +1,16 @@
+{
+ "open": "all",
+ "rules": [
+  "rentals.state C and O count. T is a test booking of our staff and never counts in a report.",
+  "Rental sales do not include city tax.",
+  "rentals.daily_price does not include city tax.",
+  "rentals.daily_price does not include insurance.",
+  "car_classes.insurance_rate is a percent of the rental price.",
+  "branches.city_tax_rate is a percent.",
+  "The city tax is on the rental price only.",
+  "Damages do not count toward rental sales.",
+  "Only damages with disputed = 0 count.",
+  "cars.sold does not change the sales of past rentals."
+ ],
+ "tables": {}
+}

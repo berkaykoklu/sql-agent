@@ -92,11 +92,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--catalog", type=Path, help="other notes, for example from sqlagent-scan")
     args = parser.parse_args()
     client = LUNA.client()
     with tempfile.TemporaryDirectory() as folder:
         make(Path(folder) / "cars.sqlite")
-        db = Database.sqlite(Path(folder) / "cars.sqlite", CATALOG)
+        db = Database.sqlite(Path(folder) / "cars.sqlite", json.loads(args.catalog.read_text()) if args.catalog else CATALOG)
 
         def one(item):
             kind, question, sql = item
