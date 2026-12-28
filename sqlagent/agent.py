@@ -22,7 +22,11 @@ _RULES = """<rules>
 - When the question asks to rank, include the rank as a column computed with RANK() OVER (...).
 - For "the highest/lowest X" use ORDER BY ... LIMIT 1; for "top N" use LIMIT N. Otherwise do not use LIMIT.
   When ordering to find a highest or lowest value, exclude NULL and empty values.
-- Do not add filters that neither the question nor the hint asks for.
+- Do not add filters that neither the question nor the hint asks for. One exception: when a table or column note says that
+  some rows do not count (for example cancelled or deleted ones), leave these rows out, also in a simple count,
+  unless the question asks for them.
+- Never write a rate, price or factor that you assume, such as a tax of 20%. Find the column that holds it, also in a table
+  that you did not open yet. A number that the question or the hint gives is not an assumption.
 - When similar columns exist in several tables (for example per-race results and season standings),
   check the candidates with describe_table and pick the one that matches the question's meaning.
 - Copy literal values exactly as they are written in the data (spelling and case).
