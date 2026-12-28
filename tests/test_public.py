@@ -153,6 +153,17 @@ def test_a_failed_question_shows_no_details_and_frees_its_place(serve):
         assert r.status_code == 200 and "sk-secret" not in r.text and events(r.text)[-1][0] == "error"
 
 
+def test_a_wrong_grant_closes_the_database_and_only_the_log_has_the_reason(serve, monkeypatch, caplog):
+    def wrong_grant(self):
+        raise QueryError("this login can read private columns: items.note")
+
+    client = serve([ANSWER])
+    monkeypatch.setattr(Database, "check_grants", wrong_grant)
+    got = ask(client, SUPPORT, "stock").text
+    assert [kind for kind, _ in events(got)] == ["error"] and "items.note" not in got
+    assert "items.note" in caplog.text
+
+
 def test_one_role_cannot_take_the_places_of_another_role(load):
     public = load(questions_per_minute=99)
     for _ in range(MAX_PARALLEL):

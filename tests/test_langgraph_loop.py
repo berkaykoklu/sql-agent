@@ -46,7 +46,7 @@ def test_both_loops_send_the_same_requests_and_give_the_same_result(database, re
 
 def test_both_loops_replay_the_published_conversations(monkeypatch):
     """The tools give the recorded outputs, so this needs no model and no BIRD database."""
-    no_database: Any = NS(overview=str, dialect="SQLite")
+    no_database: Any = NS(overview=str, dialect="SQLite", check_grants=lambda: None)
     count = 0
     for name in ("explorer_no_hint", "explorer_no_answer", "adversarial_no_answer"):
         for row in map(json.loads, (ROOT / f"results_{name}.jsonl").read_text().splitlines()):

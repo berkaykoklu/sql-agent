@@ -84,6 +84,7 @@ GRAPH = _builder.compile()
 
 def langgraph_agent(client, question: str, evidence: str, db: Database,
                     max_steps: int = 15, on_step=None, model: ModelConfig = LUNA) -> Result:
+    db.check_grants()
     end = GRAPH.invoke({"messages": _messages(question, evidence, db.overview(), db.dialect), "steps": [], "tokens": []},
                        context=Context(client, db, model, max_steps, on_step))
     sql, no_answer = _read(end["reply"].content or "")

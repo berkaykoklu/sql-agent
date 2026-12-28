@@ -67,7 +67,8 @@ Now a private column is fully closed. A masked view can show a safe part, for ex
 The program checks at the start only that a login cannot read a private column. A wrong grant after the start stays
 unseen until the next start (`docs/SECURITY.md`).
 
-- [ ] Write a test first: open the database, give a wrong grant, and expect that the next check refuses it.
-- [ ] Select when to check: at a fixed interval, or before each question. Measure the added time.
-- [ ] When a check fails, close that database for questions and write the reason to the log (fail closed).
-- [ ] Update the known limits in `docs/SECURITY.md`.
+- [x] Write a test first: open the database, give a wrong grant, and expect that the next check refuses it.
+- [x] Select when to check: at a fixed interval, or before each question. Measure the added time.
+      Before each question. It adds 8 ms, or 18 ms with a private column, on a local PostgreSQL 18.
+- [x] When a check fails, close that database for questions and write the reason to the log (fail closed).
+- [x] Update the known limits in `docs/SECURITY.md`.

@@ -332,7 +332,8 @@ To keep a private column away from the model, mark it in the catalog:
 - SQLite: the program refuses each query that reads the column, also through an alias or `SELECT *`. It also refuses
   views, `NATURAL JOIN` and `USING`, because SQLite does not report every column that they read.
 - PostgreSQL: the database must refuse it. Give the login `SELECT` on the other columns only, as in
-  `scripts/pg_roles.sql`. The program does not start if the login can read a marked column. This check also finds
+  `scripts/pg_roles.sql`. The program does not start if the login can read a marked column. It checks this
+  again before each question, and refuses the question until you correct the grant. This check also finds
   partitions, views that keep the column name, and roles that the login can switch to.
 - Other databases: the program does not start.
 - A view or a generated column can show the value under another name. Mark that column too, or do not grant it.

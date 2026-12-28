@@ -30,7 +30,7 @@ the database.
 | Fill the disk of the server with a big sort | `temp_file_limit` in `scripts/pg_roles.sql` | `test_a_role_cannot_fill_the_disk_with_temporary_files` |
 | Use the time of the server | Time limit of 10 seconds for each query (see the known limits) | `test_the_time_limit_covers_all_rows_together` |
 | Use the memory of the program | 20 rows held, 10,000 counted; 10 MB for one result; 1 MB for one SQLite value | `test_a_huge_result_is_not_loaded`, `test_big_values_cannot_fill_the_memory`, `test_big_rows_cannot_fill_the_memory` |
-| A wrong grant or a typing error opens a private column | The program does not start | `test_the_start_finds_a_wrong_grant_on_a_private_column`, `test_a_private_mark_with_a_typing_error_is_refused` |
+| A wrong grant or a typing error opens a private column | The program does not start. It checks the grants again before each question, before the model gets anything | `test_the_start_finds_a_wrong_grant_on_a_private_column`, `test_a_wrong_grant_after_the_start_closes_the_database_until_it_is_repaired`, `test_a_private_mark_with_a_typing_error_is_refused` |
 
 Public mode (`sqlagent-web --public`) adds these:
 
@@ -66,7 +66,9 @@ Public mode (`sqlagent-web --public`) adds these:
 - **A query can use the processor and the memory of the database server until its time limit.** If other programs use that
   server, connect the agent to a read replica.
 - **`scripts/pg_roles.sql` protects one database.** Run it in the database that the agent reads.
-- **Grants are checked at the start only.** Start the program again after you change a grant.
+- **A question that already runs does not see a new grant check.** The program checks the grants before each question. In public
+  mode, a question runs for 120 seconds at most. The check finds only marked columns and rights on the server: a new grant on
+  another table is open at once. Start the program again to show that table in the map.
 - **Without `--public`, the web UI has no login.** Any user can choose any role in the list. Use it on your own computer
   only.
 - **The budget can be passed by a small amount.** The server checks it before each model call, not during the call. It
