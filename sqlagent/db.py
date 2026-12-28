@@ -453,8 +453,10 @@ class Database:
         hidden = "" if self._shown_values is None else (
             "\n<rows>The values of the rows are hidden from you. run_sql says only how many rows and columns a query gives. "
             "The person sees the full result. So write the query from the notes and the types, and do not guess a value.</rows>")
+        rules = "".join(f"- {_clip(r)}\n" for r in cat.rules(self.catalog))
+        rules = f"<rules_of_the_company>\n{rules}</rules_of_the_company>\n" if rules else ""
         return (f'<database name="{m["name"]}" dialect="{m["dialect"]}">\n<tables>\n{listing}\n</tables>\n'
-                f"<joins>\n{chr(10).join(joins) or '(none declared)'}\n</joins>{hidden}\n</database>")
+                f"{rules}<joins>\n{chr(10).join(joins) or '(none declared)'}\n</joins>{hidden}\n</database>")
 
     def describe_table(self, table_name: str) -> str:
         try:

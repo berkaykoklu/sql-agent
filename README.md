@@ -253,6 +253,26 @@ The three runs had 55, 55 and 52 right answers of 60. We read the 18 wrong answe
 
 We changed nothing after we read these answers. After a change for one of these errors, this set shows progress only: it is no longer unseen.
 
+### Two rules for any company: rows that do not count, and rates
+
+The two errors above can happen in any database, so we added two general rules to the prompt. Leave out rows when a note says that they do
+not count. Never write a rate that you assume: find its column. To test them, we wrote a second invented company, a car rental with other
+words and other rules, and 16 questions (`scripts/check_notes.py`). We wrote the questions before the first run and changed nothing after it.
+
+| Car rental, 4 runs | Before | After |
+|---|---|---|
+| A note says that some rows do not count | 20 of 24 | 24 of 24 |
+| The answer needs a rate from a table | 11 of 16 | 15 of 16 |
+| Control: a rule that is too strong breaks these | 21 of 24 | 23 of 24 |
+| **all** | **52 of 64** | **62 of 64** |
+
+- The difference is +16 points, but with 16 questions its 95% CI is wide and touches zero: [0, +34].
+- BIRD mini-dev without the hint, 496 questions: 52.6% before and 53.6% after, +1.0 points, 95% CI [−1.8, +3.6]. No measurable difference.
+- The Turkish wholesaler, three runs: 162 before and 168 after, of 180. This difference is small, and we had read these questions before.
+  Cancelled invoices are almost solved: 2 wrong answers, before 7.
+- **The VAT error is still there.** 5 answers for the wholesaler still use one rate of 20%, before 6, and 3 answers forget the VAT.
+  In these long queries the rule in the prompt is not enough.
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`

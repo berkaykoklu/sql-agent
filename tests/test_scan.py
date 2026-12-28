@@ -132,3 +132,12 @@ def test_the_command_writes_a_catalog_and_a_page_to_check(db, tmp_path, monkeypa
         assert text in page
     with pytest.raises(SystemExit, match="exists"):
         scan.main()
+
+
+def test_the_agent_reads_the_answers_of_the_company_first(db, tmp_path):
+    rules = ["Sales are without tax.", "  A test order\nnever counts. "]
+    text = Database.sqlite(tmp_path / "unknown.sqlite", {"open": "all", "rules": rules}).overview()
+    assert "<rules_of_the_company>\n- Sales are without tax.\n- A test order never counts.\n</rules_of_the_company>" in text
+    assert "rules_of" not in db.overview()
+    with pytest.raises(ValueError, match="list of sentences"):
+        Database.sqlite(tmp_path / "unknown.sqlite", {"open": "all", "rules": "x"}).overview()
