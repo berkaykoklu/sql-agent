@@ -13,6 +13,7 @@ import uuid
 from datetime import date
 from functools import cache
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -93,6 +94,31 @@ def _open(body: Connect) -> Database:
     raise ValueError("give a source or a url")
 
 
+class Stopwatch:
+    """A model client that knows how long the visitor waited for the model, and how long for the database."""
+
+    def __init__(self, client):
+        self._client = client
+        self.chat = SimpleNamespace(completions=self)
+        self._model = 0.0
+        self._mark = time.monotonic()
+
+    def create(self, **request):
+        start = time.monotonic()
+        try:
+            return self._client.chat.completions.create(**request)
+        finally:
+            self._mark = time.monotonic()
+            self._model += self._mark - start
+
+    def lap(self) -> dict[str, float]:
+        """The time since the last lap: of the model, and of our work after its reply. One reply can ask for several steps."""
+        now = time.monotonic()
+        lap = {"model_seconds": round(self._model, 3), "data_seconds": round(now - self._mark, 3)}
+        self._model, self._mark = 0.0, now
+        return lap
+
+
 def create_app(client_factory=LUNA.client, public: Public | None = None) -> FastAPI:
     def visitor(request: Request, login: Annotated[HTTPBasicCredentials | None, Depends(HTTPBasic(auto_error=False))]) -> str:
         if public and request.url.path == "/admin":
@@ -171,16 +197,17 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
             start, outcome = time.monotonic(), "failed"
             try:
                 client = Question(public, role, client_factory()) if public else client_factory()
+                watch = Stopwatch(client)
 
                 def on_step(step):
-                    send(("step", step))
+                    send(("step", step | watch.lap()))
                     if public:  # one reply of the model can hold many tool calls
                         client.check_time()
 
-                r = agent(client, body.q, body.evidence, db, on_step=on_step, today=body.today,
+                r = agent(watch, body.q, body.evidence, db, on_step=on_step, today=body.today,
                           earlier=[(turn.q, turn.sql) for turn in body.earlier])
                 final = {"sql": r.sql, "no_answer": r.no_answer, "reading": r.reading,
-                         "dates_agree": dates_agree(r.reading, r.sql) or not r.sql, "seconds": round(time.monotonic() - start, 2), "cost": r.cost,
+                         "dates_agree": dates_agree(r.reading, r.sql) or not r.sql, "cost": r.cost,
                          "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": [], "sources": None}
                 try:
                     final["columns"], final["rows"] = db.fetch(r.sql) if r.sql.strip() else ([], [])
@@ -188,7 +215,7 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                     outcome = "no_answer" if r.no_answer else "answered" if r.sql.strip() else "failed"
                 except QueryError as e:
                     final["error"] = str(e)
-                send(("final", final))
+                send(("final", final | watch.lap() | {"seconds": round(time.monotonic() - start, 2)}))
             except Exception as e:  # a model or network failure must end the stream, not hang it
                 message = str(e)
                 outcome = "refused" if isinstance(e, Refused) else "failed"

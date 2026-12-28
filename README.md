@@ -321,6 +321,11 @@ uv run --env-file .env sqlagent-web --public public.json
   [Watch the server](#watch-the-server).
 - There are no sessions that can expire. To close the access of a role, change its key and start the server again.
 
+### Where does the time go?
+
+The page shows the time of each step. It divides the time between the model and our side (the database and the program). On a
+free server with a small processor, our side needs about 0.5 s for one question. The rest is the model.
+
 ### How many people can use it at the same time?
 
 `scripts/load_test.py` starts the real server with the demo shop. A fake model server answers each call after 1 second, so the

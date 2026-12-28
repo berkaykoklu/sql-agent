@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from types import SimpleNamespace as NS
 
 import pytest
@@ -113,6 +114,25 @@ def test_ask_streams_steps_then_the_final_answer(bird_dir):
     assert final["columns"] == ["name"] and final["rows"] == [["apple"]] and final["steps"] == 1
     assert [(t["name"], [c["name"] for c in t["columns"]]) for t in final["sources"]["tables"]] == [("items", ["name", "id"])]
     assert final["sources"]["filters"] == ["items.id = 1"]
+
+
+def test_each_step_says_how_long_the_model_and_the_database_took(bird_dir):
+    fake = FakeClient([
+        reply(tool_calls=[call("describe_table", {"table": "items"}), call("describe_table", {"table": "regions"})]),
+        reply("<sql>SELECT name FROM items</sql>")])
+    create = fake.chat.completions.create
+
+    def slow(**request):
+        time.sleep(0.2)
+        return create(**request)
+
+    fake.chat.completions.create = slow
+    client = TestClient(create_app(lambda: fake), base_url="http://127.0.0.1")
+    session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
+    first, second, final = [data for _, data in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)]
+    assert first["model_seconds"] >= 0.2 and second["model_seconds"] == 0 and final["model_seconds"] >= 0.2  # one reply, two steps
+    parts = sum(e["model_seconds"] + e["data_seconds"] for e in (first, second, final))
+    assert parts == pytest.approx(final["seconds"], abs=0.1)  # nothing is missing
 
 
 def test_a_follow_up_sends_the_earlier_sql_and_the_date_of_the_visitor(bird_dir):

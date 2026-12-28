@@ -143,9 +143,11 @@ Known gaps:
   have private data.
 - [x] Write a Dockerfile. Run as a non-root user.
   - Done: `scripts/check_image.py` checks the image in CI.
-- [ ] Deploy the demo to one cloud. We chose the free plan of Render, because it costs nothing. Cloud Run needs a card.
-  - Ready: `demo/Dockerfile` and `render.yaml`. CI builds the image and checks it. A new version starts after CI passes.
-  - Open: the owner creates the service, and we check it from outside.
+- [x] Deploy the demo to one cloud. We chose the free plan of Render, because it costs nothing. Cloud Run needs a card.
+  - Done: it needs a key. We checked from outside that nothing opens without one.
+- [x] Show the time of each step, for the model and for the database.
+- [ ] Draw the path of the data from the SQL: the rows of each table, the joins, the filters, the groups and the answer. Also for
+  queries inside other queries. Measure it: the last picture of each published query must be the same as its real result.
 - [x] New web page: one focus, a live map, a chart, the sources of each answer, Turkish and English.
   - Done: the sources match the columns that SQLite reads in 5,895 of 5,897 published queries. The other 2 use `json_each`,
     which is not a table.
