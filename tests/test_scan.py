@@ -86,7 +86,7 @@ def test_the_model_cannot_open_a_column(db):
     assert result["rows"] == "hidden" and result["tables"]["clients"]["values"] == ["region", "active"]
     assert "people" not in result["tables"] and "invented" not in result["tables"]
     clients = result["tables"]["clients"]
-    assert clients["description"] == "one row per client" and clients["columns"] == {"active": "not confirmed: 1 = active", "region": "sales region"}
+    assert clients["description"] == "one row per client" and clients["columns"] == {"region": "sales region"}
     assert guesses == ["clients.active: 1 = active"]
 
 
