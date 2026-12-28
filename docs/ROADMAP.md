@@ -12,7 +12,7 @@ observable and deployed. A fine-tuned open model can answer part of the traffic 
 Already done. Do not build these again:
 
 - [x] Explorer agent with three tools (`sqlagent/agent.py`)
-- [x] Read-only guard for SQLite, PostgreSQL and MySQL (`sqlagent/db.py`)
+- [x] Read-only guard for SQLite and PostgreSQL (`sqlagent/db.py`)
 - [x] PostgreSQL in Docker with a `SELECT`-only user (`scripts/pg_bird.sh`)
 - [x] FastAPI server with live steps, and a local web UI (`sqlagent/web/`)
 - [x] Execution accuracy, paired bootstrap CIs, held-out set of 300 questions (`eval/`)

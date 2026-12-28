@@ -26,7 +26,7 @@ flowchart LR
     agent <-->|map, question,<br/>tool results| llm[(gpt-6-luna<br/>OpenAI API)]
     agent -->|3 tools| guard[Database class<br/>tools + guard<br/>db.py]
     catalog[/Catalog<br/>column meanings/] --> guard
-    guard -->|SELECT only| store[(SQLite<br/>PostgreSQL<br/>MySQL)]
+    guard -->|SELECT only| store[(SQLite<br/>PostgreSQL)]
     eval --> results[/results_*.jsonl/]
 ```
 
@@ -84,15 +84,15 @@ rows. The tools use this copy. A table name from the model is used only if it ma
 
 We assume that the model can write any query. The cause can be a mistake, or an instruction hidden in the data.
 
-| Layer | SQLite | PostgreSQL | MySQL, MariaDB |
-|---|---|---|---|
-| One statement only | the driver | `check_single_select` | `check_single_select` |
-| No writes | `mode=ro` and an authorizer | read-only transaction | read-only session |
-| Time limit of 10 seconds | progress handler | `statement_timeout` | `max_execution_time` |
-| Forbidden tables | the authorizer, if you give a table list | **the grants of the login** | **the grants of the login** |
+| Layer | SQLite | PostgreSQL |
+|---|---|---|
+| One statement only | the driver | `check_single_select` |
+| No writes | `mode=ro` and an authorizer | read-only transaction |
+| Time limit of 10 seconds | progress handler | `statement_timeout` |
+| Forbidden tables | the authorizer, if you give a table list | **the grants of the login** |
 
 - On a server database, a table list only focuses the agent. It does not protect data.
-- For other databases, the program has no read-only guard. It gives a warning.
+- The program refuses other databases, because it has no read-only guard for them.
 - The program reads at most 10,000 rows of one agent query. The model sees 20 of them.
 
 ### A known hole in `main`

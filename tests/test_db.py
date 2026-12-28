@@ -170,9 +170,15 @@ def test_urls_always_name_their_driver():
     from sqlagent.db import _normalize
     assert _normalize("postgresql://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert _normalize("postgres://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
-    assert _normalize("mysql://u:p@h/db") == "mysql+pymysql://u:p@h/db"
     assert _normalize("postgresql+psycopg2://u@h/db") == "postgresql+psycopg2://u@h/db"
     assert _normalize("sqlite:///x.db") == "sqlite:///x.db"
+
+
+@pytest.mark.parametrize("url", ["mysql://u:pw@h/db", "mariadb+pymysql://u:pw@h/db", "mssql+pyodbc://u:pw@h/db"])
+def test_a_database_without_a_guard_is_refused(url):
+    with pytest.raises(QueryError, match="only SQLite and PostgreSQL") as e:
+        Database(url)
+    assert "pw" not in str(e.value)
 
 
 def test_schema_map_feeds_the_graph(database):
@@ -288,12 +294,6 @@ def test_a_misspelled_catalog_key_is_refused(db, catalog):
 def test_a_private_mark_with_a_typing_error_is_refused(db, mark):
     with pytest.raises(QueryError, match="private columns that do not exist: item"):
         Database.sqlite(db, catalog=mark)
-
-
-def test_a_database_without_protection_refuses_private_columns(db, monkeypatch):
-    monkeypatch.setattr("sqlalchemy.dialects.sqlite.base.SQLiteDialect.name", "oracle")
-    with pytest.warns(UserWarning), pytest.raises(QueryError, match="not supported on oracle"):
-        Database(f"sqlite:///{db}", catalog=private("items", "note"))
 
 
 def test_bird_databases_on_a_server_keep_their_bird_name(db, tmp_path, monkeypatch):

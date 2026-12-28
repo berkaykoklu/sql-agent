@@ -36,7 +36,7 @@ question ─► map of the database (tables, row counts, joins) ─► gpt-6-lun
     database's own column comments.
   - `column_values` shows how a value is written in the data. For example, the data has `'east Bohemia'`, not
     `'East Bohemia'`.
-- **It works on any SQLAlchemy database.** `Database(url, catalog, tables)` works on SQLite, PostgreSQL and MySQL.
+- **It works on SQLite and PostgreSQL.** `Database(url, catalog, tables)` refuses other databases.
   The prompt names the SQL dialect.
   - An optional table list limits what the agent can see.
   - On SQLite, the list applies to every query.
@@ -343,9 +343,7 @@ To measure a smaller change, run all of mini-dev before and after it.
 - Two checks are stricter than necessary. Both cases are rare.
   - The single-statement check also rejects a `;` inside a string literal.
   - The XML unescape can change a literal that really contains `&amp;`.
-- The code supports MySQL, but we did not evaluate it.
-- On server databases, read-only safety depends on the grants of the database user. For example, on MySQL,
-  `SELECT … INTO OUTFILE` passes the single-statement check. Only a user without the FILE privilege stops it.
+- On PostgreSQL, read-only safety also depends on the grants of the database user.
 - Without `--public`, the web UI has no login. It listens only on 127.0.0.1. It refuses other host names, which stops
   DNS rebinding.
 
