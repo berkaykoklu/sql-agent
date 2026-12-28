@@ -145,6 +145,24 @@ Setup:
 The difference is −0.7 points, 95% CI [−6.0, +5.4]. There is no measurable difference. To get these numbers again,
 run `uv run python eval/report.py results_v5_sqlite.jsonl results_v5_pg.jsonl --baseline explorer_sqlite`.
 
+### The same loop on LangGraph
+
+Why does the agent not use a framework? `eval/langgraph_loop.py` has the same loop on LangGraph 1.3.6. It keeps the prompt,
+the tools, the guard and the step limit. It calls the OpenAI SDK directly, without the model classes of LangChain.
+
+| | Our loop | LangGraph |
+|---|---|---|
+| Requests to the model in 1,160 recorded conversations | | **the same in all 1,160** |
+| Lines of code | 36 | 76 |
+| Installed packages, with the web UI | 23 | 49 |
+| Time for one question, without the model and the database (median) | 0.05 ms | 3.1 ms |
+
+- The two loops send the same requests, so there is no accuracy run. It would measure only the noise between two runs.
+- The added time is not important: one model call takes much longer.
+- LangGraph gives functions that our loop does not have: it can save its state, stop for the approval of a person, and
+  continue after a restart. The agent does not need them now, so it keeps the short loop.
+- `tests/test_langgraph_loop.py` repeats this comparison. `eval/run.py --langgraph` runs the evaluation on LangGraph.
+
 ### Development steps (BIRD mini-dev, 496 questions, SQLite)
 
 | version | change | accuracy |

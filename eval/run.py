@@ -82,6 +82,9 @@ def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig =
         start = time.monotonic()
         if condition == "one_shot_notes":
             r = one_shot(client, q["question"], q["evidence"], db, model)
+        elif condition == "explorer_langgraph":
+            from eval.langgraph_loop import langgraph_agent  # only this condition needs the package
+            r = langgraph_agent(client, q["question"], q["evidence"], db, model=model)
         else:
             r = agent(client, q["question"], q["evidence"], db, critic_rounds=CRITIC_ROUNDS[condition], model=model)
         seconds = time.monotonic() - start
@@ -140,6 +143,7 @@ def main() -> None:
     # critic off by default: on 300 held-out questions it fixed 2 answers and broke 5
     mode.add_argument("--critic", action="store_true", help="also run the critic (condition explorer_critic)")
     mode.add_argument("--one-shot", action="store_true", help="one call without tools (condition one_shot_notes)")
+    mode.add_argument("--langgraph", action="store_true", help="the same loop on LangGraph (condition explorer_langgraph)")
     p.add_argument("--no-hint", action="store_true", help="hide the BIRD hint; real users do not give one")
     p.add_argument("--model", help="model name on an OpenAI-compatible server; needs --base-url")
     p.add_argument("--base-url", help="address of that server, e.g. http://localhost:11434/v1 for Ollama")
@@ -165,7 +169,8 @@ def main() -> None:
 
     out = Path(a.out)
     done = load_done(out)
-    condition = "one_shot_notes" if a.one_shot else "explorer_critic" if a.critic else "explorer"
+    condition = "one_shot_notes" if a.one_shot else "explorer_critic" if a.critic else \
+        "explorer_langgraph" if a.langgraph else "explorer"
     name = run_name(f"{condition}:no_hint" if a.no_hint else condition, model, a.label)
     jobs = [q for q in questions if (q["question_id"], name) not in done]
     client = model.client()
