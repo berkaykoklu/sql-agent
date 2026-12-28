@@ -190,8 +190,10 @@ def _reading(text: str) -> tuple[str, list[str]]:
 
 
 def dates_agree(reading: list[str], sql: str) -> bool:
-    """Each date in the first line of the reading is in the SQL: the day, the day after it, its month or its year."""
-    for text in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", " ".join(reading[:1])):
+    """Each date in the first sentence of the reading is in the SQL: the day, the day after it, its month or its year.
+    A later sentence can name the last date of the data, which is not in the SQL."""
+    first = re.split(r"(?<=[.!])\s", reading[0])[0] if reading else ""
+    for text in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", first):
         try:
             day = date.fromisoformat(text)
         except ValueError:

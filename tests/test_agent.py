@@ -233,5 +233,6 @@ def test_an_answer_that_is_not_in_the_data_also_has_a_reading(database):
     ("d >= '2026-04-01' AND d < '2026-05-01'", False), ("d >= '2025-05-01' AND d < '2025-06-01'", False), ("1 = 1", False),
 ])
 def test_the_dates_of_the_reading_must_be_in_the_sql(sql, agree):
-    lines = ["I count the orders from 2026-05-01 to 2026-05-31.", "The data ends on 2026-11-30."]
-    assert dates_agree(lines, f"SELECT count(*) FROM orders WHERE {sql}") == agree
+    first, last = "I count the orders from 2026-05-01 to 2026-05-31.", "The data ends on 2026-11-30."
+    for lines in ([first, last], [f"{first} {last}"]):
+        assert dates_agree(lines, f"SELECT count(*) FROM orders WHERE {sql}") == agree
