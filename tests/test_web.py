@@ -115,6 +115,25 @@ def test_ask_streams_steps_then_the_final_answer(bird_dir):
     assert final["sources"]["filters"] == ["items.id = 1"]
 
 
+def test_a_follow_up_sends_the_earlier_sql_and_the_date_of_the_visitor(bird_dir):
+    fake = FakeClient([reply("<sql>SELECT 1 WHERE '2026-04' = '2026-04'</sql><reading>April 2026: 2026-04-01 to 2026-04-30</reading>")])
+    seen = []
+    create = fake.chat.completions.create
+
+    def spy(**request):
+        seen.append(request["messages"][1]["content"])
+        return create(**request)
+
+    fake.chat.completions.create = spy
+    client = TestClient(create_app(lambda: fake), base_url="http://127.0.0.1")
+    session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
+    body = {"session": session, "q": "And the month before?", "today": "2026-06-15", "earlier": [{"q": "Last month?", "sql": "SELECT 'May'"}]}
+    [(_, final)] = events(client.post("/api/ask", json=body).text)
+    assert "<today>Monday 2026-06-15</today>" in seen[0] and "SELECT 'May'" in seen[0]
+    assert final["reading"] == ["April 2026: 2026-04-01 to 2026-04-30"] and final["dates_agree"]
+    assert client.post("/api/ask", json=body | {"earlier": body["earlier"] * 5}).status_code == 422
+
+
 def test_the_final_event_says_what_the_data_does_not_have(bird_dir):
     client = app_with([reply("<no_answer>No table has it.</no_answer>")])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
@@ -176,7 +195,7 @@ const bad = `<img src=x onerror="alert(1)">`, json = JSON.stringify, answers = {
 const events = list => list.map(([kind, data]) => `event: ${kind}\\ndata: ${json(data)}\\n\\n`).join("");
 const step = tool => ["step", {tool, args: {table: bad, column: bad, search: bad, query: bad}, output: bad + "\\n" + bad}];
 const sources = {tables: [{name: bad, columns: [{name: bad, note: bad}]}], joins: [[[bad, bad], [bad, bad]]], filters: [bad], calculations: [bad]};
-const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, ...more}];
+const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, ...more}];
 """
 VISIT = """
 (async () => {

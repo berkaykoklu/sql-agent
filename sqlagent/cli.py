@@ -1,5 +1,6 @@
 import argparse
 import json
+from datetime import date
 
 from sqlagent import catalog
 from sqlagent.agent import agent
@@ -24,7 +25,7 @@ def main() -> None:
         db = bird_sqlite(a.db, tables=tables)
     else:
         db = Database(a.url, catalog=catalog.load(a.catalog) if a.catalog else None, tables=tables)
-    r = agent(LUNA.client(), a.question, a.evidence, db, critic_rounds=2 if a.critic else 0)
+    r = agent(LUNA.client(), a.question, a.evidence, db, critic_rounds=2 if a.critic else 0, today=date.today())
     for i, step in enumerate(r.steps, 1):
         print(f"--- step {i}: {step['tool']}({json.dumps(step['args'])})\n{step['output']}\n")
     for review in r.critic:
@@ -32,6 +33,8 @@ def main() -> None:
     if r.reverted:
         print("--- revision returned no rows; kept the previous answer\n")
     print(f"=== final{' (step cap hit)' if r.exhausted else ''}")
+    for line in r.reading:
+        print(line)
     print(f"The data that you can see has no answer. {r.no_answer}\n" if r.no_answer else f"{r.sql}\n{db.run(r.sql)}\n")
     print(f"{r.input_tokens} in / {r.output_tokens} out tokens, ${r.cost:.5f}")
 

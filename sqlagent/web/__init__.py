@@ -10,6 +10,7 @@ import re
 import threading
 import time
 import uuid
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -20,7 +21,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import sqlagent.db as dbmod
-from sqlagent.agent import agent
+from sqlagent.agent import agent, dates_agree
 from sqlagent.db import Database, QueryError, bird
 from sqlagent.model import LUNA
 from sqlagent.sources import sources as sources_of
@@ -36,10 +37,17 @@ class Connect(BaseModel):
     tables: list[str] | None = None
 
 
+class Turn(BaseModel):
+    q: str = Field(max_length=2000)
+    sql: str = Field(max_length=5000)
+
+
 class Ask(BaseModel):
     session: str
     q: str = Field(max_length=2000)
     evidence: str = Field("", max_length=2000)
+    today: date = Field(default_factory=date.today)  # the browser knows the date of the visitor
+    earlier: list[Turn] = Field([], max_length=4)
 
 
 def _policy() -> str:
@@ -148,8 +156,10 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                     if public:  # one reply of the model can hold many tool calls
                         client.check_time()
 
-                r = agent(client, body.q, body.evidence, db, on_step=on_step)
-                final = {"sql": r.sql, "no_answer": r.no_answer, "seconds": round(time.monotonic() - start, 2), "cost": r.cost,
+                r = agent(client, body.q, body.evidence, db, on_step=on_step, today=body.today,
+                          earlier=[(turn.q, turn.sql) for turn in body.earlier])
+                final = {"sql": r.sql, "no_answer": r.no_answer, "reading": r.reading,
+                         "dates_agree": dates_agree(r.reading, r.sql) or not r.sql, "seconds": round(time.monotonic() - start, 2), "cost": r.cost,
                          "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": [], "sources": None}
                 try:
                     final["columns"], final["rows"] = db.fetch(r.sql) if r.sql.strip() else ([], [])

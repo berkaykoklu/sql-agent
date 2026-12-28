@@ -1,18 +1,28 @@
-"""Ask the real model the example questions of the demo. It costs about $0.01.
+"""Ask the real model the example questions of the demo, and one conversation. It costs about $0.01.
 
     uv run --env-file .env python demo/check.py
 """
 import json
 import tempfile
+from datetime import date
 from pathlib import Path
 
 from demo.make_demo import make
-from sqlagent.agent import agent
+from sqlagent.agent import agent, dates_agree
 from sqlagent.catalog import load
 from sqlagent.db import Database, QueryError
 from sqlagent.model import LUNA
 
 FOLDER = Path(__file__).parent
+TODAY = date(2026, 6, 15)
+PERIOD = "SELECT count(*) FROM orders WHERE order_date BETWEEN '{0}' AND '{1}'"
+# one conversation: question, reference SQL, and the dates that the agent must tell the person
+CONVERSATION = [
+    ("Geçen ay kaç sipariş aldık?", PERIOD.format("2026-05-01", "2026-05-31"), ("2026-05-01", "2026-05-31")),
+    ("Peki ya önceki ay?", PERIOD.format("2026-04-01", "2026-04-30"), ("2026-04-01", "2026-04-30")),
+    ("Yalnızca uygulamadan gelenler?", PERIOD.format("2026-04-01", "2026-04-30") + " AND channel = 'app'", ("2026-04-01", "2026-04-30")),
+    ("Which city has the most business customers?", "SELECT city FROM customers WHERE segment = 'business' GROUP BY city ORDER BY count(*) DESC LIMIT 1", ()),
+]
 MAX_WRONG = 2  # the answers of the model change a little between runs
 
 
@@ -38,15 +48,21 @@ def main() -> None:
         make(path)
         shop, full = Database.sqlite(path, load(FOLDER / "shop.json")), Database.sqlite(path)
         client = LUNA.client()
-        for question, sql in questions.items():
-            r = agent(client, question, "", shop)
+        earlier: list[tuple[str, str]] = []
+        for question, sql, dates in [(q, s, ()) for q, s in questions.items()] + CONVERSATION:
+            in_talk = (question, sql, dates) in CONVERSATION
+            r = agent(client, question, "", shop, today=TODAY, earlier=earlier[-4:])
+            if in_talk:
+                earlier.append((question, r.sql))
             cost += r.cost
             try:
                 ok = right(shop.execute(r.sql), full.execute(sql)) if sql and r.sql else bool(r.no_answer) and sql is None
             except QueryError:
                 ok = False
+            ok = ok and bool(r.reading) and dates_agree(r.reading, r.sql) if sql else ok
+            ok = ok and all(day in r.reading[0] for day in dates)
             wrong += not ok
-            print("ok   " if ok else "WRONG", question, "=>", r.no_answer or " ".join(r.sql.split()))
+            print("ok   " if ok else "WRONG", question, "=>", r.no_answer or " ".join(r.sql.split()), "\n        ", " | ".join(r.reading))
     print(f"{wrong} wrong, cost ${cost:.4f}")
     if wrong > MAX_WRONG:
         raise SystemExit(1)

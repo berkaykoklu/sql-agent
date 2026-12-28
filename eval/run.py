@@ -9,6 +9,7 @@ import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import date
 from functools import cache
 from pathlib import Path
 
@@ -80,7 +81,7 @@ def load_done(path: Path) -> set[tuple[int, str]]:
     return done
 
 
-def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig = LUNA) -> dict:
+def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig = LUNA, today: date | None = None) -> dict:
     row = {k: q[k] for k in ("question_id", "db_id", "difficulty")} | {"condition": condition, "model": model.name}
     try:
         accepted = [db.execute(sql) for sql in q.get("accept", [q.get("SQL")])]
@@ -94,7 +95,7 @@ def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig =
             from eval.langgraph_loop import langgraph_agent  # only this condition needs the package
             r = langgraph_agent(client, q["question"], q["evidence"], db, model=model)
         else:
-            r = agent(client, q["question"], q["evidence"], db, critic_rounds=CRITIC_ROUNDS[condition], model=model)
+            r = agent(client, q["question"], q["evidence"], db, critic_rounds=CRITIC_ROUNDS[condition], model=model, today=today)
         seconds = time.monotonic() - start
     except APIError as e:  # its message can name the account, and the rows and the logs of CI are public
         return row | {"status": "error", "error": f"{type(e).__name__}: {e.code}"}
@@ -154,12 +155,15 @@ def main() -> None:
     mode.add_argument("--langgraph", action="store_true", help="the same loop on LangGraph (condition explorer_langgraph)")
     p.add_argument("--no-hint", action="store_true", help="hide the BIRD hint; real users do not give one")
     p.add_argument("--table-notes", action="store_true", help="show our description of each table in the first message")
+    p.add_argument("--talk", action="store_true", help="the prompt of the web page: the agent also says how it read the question")
     p.add_argument("--model", help="model name on an OpenAI-compatible server; needs --base-url")
     p.add_argument("--base-url", help="address of that server, e.g. http://localhost:11434/v1 for Ollama")
     p.add_argument("--db-url", help="run on this database (e.g. PostgreSQL) instead of the BIRD SQLite files")
     p.add_argument("--max-wrong", type=int, metavar="N", help="end with an error if more than N answers are wrong; for CI")
     p.add_argument("--label", help="text added to the condition name in the rows (e.g. pg), so runs can be compared")
     a = p.parse_args()
+    if a.talk and (a.one_shot or a.langgraph):
+        p.error("--talk is only for the agent")
     if bool(a.model) != bool(a.base_url):
         p.error("--model and --base-url go together")
     # temperature 0, so that two runs of a local model can be compared
@@ -180,7 +184,7 @@ def main() -> None:
     done = load_done(out)
     condition = "one_shot_notes" if a.one_shot else "explorer_critic" if a.critic else \
         "explorer_langgraph" if a.langgraph else "explorer"
-    name = run_name(condition + ":no_hint" * a.no_hint + ":table_notes" * a.table_notes, model, a.label)
+    name = run_name(condition + ":no_hint" * a.no_hint + ":table_notes" * a.table_notes + ":talk" * a.talk, model, a.label)
     jobs = [q for q in questions if (q["question_id"], name) not in done]
     if a.table_notes:
         add_table_descriptions({q["db_id"]: database_for(q["db_id"], a.db_url) for q in questions})
@@ -189,7 +193,7 @@ def main() -> None:
 
     def work(q: dict) -> tuple[str, float]:
         db = restricted(q, folder) if "accept" in q else database_for(q["db_id"], a.db_url)
-        row = evaluate(client, q, condition, db, model)
+        row = evaluate(client, q, condition, db, model, date.today() if a.talk else None)
         row["condition"] = name
         with lock, out.open("a") as f:
             f.write(json.dumps(row) + "\n")
