@@ -1,0 +1,33 @@
+<database dialect="SQLite">
+table branches (4 rows)
+- branch_id: INTEGER; key
+- city_tax_rate: REAL; 4 different values
+- (1 closed columns)
+table car_classes (3 rows)
+- class_id: INTEGER; key
+- insurance_rate: REAL; 3 different values
+- (1 closed columns)
+table cars (90 rows)
+- car_id: INTEGER; key
+- class_id: INTEGER; key
+- sold: INTEGER; values: 0, 1
+- (1 closed columns)
+table damages (180 rows)
+- damage_id: INTEGER; key
+- rental_id: INTEGER; key
+- disputed: INTEGER; values: 0, 1
+- (1 closed columns)
+table rentals (2400 rows)
+- rental_id: INTEGER; key
+- branch_id: INTEGER; key
+- car_id: INTEGER; key
+- start_date: TEXT; format YYYY-MM-DD; 682 different values
+- days: INTEGER; values: 1, 10, 11, 12, 13, 14, 2, 3, 4, 5, 6, 7, 8, 9
+- daily_price: REAL; 2163 different values
+- state: TEXT; values: 'C', 'O', 'T'
+joins:
+- cars.class_id → car_classes.class_id
+- damages.rental_id → rentals.rental_id
+- rentals.car_id → cars.car_id
+- rentals.branch_id → branches.branch_id
+</database>

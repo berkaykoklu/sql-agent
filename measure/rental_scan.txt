@@ -1,0 +1,2 @@
+
+wrote measure/rental.json and measure/rental.review.md, $0.0107
