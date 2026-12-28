@@ -1,5 +1,6 @@
 """Runs against the BIRD PostgreSQL dump (scripts/pg_bird.sh, scripts/pg_roles.sql); skipped without PG_URL."""
 import os
+import re
 import time
 from urllib.parse import quote
 
@@ -138,11 +139,17 @@ def test_a_role_cannot_leave_its_grants(support, sql):
     assert support.run(sql).startswith("ERROR: permission denied")
 
 
-def test_a_question_leaves_nothing_in_the_session(pg, support):
-    # a setting or a lock that stays would break or block the questions of other users
-    pg.run("SELECT set_config('search_path', 'nowhere', false), pg_advisory_lock(42)")
+def test_a_question_leaves_nothing_in_the_session(pg):
+    # a setting that stays would break the questions of other users
+    assert pg.run("SELECT set_config('search_path', 'nowhere', false)") == "('nowhere',)"
     assert pg.run("SELECT count(*) FROM account") == "(4500,)"
-    assert support.run("SELECT pg_advisory_lock(42)") == "('',)"
+
+
+def test_users_of_one_role_do_not_see_each_others_queries(support):
+    with psycopg.connect(login("PG_URL_SUPPORT").replace("+psycopg", "")) as other:
+        other.execute("SELECT 'Jane Doe'")
+        assert support.run("SELECT count(*) > 1, string_agg(query, '') FROM pg_stat_activity"
+                           " WHERE usename = current_user") == "(True, '')"
 
 
 def test_a_question_sends_no_message_to_other_programs(pg):
@@ -189,3 +196,48 @@ def test_literals_reach_the_server_unchanged(pg):
 
 def test_tool_output_shows_plain_values(pg):
     assert pg.run("SELECT CAST(2.50 AS NUMERIC), DATE '2020-01-02'") == "(2.5, '2020-01-02')"
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT pg_read_file('/etc/passwd')",
+    "SELECT pg_ls_dir('/')",
+    "SELECT lo_import('/etc/passwd')",
+    "SELECT lo_export(1, '/tmp/copy')",
+    "SELECT lo_from_bytea(0, 'x')",
+    "SELECT rolpassword FROM pg_authid",
+    "SELECT pg_reload_conf()",
+    "SELECT pg_terminate_backend(pg_backend_pid())",
+    "SELECT pg_cancel_backend(pg_backend_pid())",
+    "SELECT pg_advisory_lock(g) FROM generate_series(1, 100000) g",  # without locks, no session can read a table
+    "SELECT pg_try_advisory_xact_lock_shared(1, 2)",
+    "SELECT pg_logical_emit_message(false, 'x', 'y')",  # writes to the disk of the server
+    "SELECT pg_create_physical_replication_slot('x', true)",
+    "SELECT set_config('transaction_read_only', 'off', true)",
+    "SELECT query_to_xml('DELETE FROM account', true, false, '')",
+    "SELECT 1 INTO TEMP copied",
+    "SELECT * FROM account FOR UPDATE",
+])
+def test_no_function_reaches_outside_the_tables(support, sql):
+    assert re.match(r"ERROR: (permission denied|cannot execute|.* is not allowed|.* must be set before)", support.run(sql))
+
+
+def test_a_role_cannot_fill_the_disk_with_temporary_files(support):
+    assert support.run("SELECT current_setting('temp_file_limit')") == "('1GB',)"
+    assert "permission denied" in support.run("SELECT set_config('temp_file_limit', '-1', true)")
+
+
+def test_a_superuser_is_refused():
+    # no grant limits a superuser: one SELECT can read the files of the server and the password hashes
+    with pytest.raises(QueryError, match="has rights on the server"):
+        Database(login("PG_ADMIN_URL"))
+
+
+@pytest.mark.parametrize("right", ["SUPERUSER", "REPLICATION"])  # replication reads the changes of every table
+def test_a_login_that_can_switch_to_such_a_role_is_refused(admin, right):
+    admin.execute(f"ALTER ROLE boss {right}; GRANT boss TO support WITH INHERIT FALSE")
+    with pytest.raises(QueryError, match="has rights on the server"):
+        Database(login("PG_URL_SUPPORT"))
+
+
+def test_big_rows_cannot_fill_the_memory(pg):
+    assert pg.run("SELECT repeat('a', 1000000) FROM generate_series(1, 20)").startswith("ERROR: the result is too big")
