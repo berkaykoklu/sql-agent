@@ -36,7 +36,7 @@ def main() -> None:
     for line in r.reading:
         print(line)
     print(f"The data that you can see has no answer. {r.no_answer}\n" if r.no_answer else f"{r.sql}\n{db.run(r.sql)}\n")
-    print(f"{r.input_tokens} in / {r.output_tokens} out tokens, ${r.cost:.5f}")
+    print(f"{r.input_tokens} in ({r.cached_tokens} from the cache) / {r.output_tokens} out tokens, ${r.cost:.5f}")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,10 @@ one shot answered 57.7% correctly (+7.3 points, 95% CI [+2.7, +12.0]).** The age
 and PostgreSQL (66.4% and 65.8% on the same 149 questions). A typical answer takes about 6 seconds and costs about
 $0.001.
 
+The costs in this README are too high. Until 28 December 2026, the program counted all input at the full price, but OpenAI
+gives 90% off for the input that it reads from its cache. In a new run of 50 questions, the cost was $0.0137, not about $0.05:
+about $0.0003 for one question. The accuracy numbers do not change.
+
 These scores use the hint that BIRD gives with each question. Real users give no hint. Without it, the agent answers
 55.4% of the development questions correctly, and one shot 48.4% (+7.1 points, 95% CI [+3.4, +10.7]). With the hint,
 the tools make no measurable difference when both prompts describe the columns. See

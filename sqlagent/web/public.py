@@ -16,7 +16,7 @@ from fastapi.security import HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt
 
 from sqlagent.db import Database
-from sqlagent.model import LUNA
+from sqlagent.model import LUNA, token_counts
 
 # In 992 measured questions, the longest one took 25 seconds and used 1,210 output tokens in all its calls together.
 MAX_SECONDS = 120  # for one question
@@ -138,5 +138,5 @@ class Question:
         if self._public.spend(self._role, 0) >= self._public.roles[self._role].usd_per_day:
             raise Refused("the daily limit is reached; come back tomorrow")
         response = self._client.chat.completions.create(**request, max_completion_tokens=MAX_OUTPUT_TOKENS)
-        self._public.spend(self._role, LUNA.cost(response.usage.prompt_tokens, response.usage.completion_tokens))
+        self._public.spend(self._role, LUNA.cost(*token_counts(response.usage)))
         return response

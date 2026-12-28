@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from sqlagent import critic
 from sqlagent.db import Database
-from sqlagent.model import LUNA, ModelConfig
+from sqlagent.model import LUNA, ModelConfig, token_counts
 
 _RULES = """<rules>
 - Return exactly the columns the question asks for, in the order the question mentions them.
@@ -150,6 +150,8 @@ class Result:
     steps: list[dict] = field(default_factory=list)
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_tokens: int = 0  # a part of the input
+    written_tokens: int = 0  # a part of the input
     exhausted: bool = False
     sql_before_critic: str | None = None
     critic: list[dict] = field(default_factory=list)
@@ -157,11 +159,11 @@ class Result:
 
     @property
     def cost(self) -> float:
-        return self.model.cost(self.input_tokens, self.output_tokens)
+        return self.model.cost(self.input_tokens, self.output_tokens, self.cached_tokens, self.written_tokens)
 
     def add_usage(self, resp) -> None:
-        self.input_tokens += resp.usage.prompt_tokens
-        self.output_tokens += resp.usage.completion_tokens
+        for name, n in zip(("input_tokens", "output_tokens", "cached_tokens", "written_tokens"), token_counts(resp.usage), strict=True):
+            setattr(self, name, getattr(self, name) + n)
 
 
 def extract_sql(text: str) -> str:

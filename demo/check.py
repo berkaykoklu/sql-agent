@@ -5,6 +5,7 @@
 import json
 import re
 import tempfile
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -49,6 +50,7 @@ def main() -> None:
         make(path)
         shop, full = Database.sqlite(path, load(FOLDER / "shop.json")), Database.sqlite(path)
         client = LUNA.client()
+        tokens: Counter = Counter()
         earlier: list[tuple[str, str]] = []
         for question, sql, dates in [(q, s, ()) for q, s in questions.items()] + CONVERSATION:
             in_talk = (question, sql, dates) in CONVERSATION
@@ -56,6 +58,7 @@ def main() -> None:
             if in_talk:
                 earlier.append((question, r.sql))
             cost += r.cost
+            tokens += Counter({"input": r.input_tokens, "cached": r.cached_tokens, "written": r.written_tokens, "output": r.output_tokens})
             try:
                 ok = right(shop.execute(r.sql), full.execute(sql)) if sql and r.sql else bool(r.no_answer) and sql is None
             except QueryError:
@@ -67,7 +70,7 @@ def main() -> None:
             ok = ok and all(day in r.reading[0] for day in dates)
             wrong += not ok
             print("ok   " if ok else "WRONG", question, "=>", r.no_answer or " ".join(r.sql.split()), "\n        ", " | ".join(r.reading))
-    print(f"{wrong} wrong, cost ${cost:.4f}")
+    print(f"{wrong} wrong, cost ${cost:.4f}, tokens {dict(tokens)}")
     if wrong > MAX_WRONG:
         raise SystemExit(1)
 

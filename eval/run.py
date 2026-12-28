@@ -105,6 +105,7 @@ def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig =
         "status": "ok", "correct": _correct(db, r.sql, accepted) if accepted else bool(r.no_answer),
         "sql": r.sql, "no_answer": r.no_answer, "steps": r.steps,
         "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
+        "cached_tokens": r.cached_tokens, "written_tokens": r.written_tokens,
         "cost": r.cost, "exhausted": r.exhausted, "seconds": round(seconds, 2),
     }
     if r.sql_before_critic is not None:
