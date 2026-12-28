@@ -169,6 +169,12 @@ an English question. The prompt had a Turkish example and a rule about Turkish. 
 
 - To write the same rule again without Turkish words was not enough: 1 of 64 answers was still in a different language.
 - Half of the questions came after a question in a different language. `scripts/check_language.py` runs this test (about $0.02).
+- The same prompt writes the SQL, so we ran mini-dev again: 52.8%, before 53.6%. There is no measurable difference: −0.8 points,
+  95% CI [−3.4, +1.8]. It fixed 20 answers and broke 24. It is one run for each side.
+
+```bash
+uv run python eval/report.py results_talk.jsonl results_language.jsonl --baseline explorer:no_hint:talk
+```
 
 ### Questions that the data cannot answer
 
