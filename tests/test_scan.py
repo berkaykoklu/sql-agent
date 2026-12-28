@@ -77,7 +77,7 @@ def test_names_in_two_languages(name, closed):
 
 def test_the_model_cannot_open_a_column(db):
     found = scan.facts(db)
-    answer = {"tables": {"clients": {"description": "one row\nper client", "open": ["salary"], "columns": {
+    answer = {"tables": {"clients": {"description": "one row\nper client; total = price * (1 + tax)", "open": ["salary"], "columns": {
         "salary": {"note": "x", "basis": "fact"}, "active": {"note": "1 = active", "basis": "guess"}, "region": {"note": "sales region", "basis": "fact"}}},
         "invented": {"description": "x"}, "orders": "wrong shape"}, "questions": ["?"]}
     result, guesses = scan.catalog(found, answer)
@@ -86,7 +86,7 @@ def test_the_model_cannot_open_a_column(db):
     assert "people" not in result["tables"] and "invented" not in result["tables"]
     clients = result["tables"]["clients"]
     assert clients["description"] == "one row per client" and clients["columns"] == {"region": "sales region"}
-    assert guesses == ["clients.active: 1 = active"]
+    assert guesses == ["clients: total = price * (1 + tax)", "clients.active: 1 = active"]
 
 
 @pytest.mark.parametrize("answer", [{}, {"tables": None}, {"tables": []}, {"tables": {"orders": {"columns": [1]}}}])

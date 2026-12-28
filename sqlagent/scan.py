@@ -213,7 +213,7 @@ needs to write correct queries, and the questions that only the company can answ
 - A note of a column says what the name does not say: the meaning of each code, the unit, the format, which rows it closes out of a
   calculation, and where a rate or price that another table needs is stored. Write no note when the name says it all.
 - "fact": the structure or the values show it. "guess": it is your reading of a name or of a code. When you are not sure, it is a guess.
-- Give the formula of an amount that needs columns of more than one table, in the description of the table that holds the lines.
+- Write no formula in a description. If an amount can be calculated in more than one way, ask.
 - A description or a note has 250 characters at most.
 - Never write that something is a rule of the company. If a number can be calculated in two ways (with or without tax, with or without
   returns), put it in "questions".
@@ -257,7 +257,11 @@ def catalog(found: dict[str, dict[str, Column]], reply: dict) -> tuple[dict, lis
         if not is_open:
             continue
         note = _dict(notes.get(t))
-        entry: dict = {"description": _clean(note.get("description") or ""), "columns": {}, "open": is_open}
+        # one sentence says what a row is; the model hid assumed formulas in the rest
+        first, *rest = re.split(r"(?<=[.;])\s+", _clean(note.get("description") or ""), maxsplit=1)
+        if rest:
+            guesses.append(f"{t}: {rest[0]}")
+        entry: dict = {"description": first.rstrip(";"), "columns": {}, "open": is_open}
         described = _dict(note.get("columns"))
         for c in is_open:
             if columns[c].scale:  # a fact of our code, also when the model says nothing
