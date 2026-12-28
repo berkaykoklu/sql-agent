@@ -14,22 +14,18 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Install
-        run: uv sync --locked
-      - name: Two invented companies, old and new rules
+      - name: Install and get BIRD mini-dev
         run: |
-          mkdir -p measure
-          git worktree add ../old HEAD
-          git show origin/main:sqlagent/agent.py > ../old/sqlagent/agent.py
-          (cd ../old && uv sync --locked -q)
-          run() {
-            PYTHONPATH=. uv run --locked python scripts/check_notes.py --repeat 4 --out "$GITHUB_WORKSPACE/measure/notes_$1.jsonl" > "$GITHUB_WORKSPACE/measure/notes_$1.txt"
-            [ $1 = old ] || PYTHONPATH=. uv run --locked python eval/firma/run.py --repeat 3 --out "$GITHUB_WORKSPACE/measure/firma_$1.jsonl" > "$GITHUB_WORKSPACE/measure/firma_$1.txt"
-          }
-          (cd ../old && run old) & run new; wait
+          uv sync --locked
+          mkdir -p data
+          curl -sSfL --retry 3 -o data/minidev.zip https://bird-bench.oss-cn-beijing.aliyuncs.com/minidev.zip
+          echo "cc48ba16838204e4e214512030cb572eeb5f7bcdd999bae4b9b6ff12ec13b92f  data/minidev.zip" | sha256sum -c
+          unzip -q data/minidev.zip 'minidev/MINIDEV/*' -d data/
+      - name: 498 questions without the hint
+        # the second try repeats only the questions with an API error
+        run: |
+          for i in 1 2; do uv run --locked python eval/run.py --no-hint --talk --label notes --out results_notes.jsonl; done
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
       - name: Keep the result
@@ -37,6 +33,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add measure
+          git add results_notes.jsonl
           git commit -m "Result of the measurement"
           git push
