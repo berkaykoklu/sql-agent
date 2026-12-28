@@ -86,3 +86,10 @@ All results on BIRD are for English questions. People also ask in Turkish.
 - [x] Run the agent without the hint and compare it with `results_similar.jsonl` on the same questions.
       Result: −3.2 points, 95% CI [−6.5, 0.0]. Where the translation changed a value of the data: −10.3 points [−16.9, −3.7]. See the README.
 - [ ] Help the agent when the person says a value in another language than the data ("Almanya" for `Germany`).
+
+## 10. Test on a company database in Turkish
+
+- [x] Make an invented Turkish company with business rules, and 60 questions with reference queries: `eval/firma`.
+- [x] Run the 60 questions three times and write the result in the README: 162 of 180. Read each wrong answer.
+- [ ] Two errors come again and again: cancelled invoices are counted, and one VAT rate is used for all products. Find a general correction
+      (not one for this company) and measure it on mini-dev too.

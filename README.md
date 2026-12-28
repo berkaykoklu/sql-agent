@@ -222,6 +222,37 @@ reference queries are the same, in English. One run for each language, without t
 uv run python eval/report.py results_similar.jsonl results_turkish.jsonl --baseline explorer:no_hint:talk:similar
 ```
 
+### A Turkish company that no model saw before
+
+BIRD is in English and public, so a model can know its questions. `eval/firma` is our own test: an invented Turkish wholesaler with
+8 tables (branches, staff, customers, products, invoices, invoice lines, payments, targets), 8,123 invoices and 60 Turkish questions.
+
+- 16 simple, 20 moderate and 16 challenging questions, and 8 questions that the data cannot answer.
+- The rules are those of a real company: returns and cancelled invoices, three currencies, VAT, discounts, due dates and part payments.
+  The table descriptions give each rule, as a company would.
+- 24 questions also have queries with a usual mistake, for example cancelled invoices in the sales. A test makes sure that each of
+  these gets a different result. Another test makes sure that no "top 5" ends in a tie.
+- One author wrote the data, the descriptions and the questions, so they agree more than in a real company. With 60 questions, the
+  accuracy can be wrong by about ±12 points.
+- `eval/firma/run.py` runs the questions (about $0.03).
+
+| Kind | Right answers in three runs |
+|---|---|
+| simple | 42 of 48 |
+| moderate | 60 of 60 |
+| challenging | 39 of 48 |
+| the data has no answer | 21 of 24 |
+| **all** | **162 of 180 (90%)** |
+
+The three runs had 55, 55 and 52 right answers of 60. We read the 18 wrong answers:
+
+- 7 count cancelled invoices, although the column description says that they do not count. Six of these are in simple questions.
+- 6 use one VAT rate of 20% for all products. The rate is in `stok.kdv_orani` (1, 10 or 20). The user sees no sign of this error.
+- 3 answer another question when the data has no answer: for example the sum of the sales for "how much rice is in the warehouse?".
+- 1 uses integer division, so each discount is 0%. 1 has an error in the SQL.
+
+We changed nothing after we read these answers. After a change for one of these errors, this set shows progress only: it is no longer unseen.
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`
