@@ -626,7 +626,8 @@ uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db
 ```
 
 1. Our own code reads the first 10,000 rows of each table on your computer. It closes each column that looks sensitive: by its name (in
-   English and Turkish), by its values (email, phone, IBAN, long numbers), and as a copy of such a column. Free text and names stay closed too.
+   English and Turkish), by its values (email, phone, IBAN, long numbers), and as a copy of such a column. Free text and names stay closed too. It sends the values of a column only if they are
+   very short, or if the name of the column says that they are codes, such as `status` or `durum`.
 2. The program shows the full text for the larger model (`gpt-6.2-sol`), and asks you before it sends the text. The text has the table
    names, the open columns, their types, and the values of codes such as `S` and `R`. It has no rows and no name of a closed column.
 3. The model writes the notes, says which notes are a guess, and asks 10 questions at most. It cannot open a column.
@@ -638,7 +639,8 @@ uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db
 ```
 
 - The scan of 8 tables cost $0.02. After it, the model that answers the questions is the same small one.
-- The code cannot know every secret. `x7` can hold a salary, and a first name can look like a code. So read the text before you agree.
+- The code cannot know every secret. `x7` can hold a salary, a short first name can look like a code, and the name of a table or a column
+  can be a secret itself. So read the text before you agree.
 - The PostgreSQL grants for the login of the agent are at the end of the review page. Scan with a login that can read more.
 
 To send no row to the model provider at all, add `"rows": "hidden"`. The scanner does this in its first catalog.
@@ -647,11 +649,14 @@ To send no row to the model provider at all, add `"rows": "hidden"`. The scanner
 {"rows": "hidden", "tables": {"invoices": {"open": ["invoice_id", "date", "kind", "amount"], "values": ["kind"]}}}
 ```
 
-- The person sees the full result. The model gets only its shape: "2 to 20 rows. Columns: city (text); total (number)".
+- The person sees the full result. The model gets only its shape: "2 to 20 rows. Columns: city; total".
 - The model sees the values of a column only if a `values` list names it. Use this for codes, such as `S` and `R`.
+  The scanner writes `"values": {"kind": ["S", "R"]}`: then the model sees only these values, and no value that comes later.
 - For another column, the model can search for a word of the question. The answer is only yes or no.
 - An error of the database can repeat a value, so the model gets only the errors that the SQL text itself causes.
 - There is no sentence above the result, because the model writes it from the rows.
+- **It keeps values out in normal use. It does not stop a hostile model.** Each query says "0 rows" or "1 row", so many queries together
+  can spell a value. A text in the data can also ask the model to do this.
 - What still goes to the provider: the question, the names and types of the open columns, the number of rows of each table, and the yes or
   no of each search. If the question holds a name, the provider gets this name.
 - The Turkish wholesaler, three runs: 164 of 180 right with hidden rows, 168 with visible rows. −2.2 points, 95% CI [−7.2, +2.2].

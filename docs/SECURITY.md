@@ -70,6 +70,10 @@ Public mode (`sqlagent-web --public`) adds these:
 - **An error can name a closed column on PostgreSQL**, for example in a wrong `GROUP BY`. It holds no value.
 - **With `private` alone, copies are not covered.** A view or a generated column can show a private value under another name.
   With `open` lists, a copy is closed, because no list names it.
+- **Hidden rows do not stop a hostile model.** With `"rows": "hidden"`, each query still says "0 rows", "1 row" or more. A model that
+  wants to can ask many questions of this kind and spell a value. In normal use, no value leaves.
+- **A scan can miss a secret.** Our code knows many names and forms of sensitive data, not all. The name of a table can be a secret too.
+  A person must read the text before it goes to the model.
 - **An open column can hold a secret.** A note can contain a salary. Two open numbers can give a closed one: sales and profit give
   the cost. The program cannot find this.
 - **The order of rows can leak.** If an index contains a private column, rows without `ORDER BY` can come in the order of its
