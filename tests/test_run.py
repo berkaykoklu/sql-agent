@@ -8,7 +8,7 @@ from zipfile import ZipFile
 import pytest
 from openai import APIError
 
-from eval.run import evaluate, load_done, main, restricted, run_name, sample_by_difficulty
+from eval.run import add_table_descriptions, evaluate, load_done, main, restricted, run_name, sample_by_difficulty
 from sqlagent import db as dbmod
 from sqlagent.model import LUNA, ModelConfig
 
@@ -283,3 +283,17 @@ def test_the_gate_has_its_databases_and_each_query_gives_rows(tmp_path, monkeypa
     for q in questions:
         db = restricted(q, tmp_path) if "accept" in q else dbmod.bird(q["db_id"])
         assert all(db.execute(sql) for sql in q.get("accept", [q.get("SQL")])), q["question_id"]
+
+
+def test_table_descriptions_reach_the_first_message(database, monkeypatch):
+    names = {t: f"about {t}" for t in ("Items", "order lines", "regions", "schools")}
+    database.catalog["tables"] |= {t: {"columns": {}} for t in names if t != "Items"}
+    monkeypatch.setattr("eval.run.json.loads", lambda text: {"shop": names})
+    add_table_descriptions({"shop": database})
+    assert "items (6 rows) — about Items\n" in database.overview() and "— about regions" in database.overview()
+
+
+def test_every_description_is_for_one_table_of_the_benchmark():
+    notes = json.loads((Path("eval") / "table_descriptions.json").read_text())
+    assert len(notes) == 11 and sum(map(len, notes.values())) == 75
+    assert all(0 < len(text) < 200 and "\n" not in text for tables in notes.values() for text in tables.values())

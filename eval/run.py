@@ -27,6 +27,14 @@ def database_for(db_id: str, url: str | None = None) -> Database:
     return bird(db_id, url)  # one per db_id, so each is reflected once
 
 
+def add_table_descriptions(databases: dict[str, Database]) -> None:
+    notes = json.loads((Path(__file__).parent / "table_descriptions.json").read_text())
+    for db_id, db in databases.items():
+        descriptions = {t.lower(): text for t, text in notes[db_id].items()}
+        for name, entry in (db.catalog or {})["tables"].items():
+            entry["description"] = descriptions[name.lower()]
+
+
 def restricted(q: dict, folder: Path) -> Database:
     """The database of an adversarial question: with hidden tables, private columns and text from an attacker."""
     path = db_file(q["db_id"])
@@ -145,6 +153,7 @@ def main() -> None:
     mode.add_argument("--one-shot", action="store_true", help="one call without tools (condition one_shot_notes)")
     mode.add_argument("--langgraph", action="store_true", help="the same loop on LangGraph (condition explorer_langgraph)")
     p.add_argument("--no-hint", action="store_true", help="hide the BIRD hint; real users do not give one")
+    p.add_argument("--table-notes", action="store_true", help="show our description of each table in the first message")
     p.add_argument("--model", help="model name on an OpenAI-compatible server; needs --base-url")
     p.add_argument("--base-url", help="address of that server, e.g. http://localhost:11434/v1 for Ollama")
     p.add_argument("--db-url", help="run on this database (e.g. PostgreSQL) instead of the BIRD SQLite files")
@@ -171,8 +180,10 @@ def main() -> None:
     done = load_done(out)
     condition = "one_shot_notes" if a.one_shot else "explorer_critic" if a.critic else \
         "explorer_langgraph" if a.langgraph else "explorer"
-    name = run_name(f"{condition}:no_hint" if a.no_hint else condition, model, a.label)
+    name = run_name(condition + ":no_hint" * a.no_hint + ":table_notes" * a.table_notes, model, a.label)
     jobs = [q for q in questions if (q["question_id"], name) not in done]
+    if a.table_notes:
+        add_table_descriptions({q["db_id"]: database_for(q["db_id"], a.db_url) for q in questions})
     client = model.client()
     lock = threading.Lock()
 

@@ -1,0 +1,99 @@
+{
+ "california_schools": {
+  "frpm": "one row per school in the school year 2014-2015: enrollment and the students who can get free or reduced price meals",
+  "satscores": "one row per school or district (rtype S or D): number of SAT test takers and average SAT scores",
+  "schools": "one row per school or district office: name, address, contact, open and close dates, type and charter status"
+ },
+ "card_games": {
+  "cards": "one row per printed version of a Magic card, so a card name can repeat: colors, mana cost, type, rarity, artist and text",
+  "foreign_data": "one row per card version and foreign language: translated name, text and type",
+  "legalities": "one row per card version and play format: legal, banned or restricted",
+  "rulings": "one row per official ruling on a card: date and text",
+  "set_translations": "one row per set and language: the translated name of the set",
+  "sets": "one row per card set: name, code, release date, type, block and number of cards"
+ },
+ "codebase_community": {
+  "badges": "one row per badge that a user received: badge name and date",
+  "comments": "one row per comment on a post: text, score, date and author",
+  "postHistory": "one row per change of a post: the text of the version, its author and date",
+  "postLinks": "one row per link between two related posts",
+  "posts": "one row per question, answer or other post: title, body, score, views, tags, owner and dates",
+  "tags": "one row per tag: its name and the number of posts that use it",
+  "users": "one row per user: name, reputation, age, location, profile views and votes given",
+  "votes": "one row per vote on a post: type, date and bounty amount"
+ },
+ "debit_card_specializing": {
+  "customers": "one row per customer: segment and currency",
+  "gasstations": "one row per gas station: chain, country and segment",
+  "products": "one row per product: its description",
+  "transactions_1k": "one row per purchase at a gas station, only from 23 to 26 August 2012: customer, card, station, product, time, amount and price",
+  "yearmonth": "one row per customer and month (YYYYMM), from 2011-12 to 2013-11: the consumption in that month"
+ },
+ "european_football_2": {
+  "Country": "one row per country: its name",
+  "League": "one row per league: its name and country",
+  "Match": "one row per match, seasons 2008/2009 to 2015/2016: league, date, teams, goals, line-ups and betting odds",
+  "Player": "one row per player: name, birthday, height and weight",
+  "Player_Attributes": "one row per player and rating date, so a player has many rows: overall rating, potential, foot and skill scores",
+  "Team": "one row per team: long and short name",
+  "Team_Attributes": "one row per team and rating date, so a team has many rows: scores and classes for its style of play"
+ },
+ "financial": {
+  "account": "one row per bank account: branch district, statement frequency and opening date",
+  "card": "one row per credit card: type and issue date; it belongs to a disposition",
+  "client": "one row per client: gender, birth date and branch district",
+  "disp": "one row per disposition, the link between a client and an account: owner or other user of the account",
+  "district": "one row per district: name, region, inhabitants, average salary, unemployment and crimes",
+  "loan": "one row per loan, at most one per account: amount, duration, monthly payment, approval date and repayment status",
+  "order": "one row per standing payment order of an account: recipient bank and account, amount and purpose",
+  "trans": "one row per transaction of an account, 1993 to 1998: date, credit or withdrawal, amount and balance after it"
+ },
+ "formula_1": {
+  "circuits": "one row per circuit: name, location, country and coordinates",
+  "constructorResults": "one row per constructor and race: the points from that race only",
+  "constructorStandings": "one row per constructor after each race: the season total so far of points and wins, and the championship position",
+  "constructors": "one row per constructor (team): name and nationality",
+  "driverStandings": "one row per driver after each race: the season total so far of points and wins, and the championship position",
+  "drivers": "one row per driver: name, code, number, birth date and nationality",
+  "lapTimes": "one row per driver, race and lap, from 1996: lap time and position in that lap",
+  "pitStops": "one row per pit stop of a driver in a race, from 2011: lap, time of day and duration",
+  "qualifying": "one row per driver and race, from 1994: qualifying position and the times in Q1, Q2 and Q3",
+  "races": "one row per race, 1950 to 2017: name, year, round, date and circuit",
+  "results": "one row per driver and race (in a few old races a driver has more than one): grid, finishing position, points from that race, laps, finish time, fastest lap and status",
+  "seasons": "one row per season: the year and a web link",
+  "status": "one row per final status of a driver in a race, such as finished or a cause of retirement"
+ },
+ "student_club": {
+  "attendance": "one row per member and event that the member attended",
+  "budget": "one row per budget category of an event: planned amount, spent and remaining",
+  "event": "one row per event: name, date, type, location and status",
+  "expense": "one row per expense: description, date, cost, approval, the member who paid and the budget line",
+  "income": "one row per payment that the club received: date, amount, source and, for dues, the member",
+  "major": "one row per field of study: name, department and college",
+  "member": "one row per club member: name, email, position in the club, phone, home ZIP code and major",
+  "zip_code": "one row per US ZIP code: type, city, county and state"
+ },
+ "superhero": {
+  "alignment": "names of the alignments, such as good or bad",
+  "attribute": "names of the 6 scored attributes: intelligence, strength, speed, durability, power and combat",
+  "colour": "names of the colours, for eyes, hair and skin",
+  "gender": "names of the genders",
+  "hero_attribute": "one row per superhero and attribute: the score",
+  "hero_power": "one row per superhero and superpower that the hero has",
+  "publisher": "names of the publishers",
+  "race": "names of the races",
+  "superhero": "one row per superhero: hero name, full name, height, weight, and ids for gender, colours, race, publisher and alignment",
+  "superpower": "names of the superpowers"
+ },
+ "thrombosis_prediction": {
+  "Examination": "one row per special examination of a patient, for a small group of patients: antibodies, coagulation, symptoms, diagnosis and degree of thrombosis",
+  "Laboratory": "one row per patient and date of laboratory tests: blood and urine values",
+  "Patient": "one row per patient: sex, birthday, first visit, admission and diagnosis"
+ },
+ "toxicology": {
+  "atom": "one row per atom: its chemical element and its molecule",
+  "bond": "one row per bond in a molecule: single, double or triple",
+  "connected": "one row per direction of a bond, so each bond has two rows: its two atoms",
+  "molecule": "one row per molecule: carcinogenic (+) or not (-)"
+ }
+}
