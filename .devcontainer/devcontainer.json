@@ -1,0 +1,9 @@
+{
+  "name": "sql-agent demo",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "pip install --quiet uv==0.11.32 && uv sync --locked --no-dev",
+  "postAttachCommand": "uv run --no-dev python demo/serve.py",
+  "forwardPorts": [8000],
+  "portsAttributes": {"8000": {"label": "sql-agent", "onAutoForward": "openBrowser"}},
+  "secrets": {"OPENAI_API_KEY": {"description": "Your OpenAI key. The demo uses at most $0.50 in one day."}}
+}

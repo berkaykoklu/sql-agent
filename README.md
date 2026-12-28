@@ -339,6 +339,17 @@ docker run --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.
 `demo/` has an invented online shop: 1,200 customers, 6,000 orders and their returns. A random generator made all rows, so it
 has no personal data. The names and the email addresses of the customers are private columns, to show how the program hides them.
 
+On your computer, without a login:
+
+```bash
+uv run --env-file .env python demo/serve.py
+```
+
+In the browser, without an installation: [open it in GitHub Codespaces](https://codespaces.new/berkaykoklu/sql-agent). GitHub asks
+for your `OPENAI_API_KEY`. The page opens when the server is ready. Only you can open it. The demo stops at $0.50 in one day.
+
+In Docker, as a server with a login:
+
 ```bash
 python3 demo/make_demo.py
 export DEMO_KEY=$(openssl rand -hex 32); echo "$DEMO_KEY"

@@ -9,6 +9,7 @@ from test_agent import FakeClient, reply
 
 from demo.check import right
 from demo.make_demo import make
+from demo.serve import demo_app
 from sqlagent.web import create_app
 from sqlagent.web.public import Public
 
@@ -75,3 +76,12 @@ def test_each_reference_query_has_one_clear_answer(shop, sql):
 ])
 def test_the_check_of_the_demo_accepts_more_columns_but_not_more_rows(rows, expected, ok):
     assert right(rows, expected) == ok
+
+
+def test_the_demo_for_one_person_needs_no_login_but_refuses_other_host_names(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEMO_KEY", "")
+    client = TestClient(demo_app(lambda: FakeClient([reply("<sql>SELECT count(*) FROM orders</sql>")]), tmp_path / "data" / "demo"))
+    for host, status in (("127.0.0.1:8000", 200), ("name-8000.app.github.dev", 200), ("evil.example", 400)):
+        assert client.get("/api/sources", headers={"host": host}).status_code == status
+    answer = client.post("/api/ask", json={"session": "shop", "q": "How many?"}, headers={"host": "localhost"})
+    assert "6000" in answer.text
