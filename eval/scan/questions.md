@@ -1,0 +1,20 @@
+- [ ] Net satışa fatura.tur ve fatura.iptal hangi değer ve işaretlerle girer?
+- [ ] Net satış KDV dahil mi raporlanır; fatura_satir.birim_fiyat bu hesapta KDV dahil mi kabul edilir?
+- [ ] Açık alacağa fatura.tur ve fatura.iptal hangi değer ve işaretlerle girer?
+- [ ] Açık alacakta tahsilat.tutar, faturanın KDV dahil tutarından mı düşülür?
+- [ ] Açık alacak raporunda tahsilat.tarih rapor tarihinden sonraysa tahsilat dışlanır mı?
+- [ ] tahsilat.tutar TL cinsinden mi, fatura.doviz cinsinden mi?
+- [ ] fatura.doviz TL değilse TL'ye çevirmek için tutar fatura.kur ile çarpılır mı, bölünür mü?
+- [ ] Geçmiş faturalarda fatura_satir.stok_id için stok.kdv_orani mı kullanılmalı, işlem tarihindeki oran mı?
+- [ ] hedef.hedef_tutar hangi para birimindedir?
+- [ ] hedef.donem için gerçekleşen satış hangi tarih alanına göre gruplanır: fatura.tarih, fatura.vade_tarihi veya tahsilat.tarih?
+- [ ] Which rentals.state codes count toward rental sales?
+- [ ] Should reported rental sales include tax calculated using branches.city_tax_rate?
+- [ ] Does rentals.daily_price already include city tax?
+- [ ] Does rentals.daily_price already include insurance?
+- [ ] What unit is car_classes.insurance_rate stored in: fraction, percent, or currency per day?
+- [ ] Is branches.city_tax_rate stored as a fraction or a percent?
+- [ ] Which charges are taxable at branches.city_tax_rate?
+- [ ] Should charges from damages linked by damages.rental_id count toward rental sales?
+- [ ] Which damages.disputed codes count toward damage revenue?
+- [ ] Should cars.sold affect whether past rentals for that car count toward sales?
