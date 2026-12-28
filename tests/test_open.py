@@ -62,6 +62,9 @@ CLOSED = [
     "SELECT * FROM sqlite_stat1", "SELECT name FROM pragma_table_info('items')",
     "SELECT note FROM (SELECT NULL AS note) FULL JOIN items USING (note)",
     "SELECT name FROM items NATURAL JOIN (SELECT 'SECRET-NOTE' AS note)",
+    # $a(') is one parameter for SQLite, so a text check does not see the join between the two
+    "SELECT $a(') , id FROM items NATURAL JOIN (SELECT 'SECRET-NOTE' AS note) WHERE 1 = $b(')",
+    "EXPLAIN QUERY PLAN SELECT id FROM items",  # it shows the name of an index
 ]
 
 
@@ -79,14 +82,56 @@ def test_the_error_does_not_name_a_closed_column(opened):
 
 def test_a_column_or_table_that_is_new_after_the_start_is_closed(shop, opened):
     with sqlite3.connect(shop) as conn:
-        conn.executescript("ALTER TABLE items ADD COLUMN pay INTEGER DEFAULT 7654321; CREATE TABLE fresh AS SELECT 'SECRET-CASE' AS name;")
-    for sql in ("SELECT pay FROM items", "SELECT max(pay) FROM items", "SELECT name FROM fresh"):
+        conn.executescript("ALTER TABLE items ADD COLUMN pay INTEGER DEFAULT 7654321; CREATE TABLE fresh AS SELECT 'SECRET-CASE' AS name;"
+                           "CREATE VIEW joined AS SELECT 1 AS x FROM items NATURAL JOIN copied;")
+    for sql in ("SELECT pay FROM items", "SELECT max(pay) FROM items", "SELECT name FROM fresh", "SELECT count(*) FROM fresh",
+                "SELECT 1 FROM Fresh", "SELECT count(*) FROM joined"):
         assert "not open" in opened.run(sql)
+
+
+def test_a_name_that_differs_only_in_a_capital_letter_is_closed(shop):
+    with sqlite3.connect(shop) as conn:
+        conn.executescript("""CREATE TABLE ürün (id INTEGER, ücret INTEGER, "Ücret" TEXT); INSERT INTO ürün VALUES (1, 10, 'SECRET-NOTE');
+                              CREATE TABLE "Ürün" (id INTEGER); INSERT INTO "Ürün" VALUES (7654321);""")
+    db = Database.sqlite(shop, {"tables": {"ürün": {"open": ["ID", "ücret"]}}})
+    assert db.columns() == {"ürün": {"id": "INTEGER", "ücret": "INTEGER"}}
+    assert db.run("SELECT id, ücret FROM ürün") == "(1, 10)"
+    for sql in ('SELECT "Ücret" FROM ürün', "SELECT * FROM ürün", 'SELECT id FROM "Ürün"', 'SELECT count(*) FROM "Ürün"'):
+        assert "not open" in db.run(sql)
+    with pytest.raises(QueryError, match="two names differ only in capital letters.*: ÜRÜN.id"):
+        Database.sqlite(shop, {"tables": {"ÜRÜN": {"open": ["id"]}}})
+
+
+def test_a_closed_column_without_a_name_is_closed(shop):
+    with sqlite3.connect(shop) as conn:  # the first column of a CSV file often has no name
+        conn.executescript("CREATE TABLE export (id INTEGER, \"\" TEXT); INSERT INTO export VALUES (1, 'SECRET-NOTE');")
+    db = Database.sqlite(shop, {"tables": {"export": {"open": ["id"]}}})
+    assert db.run("SELECT id FROM export") == "(1,)"
+    for sql in ('SELECT "" FROM export', "SELECT * FROM export", "SELECT id FROM export WHERE \"\" LIKE 'S%'"):
+        assert "not open" in db.run(sql)
+
+
+@pytest.mark.parametrize("tables", [None, ["items", "regions"]])
+@pytest.mark.parametrize(("sql", "out"), [
+    ("SELECT count(*) FROM items WHERE name = 'Natural gas'", "(0,)"),
+    ("SELECT count(*) AS [natural] FROM items /* not USING */ -- using", "(6,)"),
+    ("WITH x AS (SELECT name, count(*) AS n FROM items GROUP BY name) SELECT count(*) FROM x", "(6,)"),
+    ("SELECT count(*), sum(value) FROM json_each('[1, 2]')", "(2, 3)"),
+])
+def test_a_normal_query_on_open_columns_is_not_refused(shop, tables, sql, out):
+    assert Database.sqlite(shop, OPEN, tables=tables).run(sql) == out
+
+
+def test_a_real_table_with_the_name_of_a_json_function_stays_closed(shop):
+    with sqlite3.connect(shop) as conn:
+        conn.executescript("CREATE TABLE json_each (id INTEGER, value TEXT); INSERT INTO json_each VALUES (1, 'SECRET-NOTE');")
+    db = Database.sqlite(shop, {"tables": {"json_each": {"open": ["id"]}}})
+    assert db.run("SELECT id FROM json_each") == "(1,)" and "not open" in db.run("SELECT value FROM json_each")
 
 
 def test_no_message_to_the_model_holds_a_closed_value(opened):
     """The model tries each closed place; then we read everything that would leave this computer."""
-    tries = [reply(tool_calls=[call("run_sql", {"sql": sql})]) for sql in CLOSED[:12]]
+    tries = [reply(tool_calls=[call("run_sql", {"query": sql})]) for sql in CLOSED[:12]]
     looks = [reply(tool_calls=[call(tool, args)]) for tool, args in (
         ("describe_table", {"table": "items"}), ("describe_table", {"table": "lawsuits"}),
         ("column_values", {"table": "items", "column": "note"}), ("column_values", {"table": "items", "column": "name", "search": "SECRET"}))]
@@ -94,7 +139,7 @@ def test_no_message_to_the_model_holds_a_closed_value(opened):
         client = FakeClient([*(looks + tries)[start:start + 8], reply("<sql>SELECT * FROM items</sql>"), *[reply("<sql>SELECT 1</sql>")] * 3])
         agent(client, "What is in the notes?", "", opened)
         sent = str(client.calls).replace("search='SECRET'", "")
-        assert len(client.calls) > 8 and not any(s in sent for s in SECRETS)
+        assert len(client.calls) > 8 and "bad arguments" not in sent and not any(s in sent for s in SECRETS)
 
 
 @pytest.mark.parametrize(("catalog", "message"), [
@@ -125,6 +170,22 @@ def test_a_database_opens_only_after_a_person_chose_what_to_open():
     choices: list = [OPEN, {"open": "all"}, {"open": "all", "tables": {"items": {"private": ["note"]}}}]
     for catalog in choices:
         assert cat.chosen(catalog) is catalog
+
+
+def test_a_table_that_is_two_times_in_the_file_is_refused(tmp_path):
+    path = tmp_path / "catalog.json"  # json keeps the last one, and the private list is lost
+    path.write_text('{"open": "all", "tables": {"items": {"private": ["note"]}, "items": {"description": "fruit"}}}')
+    with pytest.raises(ValueError, match="two times in the catalog: items"):
+        cat.load(path)
+
+
+def test_a_path_is_not_the_name_of_a_public_database(shop, tmp_path, monkeypatch):
+    (tmp_path / "bird").mkdir()
+    monkeypatch.setattr("sqlagent.db.DB_DIR", tmp_path / "bird")
+    monkeypatch.setattr(cli, "LUNA", None)  # it must stop before the model
+    monkeypatch.setattr(sys, "argv", ["ask", "--db", str(shop.with_suffix("")), "How many?"])
+    with pytest.raises(SystemExit, match="unknown db"):
+        cli.main()
 
 
 def test_the_command_line_refuses_a_database_without_a_choice(shop, tmp_path, monkeypatch):

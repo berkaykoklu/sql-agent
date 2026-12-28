@@ -83,7 +83,7 @@ def test_the_model_cannot_open_a_column(db):
     result, guesses = scan.catalog(found, answer)
     opened = open_columns(result)
     assert opened is not None and {c for t, c in opened if t == "clients"} == {"client_id", "region", "active", "joined"}
-    assert result["rows"] == "hidden" and result["tables"]["clients"]["values"] == ["region", "active"]
+    assert result["rows"] == "hidden" and result["tables"]["clients"]["values"] == {"region": ["north", "south"], "active": [0, 1]}
     assert "people" not in result["tables"] and "invented" not in result["tables"]
     clients = result["tables"]["clients"]
     assert clients["description"] == "one row per client" and clients["columns"] == {"region": "sales region"}
@@ -151,3 +151,44 @@ def test_our_code_says_if_a_rate_is_a_percent_or_a_part(name, values, scale):
     assert scale in found.scale and bool(found.scale) == bool(scale)
     result, _ = scan.catalog({"t": {name: found}}, {})
     assert result["tables"].get("t", {"columns": {}})["columns"] == ({name: found.scale} if scale else {})
+
+
+@pytest.mark.parametrize("name", ["MAASI", "NETMAAS", "maaslar", "salaries", "KIMLIGI", "telefonu", "SOYADI", "VERGI_NUMARASI", "vergi_no", "mezhep", "sendika_uyesi",
+                                  "marital_status", "plaka", "cep"])
+def test_names_with_an_ending_or_a_special_category(name):
+    assert scan.sensitive_name(name)
+
+
+@pytest.mark.parametrize("name", ["primary_type", "kargo", "kanal", "para_birimi", "stok_adi", "Enrollment (Ages 5-17)", "miktar", "vade_tarihi", "tanim"])
+def test_normal_names_stay_open(name):
+    assert not scan.sensitive_name(name)
+
+
+@pytest.mark.parametrize(("name", "values", "sent"), [
+    ("satici", ["AHMET ÖRNEK", "AYŞE DENEME"], False), ("created_by", ["ayse.deneme", "ali.ornek"], False), ("sofor", ["Hasan", "Osman"], False),
+    ("firma", ["ACME", "GLOBEX"], False), ("brut", [45000, 52000], False), ("cep2", ["5321234567", "5339876543"], False), ("host", ["10.20.30.40", "10.20.30.41"], False),
+    ("yontem", ["Nakit", "Havale"], True), ("order_status", ["shipped", "open"], True), ("x", ["S", "I"], True), ("para", ["TRY", "USD"], True), ("pasif", [0, 1], True),
+    ("kdv_orani", [1, 10, 20], True), ("ok", ["true", "false"], True)])
+def test_only_harmless_values_leave_this_computer(name, values, sent):
+    found = scan.look(name, "", False, values * 20)
+    assert bool(found.codes) is sent
+
+
+def test_a_copy_is_closed_also_with_few_values_but_not_by_chance():
+    def column(why="", codes=()):
+        return scan.Column("", closed=why, codes=list(codes))
+    pay, cost = [41000, 45500, 52300, 61000, 78900, 99100] * 9, [i * 7 % 499 + 2 for i in range(498)]
+    rows = {("t", "maas"): pay, ("t", "seviye"): pay, ("u", "maliyet"): cost, ("u", "kopya"): cost, ("s", "miktar"): [i % 100 + 2 for i in range(498)]}
+    found = {"t": {"maas": column("pay"), "seviye": column(codes=pay[:6])}, "u": {"maliyet": column("cost"), "kopya": column()}, "s": {"miktar": column()}}
+    scan._copies(rows, found)
+    assert found["t"]["seviye"].closed and found["u"]["kopya"].closed and not found["s"]["miktar"].closed
+
+
+@pytest.mark.parametrize("value", [{"a": 1}, ["a", "b"]])
+def test_json_and_lists_are_a_question_for_a_person(value):
+    assert scan.look("data", "JSONB", False, [value, None]).ask
+
+
+def test_the_catalog_holds_the_agreed_values_and_no_later_one(db, tmp_path):
+    result, _ = scan.catalog(scan.facts(db), {})
+    assert result["tables"]["orders"]["values"] == {"kind": ["R", "S"], "state": ["paid"]}

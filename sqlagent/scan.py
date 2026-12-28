@@ -12,7 +12,7 @@ import re
 import sys
 import unicodedata
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -32,11 +32,12 @@ MAX_OUTPUT_TOKENS = 16_000
 
 # parts of a column name, in English and in Turkish without accents
 _SENSITIVE = {
-    "a person": "fullname firstname lastname surname forename adsoyad soyad soyisim birth birthday birthdate dob dogum gender cinsiyet nationality uyruk",
-    "contact data": "email mail eposta phone tel telefon gsm mobile fax faks address adres street sokak zip iban",
+    "a person": "fullname firstname lastname surname forename adsoyad soyad soyisim birth birthday birthdate dob dogum gender cinsiyet nationality uyruk marital medeni",
+    "contact data": "email mail eposta phone tel telefon gsm mobile cep fax faks address adres street sokak zip iban ip plaka",
     "an identity number": "ssn tckn tc kimlik passport pasaport identity vkn taxid license ehliyet sicil",
-    "pay": "salary maas ucret wage pay payroll bonus prim bordro",
-    "health or belief": "health saglik diagnosis tani disease hastalik blood kan disability engel religion din ethnicity",
+    "pay": "salary maas ucret wage pay payroll bonus prim bordro compensation netmaas brutmaas",
+    "health or belief": "health saglik diagnosis tani disease hastalik blood kan disability engel engelli religion din ethnicity ethnic etnik race irk belief inanc mezhep "
+                        "political siyasi union sendika dernek criminal conviction sabika sexual cinsel biometric biyometrik genetic genetik pregnancy gebelik hiv teshis",
     "a secret": "password passwd pwd sifre parola secret token apikey key credential hash salt pin cvv card kart",
     "a business secret": "cost maliyet margin marj profit kar",
     "free text": "note notes not notlar comment comments yorum aciklama description remark remarks message mesaj text memo detail detay",
@@ -44,11 +45,19 @@ _SENSITIVE = {
 # a text column with such a name often holds the name of a person
 _ROLES = {"owner", "manager", "agent", "rep", "seller", "employee", "staff", "user", "contact", "doctor", "patient", "driver", "author", "temsilci", "yonetici", "personel", "calisan", "musteri"}
 _WHY = {word: why for why, words in _SENSITIVE.items() for word in words.split()}
-_PAIRS = {("ad", "soyad"), ("full", "name"), ("first", "name"), ("last", "name"), ("tax", "id"), ("api", "key"), ("e", "posta"), ("e", "mail")}
+_PAIRS = {("ad", "soyad"), ("full", "name"), ("first", "name"), ("last", "name"), ("tax", "id"), ("api", "key"), ("e", "posta"), ("e", "mail"), ("vergi", "no"), ("vergi", "numara")}
+_LAST = {last for _, last in _PAIRS}
+_ENDINGS = ("lari", "leri", "lar", "ler", "si", "su", "i", "u", "es", "s")  # of Turkish and English nouns
+# The values of a text column can be people or customers, also when they are short. They leave this computer only if the name says that they are codes.
+_CODES = {"status", "state", "durum", "type", "tur", "tip", "kind", "cins", "category", "kategori", "class", "sinif", "currency", "doviz",
+          "unit", "birim", "region", "bolge", "channel", "kanal", "method", "yontem", "priority", "oncelik", "level", "seviye", "mode", "mod",
+          "segment", "sector", "sektor", "group", "grup", "stage", "asama", "frequency", "siklik", "country", "ulke", "city", "il", "sehir",
+          "gorev", "active", "aktif"}
 _VALUES = {
     "email addresses": re.compile(r"[^@\s]+@[^@\s]+\.\w+"),
     "IBANs": re.compile(r"[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7} ?[A-Z0-9]{0,4}"),
-    "phone numbers": re.compile(r"(?:\+|00|0)\d[\d ()./-]{7,17}\d"),
+    "phone numbers": re.compile(r"(?:\+|00|0)\d[\d ()./-]{7,17}\d|\b5\d\d ?\d{3} ?\d\d ?\d\d\b"),
+    "network addresses": re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
     "long numbers, such as an identity or a card": re.compile(r"\d(?:[ -]?\d){10,18}"),
 }
 _RATES = {"rate", "percent", "percentage", "pct", "ratio", "oran", "orani", "yuzde", "discount", "iskonto", "indirim"}
@@ -76,8 +85,15 @@ def words(name: str) -> list[str]:
     return [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", plain)]
 
 
+def _plain(word: str) -> str:
+    """maaslari → maas, kimligi → kimlik, salaries → salary; a word of the lists stays as it is"""
+    short = [word[:-len(e)] for e in _ENDINGS if word.endswith(e)]
+    forms = [word, *short, *(f"{w[:-1]}k" for w in short if w.endswith("g")), *([f"{word[:-3]}y"] if word.endswith("ies") else [])]
+    return next((f for f in forms if f in _WHY or f in _ROLES or f in _CODES or f in _LAST), word)
+
+
 def sensitive_name(name: str) -> str:
-    parts = words(name)
+    parts = [_plain(w) for w in words(name)]
     if any(pair in _PAIRS for pair in itertools.pairwise(parts)):
         return "a person, contact data or a secret"
     return next((_WHY[w] for w in [*parts, "".join(parts)] if w in _WHY), "")
@@ -94,7 +110,7 @@ def _like_a_name(text: str) -> bool:
 
 
 def _why_closed(name: str, key: bool, texts: Sequence[str], full: list) -> str:
-    parts, why = words(name), sensitive_name(name)
+    parts, why = [_plain(w) for w in words(name)], sensitive_name(name)
     if key and not texts and parts[-1:] == ["id"] and why != "an identity number":
         why = ""  # message_id is not a message
     if why == "free text" and full and not texts:
@@ -113,9 +129,20 @@ def _scale(name: str, full: list) -> str:
     return "a part of 1, such as 0.2" if max(full) <= 1 else "numbers up to 100, not parts of 1; a percent must be divided by 100.0"
 
 
+def _harmless(name: str, values: Sequence) -> bool:
+    """Values that may leave this computer: 0 to 9, up to three characters, or the words of a column that holds codes by its name."""
+    if not all(isinstance(v, (str, int)) and len(str(v)) <= MAX_CODE and not _like_a_name(str(v)) for v in values):
+        return False
+    if (_CODES | _RATES) & {f for w in words(name) for f in (w, _plain(w))}:
+        return True
+    return all(0 <= v <= 9 if isinstance(v, int) else len(v) <= 3 or v.lower() in ("true", "false", "evet", "hayır", "hayir") for v in values)
+
+
 def look(name: str, type_: str, key: bool, values: list) -> Column:
     """The facts of one column, from its rows. This runs on this computer only."""
     full = [v for v in values if v is not None and v != ""]
+    if any(isinstance(v, (dict, list)) for v in full):  # JSON and arrays of PostgreSQL
+        return Column(type_, closed="JSON or a list, it can hold names or free words", ask=True)
     counts = Counter(full)
     c = Column(type_, key, round(100 * (len(values) - len(full)) / len(values)) if values else 0, len(counts))
     texts = [v for v in full if isinstance(v, str)]
@@ -126,15 +153,14 @@ def look(name: str, type_: str, key: bool, values: list) -> Column:
     c.closed = _why_closed(name, key, texts, full)
     if not c.closed and not c.format:
         # a long number can also be stored as a number
-        c.closed = sensitive_values(texts or [str(v) for v in full if isinstance(v, int)])
+        c.closed = sensitive_values(texts or [str(v) for v in full if not isinstance(v, (float, bytes, date))])
     if c.closed or c.format or dates:
         return c
     if key:
         if any(" " in t or not (t.isupper() or re.search(r"\d", t)) for t in texts):
             c.closed, c.ask = "a key made of words", True
         return c
-    short = all(len(str(v)) <= MAX_CODE and not _like_a_name(str(v)) for v in counts)
-    if full and len(counts) <= MAX_CODES and short and len(full) >= MIN_REPEAT * len(counts) and not any(isinstance(v, (float, bytes)) for v in full):
+    if full and len(counts) <= MAX_CODES and _harmless(name, list(counts)) and len(full) >= MIN_REPEAT * len(counts):
         c.codes = sorted((v for v, n in counts.items() if n >= MIN_REPEAT), key=str)
     elif texts:  # names, titles, places: our code cannot know if they are a secret
         c.closed, c.ask = "text that can hold names or free words", True
@@ -143,23 +169,35 @@ def look(name: str, type_: str, key: bool, values: list) -> Column:
     return c
 
 
-def _copies(rows: dict[tuple[str, str], set], facts: dict[str, dict[str, Column]]) -> None:
+def _same(a: list, b: list, one_table: bool) -> bool:
+    """Is a column a copy of b?"""
+    rows = [(x, y) for x, y in zip(a, b, strict=False) if x not in (None, "", 0, 1)] if one_table else []
+    if rows and sum(x == y for x, y in rows) >= 0.8 * len(rows):
+        return True
+    left, right = ({v for v in values if v not in (None, "", 0, 1)} for values in (a, b))
+    if len(left) < MIN_REPEAT or len(right) < MIN_REPEAT:
+        return False
+    # 1 to 100 pieces are "in" a cost from 1 to 500 by chance only
+    dense = all(isinstance(v, int) for v in right) and len(right) > 0.1 * (max(right) - min(right) + 1)
+    return not dense and len(left & right) >= 0.8 * len(left)
+
+
+def _copies(rows: dict[tuple[str, str], list], facts: dict[str, dict[str, Column]]) -> None:
     """Close a column that repeats the values of a sensitive one under another name."""
-    secret = {(t, c): rows[t, c] for t, columns in facts.items() for c, f in columns.items()
-              if f.closed and not f.ask and len(rows.get((t, c), ())) >= MIN_REPEAT}
+    secret = {(t, c): rows[t, c] for t, columns in facts.items() for c, f in columns.items() if f.closed and not f.ask and (t, c) in rows}
     for (t, c), values in rows.items():
         f = facts[t][c]
-        if f.closed and not f.ask or f.key or f.codes or f.format or len(values) < MIN_REPEAT:
+        if f.closed and not f.ask or f.key or f.format:
             continue
         for (st, sc), other in secret.items():
-            if len(values & other) >= 0.8 * len(values):
+            if _same(values, other, t == st):
                 facts[t][c] = Column(f.type, closed=f"the same values as {st}.{sc}")
 
 
 def facts(db: Database) -> dict[str, dict[str, Column]]:
     """What our code finds in the first rows of each table."""
     out: dict[str, dict[str, Column]] = {}
-    values: dict[tuple[str, str], set] = {}
+    values: dict[tuple[str, str], list] = {}
     joined = {tuple(end) for j in db.schema_map()["joins"] for end in (j["from"], j["to"])}
     for t, columns in db.columns().items():
         try:
@@ -171,7 +209,8 @@ def facts(db: Database) -> dict[str, dict[str, Column]]:
         for i, (c, type_) in enumerate(columns.items()):
             key = c in db.primary_key(t) or (t, c) in joined
             out[t][c] = look(c, type_, key, [r[i] for r in rows])
-            values[t, c] = {r[i] for r in rows if r[i] not in (None, "", 0, 1)}
+            if all(isinstance(r[i], Hashable) for r in rows):
+                values[t, c] = [r[i] for r in rows]
     _copies(values, out)
     return out
 
@@ -262,7 +301,7 @@ def catalog(found: dict[str, dict[str, Column]], reply: dict) -> tuple[dict, lis
         if rest:
             guesses.append(f"{t}: {rest[0]}")
         entry: dict = {"description": first.rstrip(";"), "columns": {}, "open": is_open,
-                       "values": [c for c in is_open if columns[c].codes]}  # these values are in the text that a person agreed to
+                       "values": {c: columns[c].codes for c in is_open if columns[c].codes}}  # exactly the values that a person agreed to
         described = _dict(note.get("columns"))
         for c in is_open:
             if columns[c].scale:  # a fact of our code, also when the model says nothing

@@ -44,7 +44,7 @@ def test_no_message_to_the_model_holds_a_value(db):
 
 
 def test_the_model_learns_the_shape_and_its_own_errors(db):
-    assert db.run("SELECT name, pay, gone FROM staff") == "2 to 20 rows, the values are hidden. Columns: name (text); pay (number); gone (all empty)"
+    assert db.run("SELECT name, pay, gone FROM staff") == "2 to 20 rows, the values are hidden. Columns: name; pay; gone"
     assert db.run("SELECT 1 FROM staff WHERE id = 9") == "(0 rows)"
     assert db.run("SELECT count(*) AS n FROM staff").startswith("1 row, ")
     assert "no such column: missing" in db.run("SELECT missing FROM staff")
@@ -70,9 +70,39 @@ def test_a_wrong_setting_is_an_error():
 @postgres_only
 @pytest.mark.parametrize("query", [
     "SELECT gender::int FROM client", "SELECT ('x' || gender)::regclass FROM client", "SELECT query_to_xml('SELECT secret_' || gender, true, true, '') FROM client",
-    "SELECT * FROM client"])
+    "SELECT * FROM client",
+    # the planner runs these functions, also for an EXPLAIN
+    "SELECT 1 FROM client WHERE client_id = (table_to_xml('client'::regclass, true, false, '')::text)::int",
+    "SELECT 1 FROM client WHERE client_id = nullif(1, (table_to_xml('client'::regclass, true, false, '')::text)::regtype::oid::int)"])
 def test_an_error_of_postgresql_holds_no_value(query):
     db = Database(PG_URL, {"open": "all", "rows": "hidden"})
     assert db.fetch("SELECT gender FROM client")[1]
     text = db.run(query)
     assert "hidden" in text or "correct SQL" in text, text
+
+
+def test_the_shape_is_the_same_for_each_value(db):
+    def shape(least):
+        return db.run(f"SELECT CASE WHEN max(pay) > {least} THEN 1 END AS a, CASE WHEN max(pay) > {least} THEN 1 ELSE 'x' END AS b FROM staff")
+    assert shape(9000) == shape(10000)
+
+
+def test_the_model_sees_only_the_agreed_values(db, tmp_path):
+    agreed = Database.sqlite(tmp_path / "s.sqlite", CATALOG | {"tables": {"staff": {"values": {"state": ["A"], "name": ["Zoe"]}}}})
+    assert "'A' (2)" in agreed.column_values("staff", "state") and "'L'" not in agreed.column_values("staff", "state")
+    assert "hidden" in agreed.column_values("staff", "name") and "has the value 'Grace'" in agreed.column_values("staff", "name", "Grace")
+    assert "'L'" not in agreed.column_values("staff", "state", "l").replace("has the value 'L'", "")
+
+
+def test_a_list_of_values_needs_hidden_rows():
+    with pytest.raises(ValueError, match='needs "rows": "hidden"'):
+        shown_values({"tables": {"staff": {"values": ["state"]}}})
+
+
+def test_two_names_that_differ_only_in_capitals(tmp_path):
+    with sqlite3.connect(tmp_path / "c.sqlite") as conn:  # SQLite ignores capitals only for the letters A to Z
+        conn.execute('CREATE TABLE t (id INTEGER PRIMARY KEY, "ücret" TEXT, "Ücret" TEXT)')
+        conn.executemany("INSERT INTO t VALUES (?, 'S', 'secret')", [(i,) for i in range(5)])
+    conn.close()
+    db = Database.sqlite(tmp_path / "c.sqlite", {"open": "all", "rows": "hidden", "tables": {"t": {"values": ["ücret"]}}})
+    assert "'S' (5)" in db.column_values("t", "ücret") and "hidden" in db.column_values("t", "Ücret")

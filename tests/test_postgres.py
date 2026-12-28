@@ -132,9 +132,55 @@ def test_the_start_finds_a_wrong_grant_on_a_private_column(admin, mistake, found
 OPEN = {"tables": {"staff": {"open": ["id"]}}}
 
 
+@pytest.fixture
+def mistakes(admin):
+    """The URL of a login that can read only staff.id."""
+    admin.execute("REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM support;"
+                  "REVOKE SELECT (client_id, gender) ON public.client FROM support")
+    try:
+        yield f"{login('PG_URL_SUPPORT')}?options={quote('-csearch_path=mistakes')}"
+    finally:
+        admin.execute("GRANT SELECT ON public.district, public.account TO support;"
+                      "GRANT SELECT (client_id, gender) ON public.client TO support")
+
+
+def test_a_function_that_reads_with_the_rights_of_its_owner_stops_the_start(admin, mistakes):
+    admin.execute("""CREATE FUNCTION mistakes.top_pay() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT max("Pay") FROM mistakes.staff'""")
+    with pytest.raises(QueryError, match=r"SECURITY DEFINER.*top_pay\(\)"):
+        Database(mistakes, catalog=OPEN)
+    admin.execute("REVOKE EXECUTE ON FUNCTION mistakes.top_pay() FROM PUBLIC")
+    assert Database(mistakes, catalog=OPEN).run("SELECT mistakes.top_pay()").startswith("ERROR")
+
+
+def test_an_open_list_can_name_a_view(admin, mistakes):
+    admin.execute('CREATE VIEW mistakes.report AS SELECT count(*) AS n, max("Pay") AS top FROM mistakes.staff;'
+                  "GRANT SELECT (n) ON mistakes.report TO support")
+    db = Database(mistakes, catalog={"tables": {"staff": {"open": ["id"]}, "report": {"open": ["n"]}}})
+    assert db.columns() == {"report": {"n": "BIGINT"}, "staff": {"id": "INTEGER"}} and db.run("SELECT n FROM report") == "(0,)"
+    assert "not open" in db.run("SELECT * FROM report")
+
+
+def test_an_error_does_not_propose_a_closed_column(mistakes):
+    db = Database(mistakes, catalog=OPEN)
+    out = db.run("SELECT payy, Pay FROM staff")
+    assert "does not exist" in out and "HINT" not in out
+    assert 'HINT:  Perhaps you meant to reference the column "staff.id"' in db.run("SELECT idd FROM staff")
+
+
+def test_a_private_mark_with_other_letters_finds_a_wrong_grant(admin, mistakes):
+    admin.execute('CREATE TABLE mistakes."ÜRÜN" (id int, "ÜCRET" int); GRANT SELECT ON mistakes."ÜRÜN" TO support')
+    with pytest.raises(QueryError, match="can read private columns: .*ücret"):
+        Database(mistakes, catalog={"open": "all", "tables": {"ÜRÜN": {"private": ["ÜCRET"]}}})
+
+
 @pytest.mark.parametrize(("mistake", "found"), [
     ("SELECT 1", None),
-    ("GRANT SELECT ON mistakes.staff TO support", "staff.pay"),
+    # these are not mistakes: a partition shows the rows of its parent, and nobody can read a table without USAGE on its schema
+    ("CREATE TABLE mistakes.staff_1 PARTITION OF mistakes.staff DEFAULT; GRANT SELECT (id) ON mistakes.staff_1 TO support", None),
+    ("REVOKE USAGE ON SCHEMA mistakes_2 FROM support; CREATE TABLE mistakes_2.x (y int); GRANT SELECT ON mistakes_2.x TO support", None),
+    ("CREATE TABLE mistakes.staff_1 PARTITION OF mistakes.staff DEFAULT; GRANT SELECT ON mistakes.staff_1 TO support", "staff_1.Pay"),
+    ("GRANT SELECT ON mistakes.staff TO support", "staff.Pay"),
+    ('CREATE TABLE mistakes."Staff" (id int); GRANT SELECT ON mistakes."Staff" TO support', '"Staff".id'),
     ("CREATE TABLE mistakes.lawsuits (title text); GRANT SELECT ON mistakes.lawsuits TO support", "lawsuits.title"),
     # nobody marked this copy: the old check cannot know it
     ('CREATE VIEW mistakes.other AS SELECT "Pay" AS harmless FROM mistakes.staff; GRANT SELECT ON mistakes.other TO support',
