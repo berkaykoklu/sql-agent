@@ -331,7 +331,7 @@ class Database:
     def _rows(self, statement) -> list[tuple]:
         return self._query(statement)[1]
 
-    def execute(self, sql: str) -> list[tuple]:
+    def execute(self, sql) -> list[tuple]:
         return self._rows(sql)
 
     def fetch(self, sql: str, limit: int = MAX_FETCHED, timeout: float | None = None) -> tuple[list[str], list[list]]:
@@ -373,6 +373,9 @@ class Database:
     def columns(self) -> dict[str, dict[str, str]]:
         """The type of each column that a query may use."""
         return {t: {c["name"]: str(_type_name(c)) for c in cols} for t, cols in self._columns.items()}
+
+    def primary_key(self, table_name: str) -> set[str]:
+        return self._pks.get(table_name, set())
 
     def schema_map(self) -> dict:
         """Tables with row counts and joins as (table, column) pairs: feeds the overview text and the UI graph."""

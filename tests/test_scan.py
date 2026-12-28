@@ -1,0 +1,133 @@
+import json
+import sqlite3
+
+import pytest
+from test_agent import NS, FakeClient
+
+from sqlagent import scan
+from sqlagent.catalog import open_columns
+from sqlagent.db import Database, QueryError
+
+SCHEMA = """
+CREATE TABLE clients (client_id INTEGER PRIMARY KEY, title TEXT, x1 TEXT, x2 REAL, salary REAL, agent TEXT, region TEXT, active INTEGER,
+  joined TEXT, tckn INTEGER, zz INTEGER, note TEXT);
+CREATE TABLE orders (order_id INTEGER PRIMARY KEY, client_id INTEGER REFERENCES clients(client_id), kind TEXT, state TEXT, amount REAL,
+  message_id INTEGER REFERENCES messages(message_id), who TEXT);
+CREATE TABLE messages (message_id INTEGER PRIMARY KEY, lang TEXT, detail TEXT);
+CREATE TABLE people (full_name TEXT PRIMARY KEY, phone TEXT);
+CREATE TABLE cities (city TEXT PRIMARY KEY, size INTEGER);
+"""
+# each text here is a secret of the invented company
+SECRETS = ["Ada Lovelace", "ada0@mail.example", "Grace Hopper", "Secret Buyer", "10000000", "+90 532", "Springfield", "7777", "bad payer", "Projekt X",
+           "ultra-rare", "people", "full_name", "salary", "tckn"]
+
+
+@pytest.fixture
+def db(tmp_path):
+    path = tmp_path / "unknown.sqlite"
+    with sqlite3.connect(path) as conn:
+        conn.executescript(SCHEMA)
+        for i in range(200):
+            conn.execute("INSERT INTO clients VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
+                i, f"Secret Buyer {i}", f"ada{i}@mail.example", 7777.5 + i, 7777.5 + i, ["Ada Lovelace", "Grace Hopper"][i % 2], ["north", "south"][i % 2],
+                i % 2, f"2025-01-{i % 28 + 1:02}", 10000000000 + i, 10000000000 + i, "bad payer" if i % 9 else None))
+            conn.execute("INSERT INTO messages VALUES (?,?,?)", (i, "en", f"text {i}"))
+            conn.execute("INSERT INTO orders VALUES (?,?,?,?,?,?,?)", (
+                i, i, ["S", "R"][i % 2], "ultra-rare" if i == 7 else "paid", i * 1.5, i, ["Ada Lovelace", "Projekt X"][i % 2]))
+        conn.executemany("INSERT INTO people VALUES (?,?)", [(f"Ada Lovelace {i}", f"+90 532 000 {i:04}") for i in range(20)])
+        conn.executemany("INSERT INTO cities VALUES (?,?)", [("Springfield", 5), ("Shelbyville", 6)])
+    conn.close()
+    return Database.sqlite(path)
+
+
+def reply(content):
+    usage = NS(prompt_tokens=1000, completion_tokens=100, prompt_tokens_details=None)
+    return NS(choices=[NS(message=NS(content=content))], usage=usage)
+
+
+def test_no_secret_is_in_the_text_for_the_model(db):
+    text = scan.message(db, scan.facts(db))
+    assert [s for s in SECRETS if s.lower() in text.lower()] == []
+    assert "table orders" in text and "'R', 'S'" in text and "format YYYY-MM-DD" in text and "'north', 'south'" in text
+
+
+def test_the_model_gets_only_the_text_that_the_person_saw(db):
+    client = FakeClient([reply("{}")])
+    text = scan.message(db, scan.facts(db))
+    scan.ask_model(client, text, "Turkish")
+    system, user = client.calls[0]["messages"]
+    assert user["content"] == text and "in Turkish" in system["content"]
+
+
+def test_columns_are_open_closed_or_a_question(db):
+    found = scan.facts(db)
+    state = {f"{t}.{c}": "ask" if f.ask else "closed" if f.closed else "open" for t, cs in found.items() for c, f in cs.items()}
+    assert {k for k, v in state.items() if v == "closed"} == {
+        "clients.x1", "clients.x2", "clients.salary", "clients.agent", "clients.tckn", "clients.zz", "clients.note", "messages.detail", "people.full_name", "people.phone"}
+    assert {k for k, v in state.items() if v == "ask"} == {"clients.title", "orders.who", "cities.city"}
+    assert state["orders.message_id"] == state["messages.message_id"] == "open"  # a key with "message" in its name is not a message
+
+
+@pytest.mark.parametrize("name, closed", [
+    ("customerEmail", True), ("DOĞUM_TARİHİ", True), ("AdSoyad", True), ("ad_soyad", True), ("TCKimlikNo", True), ("apiKey", True), ("maaş", True),
+    ("order_date", False), ("adet", False), ("tutar", False), ("status", False), ("kdv_orani", False), ("quantity", False)])
+def test_names_in_two_languages(name, closed):
+    assert bool(scan.sensitive_name(name)) is closed
+
+
+def test_the_model_cannot_open_a_column(db):
+    found = scan.facts(db)
+    answer = {"tables": {"clients": {"description": "one row\nper client", "open": ["salary"], "columns": {
+        "salary": {"note": "x", "basis": "fact"}, "active": {"note": "1 = active", "basis": "guess"}, "region": {"note": "sales region", "basis": "fact"}}},
+        "invented": {"description": "x"}, "orders": "wrong shape"}, "questions": ["?"]}
+    result, guesses = scan.catalog(found, answer)
+    opened = open_columns(result)
+    assert opened is not None and {c for t, c in opened if t == "clients"} == {"client_id", "region", "active", "joined"}
+    assert "people" not in result["tables"] and "invented" not in result["tables"]
+    clients = result["tables"]["clients"]
+    assert clients["description"] == "one row per client" and clients["columns"] == {"active": "not confirmed: 1 = active", "region": "sales region"}
+    assert guesses == ["clients.active: 1 = active"]
+
+
+@pytest.mark.parametrize("answer", [{}, {"tables": None}, {"tables": []}, {"tables": {"orders": {"columns": [1]}}}])
+def test_a_strange_reply_still_gives_a_safe_catalog(db, answer):
+    assert scan.catalog(scan.facts(db), answer)[0]["tables"]["orders"]["open"]
+
+
+def test_an_incomplete_reply_is_an_error():
+    with pytest.raises(QueryError, match="no complete JSON"):
+        scan.ask_model(FakeClient([reply('{"tables": {')]), "text")
+
+
+def test_a_table_that_cannot_be_read_stays_closed(db, monkeypatch):
+    execute = db.execute
+    monkeypatch.setattr(db, "execute", lambda sql: (_ for _ in ()).throw(QueryError("too big")) if "FROM orders" in str(sql) else execute(sql))
+    assert all(c.closed for c in scan.facts(db)["orders"].values())
+
+
+def run(db, tmp_path, monkeypatch, answer):
+    client = FakeClient([reply(json.dumps({"tables": {}, "questions": ["With tax?"]}))])
+    monkeypatch.setattr(scan.ModelConfig, "client", lambda self: client)
+    monkeypatch.setattr("builtins.input", lambda _: answer)
+    monkeypatch.setattr("sys.argv", ["sqlagent-scan", "--url", f"sqlite:///{tmp_path}/unknown.sqlite", "--out", str(tmp_path / "new.json")])
+    return client
+
+
+def test_nothing_is_sent_without_a_yes(db, tmp_path, monkeypatch):
+    client = run(db, tmp_path, monkeypatch, "")
+    with pytest.raises(SystemExit, match="nothing was sent"):
+        scan.main()
+    assert client.calls == [] and not (tmp_path / "new.json").exists()
+
+
+def test_the_command_writes_a_catalog_and_a_page_to_check(db, tmp_path, monkeypatch):
+    run(db, tmp_path, monkeypatch, "y")
+    scan.main()
+    catalog = json.loads((tmp_path / "new.json").read_text())
+    agent_db = Database.sqlite(tmp_path / "unknown.sqlite", catalog)
+    assert "salary" not in agent_db.describe_table("clients")
+    page = (tmp_path / "new.review.md").read_text()
+    for text in ("clients.title", "clients.salary", "With tax?", "`orders`: order_id, client_id, kind", 'GRANT SELECT ("order_id", "client_id"'):
+        assert text in page
+    with pytest.raises(SystemExit, match="exists"):
+        scan.main()
