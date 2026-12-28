@@ -151,6 +151,7 @@ Known gaps:
   - Done: 98.8% of 5,678 published queries have a complete picture. No number was different from the real result.
 - [x] Say the answer in one sentence, in the language of the question. Compare its numbers with the rows.
   - Done: 49 of 64 new questions got a sentence, and all numbers were correct. The words of 2 were not.
+- [x] Always answer in the language of the question. 6 of 128 answers were in a different language, now 0.
 - [x] New web page: one focus, a live map, a chart, the sources of each answer, Turkish and English.
   - Done: the sources match the columns that SQLite reads in 5,895 of 5,897 published queries. The other 2 use `json_each`,
     which is not a table.
