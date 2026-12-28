@@ -20,6 +20,8 @@ the database.
 |---|---|---|
 | Read a forbidden table or column (alias, sub-query, `SELECT *`, `query_to_xml`) | PostgreSQL: grants. SQLite: the authorizer | `test_no_query_reads_a_private_column`, `test_a_role_cannot_leave_its_grants` |
 | Read a column that nobody thought of: a new one, a copy, a view | With `open` lists in the catalog, each column that no list names is closed. Without a choice, the program does not start | `test_no_query_reads_what_is_not_open`, `test_a_column_or_table_that_is_new_after_the_start_is_closed`, `test_the_start_refuses_a_login_that_can_read_more_than_the_open_columns` |
+| Read it through a function that has the rights of its owner | The program refuses a login that can call one (with `open` lists) | `tests/test_postgres.py` |
+| Read it through a name that differs only in capital letters | The program compares the exact names of the database | `tests/test_open.py` |
 | Read a closed value in a message to the model provider | The test puts secrets in the closed places, and then reads each message to the model | `test_no_message_to_the_model_holds_a_closed_value` |
 | A scan of a new database sends personal data | Our code closes the columns before a model gets the text, and a person must agree to the text | `test_no_secret_is_in_the_text_for_the_model`, `test_nothing_is_sent_without_a_yes` |
 | The model of the scan opens a column | Only our code writes the `open` lists | `test_the_model_cannot_open_a_column` |
@@ -61,8 +63,11 @@ Public mode (`sqlagent-web --public`) adds these:
 - **One function call does not stop at the time limit.** The database checks the time only between two steps. The worst
   call that we found, `trim(x, y)` on SQLite with two long values, ran for 216 seconds. `position()` on PostgreSQL has the
   same problem.
-- **Names and settings are visible.** On PostgreSQL, every login can read the names of all tables and columns, and most
-  settings of the server.
+- **Names, settings and definitions are visible.** On PostgreSQL, every login can read the names of all tables and columns, and most
+  settings of the server. It can also read the text of rules, defaults, comments, functions and views, and the approximate number of rows.
+  This text can hold a value, for example `CHECK (pay < 90000)`. No grant closes this. For real secrets, give the agent a separate
+  database that holds only the open data.
+- **An error can name a closed column on PostgreSQL**, for example in a wrong `GROUP BY`. It holds no value.
 - **With `private` alone, copies are not covered.** A view or a generated column can show a private value under another name.
   With `open` lists, a copy is closed, because no list names it.
 - **An open column can hold a secret.** A note can contain a salary. Two open numbers can give a closed one: sales and profit give
@@ -75,8 +80,8 @@ Public mode (`sqlagent-web --public`) adds these:
   server, connect the agent to a read replica.
 - **`scripts/pg_roles.sql` protects one database.** Run it in the database that the agent reads.
 - **A question that already runs does not see a new grant check.** The program checks the grants before each question. In public
-  mode, a question runs for 120 seconds at most. The check finds only marked columns and rights on the server: a new grant on
-  another table is open at once. Start the program again to show that table in the map.
+  mode, a question runs for 120 seconds at most. With `private` alone, the check finds only marked columns and rights on the
+  server: a new grant on another table is open at once. With `open` lists, the check refuses it. Start the program again to show that table in the map.
 - **Without `--public`, the web UI has no login.** Any user can choose any role in the list. Use it on your own computer
   only.
 - **The budget can be passed by a small amount.** The server checks it before each model call, not during the call. It
