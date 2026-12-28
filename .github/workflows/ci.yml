@@ -75,9 +75,9 @@ jobs:
         # 10 runs of the unchanged agent had 0 to 3 wrong answers; the second try repeats only questions without an answer,
         # for example after a rate limit
         run: |
-          test -n "$OPENAI_API_KEY" || { echo "::error::Add the repository secret OPENAI_API_KEY"; exit 1; }
+          test -n "$OPENAI_API_KEY" || { echo "::error::Add the repository secret OPENAI_KEY"; exit 1; }
           gate() { uv run --locked python eval/run.py --questions eval/gate.json --no-hint --out data/gate.jsonl --max-wrong 5; }
           rm -f data/gate.jsonl
           gate || gate
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
