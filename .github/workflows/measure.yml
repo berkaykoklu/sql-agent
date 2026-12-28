@@ -1,0 +1,45 @@
+name: Measure
+# one paid run, about $0.20; this branch is not for main
+on:
+  push:
+    branches: [measure-turkish]
+permissions:
+  contents: write # it adds the result file to this branch; that commit starts no new run
+concurrency: measure
+jobs:
+  measure:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: new # it holds the secret OPENAI_KEY
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install and get BIRD mini-dev
+        run: |
+          uv sync --locked
+          mkdir -p data
+          curl -sSfL --retry 3 -o data/minidev.zip https://bird-bench.oss-cn-beijing.aliyuncs.com/minidev.zip
+          echo "cc48ba16838204e4e214512030cb572eeb5f7bcdd999bae4b9b6ff12ec13b92f  data/minidev.zip" | sha256sum -c
+          unzip -q data/minidev.zip 'minidev/MINIDEV/*' -d data/
+      - name: The Turkish company, 60 questions three times
+        run: PYTHONPATH=. uv run --locked python eval/firma/run.py --repeat 3 --out results_firma.jsonl | tee firma.txt
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
+      - name: 495 Turkish questions without the hint
+        # the second try repeats only the questions with an API error
+        run: |
+          curl -sSfL --retry 3 --create-dirs -o data/birdturk/dev_tr.json https://huggingface.co/datasets/metunlp/birdturk/resolve/bb1c95577395223a8f893693b164bd8384089c7a/dev/dev_tr.json
+          echo "7c3899173c77ee27ea3bc9bd910a3528921bb573b291e08ac9c67b047d0bdbc9  data/birdturk/dev_tr.json" | sha256sum -c
+          uv run --locked python eval/make_turkish.py data/birdturk/dev_tr.json
+          for i in 1 2; do uv run --locked python eval/run.py --questions data/minidev_tr.json --no-hint --talk --label turkish --out results_turkish.jsonl; done
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
+      - name: Keep the result
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results_firma.jsonl firma.txt results_turkish.jsonl
+          git commit -m "Result of the measurement"
+          git push
