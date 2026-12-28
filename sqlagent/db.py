@@ -11,7 +11,20 @@ from itertools import islice, repeat
 from pathlib import Path
 
 import psycopg
-from sqlalchemy import bindparam, column, create_engine, distinct, func, inspect, make_url, select, table, text
+from sqlalchemy import (
+    String,
+    bindparam,
+    cast,
+    column,
+    create_engine,
+    distinct,
+    func,
+    inspect,
+    make_url,
+    select,
+    table,
+    text,
+)
 from sqlalchemy.engine.interfaces import ReflectedColumn
 from sqlalchemy.engine.reflection import ObjectKind
 from sqlalchemy.exc import SQLAlchemyError
@@ -137,6 +150,15 @@ def _plain(value):
     return value
 
 
+def _shape(columns: list[str], rows: list[tuple], total: int) -> str:
+    """What the model may know about a hidden result. An exact number of rows would be a value: SELECT ... LIMIT salary."""
+    if not rows:
+        return "(0 rows)"
+    count = "1 row" if total == 1 else f"2 to {MAX_ROWS} rows" if total <= MAX_ROWS else f"more than {MAX_ROWS} rows"
+    # the type of a value is a value too: CASE WHEN pay > 5000 THEN 1 END
+    return f"{count}, the values are hidden. Columns: {'; '.join(columns)}"
+
+
 def _line(row: tuple) -> str:
     return _clip(repr(tuple(_plain(v) for v in row)))
 
@@ -208,6 +230,7 @@ class Database:
         # reflect once: tool calls never touch the Inspector (thread-safe for parallel eval workers)
         insp = inspect(self.engine)
         self._private = cat.private_columns(catalog)
+        self._shown_values = cat.shown_values(catalog)  # None: the model may see the rows
         self._open = cat.open_columns(catalog)  # None: everything is open but the private columns
         # on PostgreSQL the grants protect the data, so an open list can also name a view or a foreign table
         kind = ObjectKind.ANY if self.kind == "postgresql" and self._open is not None else ObjectKind.TABLE
@@ -237,6 +260,8 @@ class Database:
                     and (readable is None or (t, c) in readable))
 
         self._columns = {t: [c for c in cols if shown(t, c["name"])] for t, cols in self._columns.items()}
+        if self._shown_values is not None:
+            self._shown_values = {name: values for (t, c), values in self._shown_values.items() if (name := self._one_column(t, c))}
         self.table_names = [t for t in self.table_names if self._columns.get(t)]
         self._columns = {t: self._columns[t] for t in self.table_names}  # the name of a closed table can be a secret too
         if self._open is not None and not self.table_names:
@@ -302,7 +327,7 @@ class Database:
             raw.set_authorizer(None)
 
     def _query(self, statement, limit: int | None = None,
-               keep: int | None = None, timeout: float | None = None) -> tuple[list[str], list[tuple], int]:
+               keep: int | None = None, timeout: float | None = None, explain: bool = False) -> tuple[list[str], list[tuple], int]:
         timeout = self.timeout if timeout is None else timeout
         if isinstance(statement, str):
             if self.kind != "sqlite":
@@ -311,6 +336,9 @@ class Database:
                 raise QueryError("only SELECT or WITH queries are allowed")
             elif self._hides and _SILENT_JOIN.search(_NOT_CODE.sub(" ", statement)):
                 raise QueryError("NATURAL JOIN and USING are not allowed on this database; use JOIN ... ON")
+            if explain:
+                # The planner of PostgreSQL runs functions such as table_to_xml(), and their error can repeat rows. PREPARE checks only names and types.
+                statement = f"{'EXPLAIN' if self.kind == 'sqlite' else 'PREPARE only_check AS'} {statement}"
         deadline = time.monotonic() + timeout
         try:
             conn = self.engine.connect()
@@ -339,6 +367,8 @@ class Database:
                         result = conn.exec_driver_sql(statement)
                     else:
                         result = conn.execute(statement)
+                    if not result.returns_rows:  # PREPARE
+                        return [], [], 0
                     rows, total = _read(result, limit, keep)
                     columns = list(result.keys())
                     result.close()
@@ -382,7 +412,7 @@ class Database:
     def _rows(self, statement) -> list[tuple]:
         return self._query(statement)[1]
 
-    def execute(self, sql: str) -> list[tuple]:
+    def execute(self, sql) -> list[tuple]:
         return self._rows(sql)
 
     def fetch(self, sql: str, limit: int = MAX_FETCHED, timeout: float | None = None) -> tuple[list[str], list[list]]:
@@ -392,9 +422,11 @@ class Database:
 
     def run(self, sql: str) -> str:
         try:
-            _, rows, total = self._query(sql, MAX_LOADED + 1, MAX_ROWS)
+            columns, rows, total = self._query(sql, MAX_LOADED + 1, MAX_ROWS)
         except QueryError as e:
-            return f"ERROR: {e}"
+            return f"ERROR: {e if self._shown_values is None else self._error_without_values(sql)}"
+        if self._shown_values is not None:
+            return _shape(columns, rows, total)
         if not rows:
             return "(0 rows)"
         text = "\n".join(_line(r) for r in rows)
@@ -404,19 +436,37 @@ class Database:
             text += f"\n... ({total} rows total)"
         return text
 
+    @property
+    def rows_hidden(self) -> bool:
+        return self._shown_values is not None
+
+    def _error_without_values(self, sql: str) -> str:
+        """An error of a running query can hold a value, such as `invalid input for integer: "Ada"`. The plan reads no rows."""
+        try:
+            self._query(sql, explain=True)
+        except QueryError as e:
+            return str(e)
+        return "the query is correct SQL, but it is too slow or it fails on a value (for example in a CAST or a division)"
+
     # --- what the agent can look at --------------------------------------------------------------
+
+    def _one_column(self, table_name: str, column_name: str) -> tuple[str, str] | None:
+        """The column with this name: exactly, or the only one without regard to capitals. Two such names stay hidden."""
+        names = [(t, c["name"]) for t, cols in self._columns.items() for c in cols]
+        same = [n for n in names if (n[0].lower(), n[1].lower()) == (table_name.lower(), column_name.lower())]
+        return (table_name, column_name) if (table_name, column_name) in same else same[0] if len(same) == 1 else None
 
     def _resolve_table(self, table_name: str) -> str:
         # model-supplied identifiers are only ever used after matching a reflected name
         tables = {t.lower(): t for t in self.table_names}
-        real = tables.get(str(table_name).lower())
+        real = table_name if table_name in self.table_names else tables.get(str(table_name).lower())
         if real is None:
             raise QueryError(f"unknown table '{table_name}'; tables: {', '.join(self.table_names)}")
         return real
 
     def _resolve_column(self, real: str, column_name: str) -> str:
         columns = {c["name"].lower(): c["name"] for c in self._columns[real]}
-        col = columns.get(str(column_name).lower())
+        col = column_name if any(c["name"] == column_name for c in self._columns[real]) else columns.get(str(column_name).lower())
         if col is None:
             raise QueryError(f"unknown column '{column_name}' in {real}; columns: {', '.join(columns.values())}")
         return col
@@ -424,6 +474,9 @@ class Database:
     def columns(self) -> dict[str, dict[str, str]]:
         """The type of each column that a query may use."""
         return {t: {c["name"]: str(_type_name(c)) for c in cols} for t, cols in self._columns.items()}
+
+    def primary_key(self, table_name: str) -> set[str]:
+        return self._pks.get(table_name, set())
 
     def schema_map(self) -> dict:
         """Tables with row counts and joins as (table, column) pairs: feeds the overview text and the UI graph."""
@@ -451,8 +504,13 @@ class Database:
         listing = "\n".join(lines)
         joins = [f"{j['from'][0]}.{j['from'][1]} → {j['to'][0]}" + (f".{j['to'][1]}" if j["to"][1] else "")
                  for j in m["joins"]]
+        hidden = "" if self._shown_values is None else (
+            "\n<rows>The values of the rows are hidden from you. run_sql says only how many rows and columns a query gives. "
+            "The person sees the full result. So write the query from the notes and the types, and do not guess a value.</rows>")
+        rules = "".join(f"- {_clip(r)}\n" for r in cat.rules(self.catalog))
+        rules = f"<rules_of_the_company>\n{rules}</rules_of_the_company>\n" if rules else ""
         return (f'<database name="{m["name"]}" dialect="{m["dialect"]}">\n<tables>\n{listing}\n</tables>\n'
-                f"<joins>\n{chr(10).join(joins) or '(none declared)'}\n</joins>\n</database>")
+                f"{rules}<joins>\n{chr(10).join(joins) or '(none declared)'}\n</joins>{hidden}\n</database>")
 
     def describe_table(self, table_name: str) -> str:
         try:
@@ -486,22 +544,41 @@ class Database:
             return []
         return similar(search, [(v, n) for v, n in rows if isinstance(v, str) and len(v) <= MAX_LINE])
 
+    def _find_hidden(self, name: str, c, search: str) -> str:
+        """Yes or no for a text that the model already has."""
+        if not search:
+            return f"the values of {name} are hidden; use `search` with a word of the question to learn if a value contains it"
+        c = cast(c, String)
+        if self._rows(select(func.count()).where(c == bindparam("p", search, String())))[0][0]:
+            return f"{name} has the value {search!r}, written exactly like this"
+        literal = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        if self._rows(select(func.count()).where(c.ilike(bindparam("p", f"%{literal}%"), escape="\\")))[0][0]:
+            return f"no value of {name} is exactly {search!r}, but some values contain it, maybe with other capital letters. They are hidden: use LIKE"
+        return f"no value of {name} contains {search!r}"
+
     def column_values(self, table_name: str, column_name: str, search: str | None = None) -> str:
         try:
             real = self._resolve_table(table_name)
             col = self._resolve_column(real, column_name)
             t = table(real, column(col))
             c = t.c[col]
+            shown = None if self._shown_values is None else self._shown_values.get((real, col), [])
+            if shown == []:
+                return self._find_hidden(f"{real}.{col}", c, str(search or ""))
             if search:
                 literal = str(search).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
                 rows = self._rows(select(c, func.count())
                                   .where(c.ilike(bindparam("p", f"%{literal}%"), escape="\\"))
-                                  .group_by(c).order_by(func.count().desc()).limit(20))
+                                  .group_by(c).order_by(func.count().desc()).limit(20 if shown is None else MAX_LOADED))
                 header = f"values of {real}.{col} matching '{search}':"
             else:
-                rows = self._rows(select(c, func.count()).group_by(c).order_by(func.count().desc()).limit(10))
+                rows = self._rows(select(c, func.count()).group_by(c).order_by(func.count().desc()).limit(10 if shown is None else MAX_LOADED))
                 n = self._rows(select(func.count(distinct(c))).select_from(t))[0][0]
                 header = f"most common values of {real}.{col} ({n} distinct):"
+            if shown is not None:  # nobody agreed to a value that came later or that is in a few rows only
+                rows = [r for r in rows if r[0] in shown]
+                if not rows:
+                    return self._find_hidden(f"{real}.{col}", c, str(search or ""))
         except QueryError as e:
             return f"ERROR: {e}"
         if not rows and search and (near := self._similar(t, c, str(search))):

@@ -101,6 +101,7 @@ All results on BIRD are for English questions. People also ask in Turkish.
 The goal: a company gives a connection, and the program does the rest. The company answers a few questions.
 
 - [x] Close everything until the catalog opens it (`open` lists). Test that no message to the model holds a closed value.
-- [ ] A scanner that writes a first catalog. Our own code finds the sensitive columns before a model sees anything. A larger model writes
-      the notes from the structure and from harmless codes, and it says which notes are a guess.
-- [ ] A mode in which the model gets no row of a result.
+- [x] A scanner that writes a first catalog: `sqlagent-scan`. Our own code finds the sensitive columns before a model sees anything. A
+      larger model writes facts, guesses and questions. With the answers: 161 of 180 on the Turkish wholesaler, 133 without any note.
+- [ ] Test the scanner on a database that we did not write.
+- [x] A mode in which the model gets no row of a result: `"rows": "hidden"`. 166 of 180 on the Turkish wholesaler, 168 with visible rows.

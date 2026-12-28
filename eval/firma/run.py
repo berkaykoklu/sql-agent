@@ -48,12 +48,13 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--repeat", type=int, default=1)
+    p.add_argument("--catalog", type=Path, default=FOLDER / "catalog.json", help="other notes, for example from sqlagent-scan")
     a = p.parse_args()
     client = LUNA.client()
     with tempfile.TemporaryDirectory() as folder:
         make(Path(folder) / "firma.sqlite")
         make(Path(folder) / "reference.sqlite", helpers=True)
-        firma = Database.sqlite(Path(folder) / "firma.sqlite", load(FOLDER / "catalog.json"))
+        firma = Database.sqlite(Path(folder) / "firma.sqlite", load(a.catalog))
         reference = Database.sqlite(Path(folder) / "reference.sqlite")
 
         def one(job: tuple[int, dict]) -> dict:

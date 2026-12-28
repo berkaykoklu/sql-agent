@@ -273,6 +273,27 @@ words and other rules, and 16 questions (`scripts/check_notes.py`). We wrote the
 - **The VAT error is still there.** 5 answers for the wholesaler still use one rate of 20%, before 6, and 3 answers forget the VAT.
   In these long queries the rule in the prompt is not enough.
 
+### An unknown database: a scan and ten short answers
+
+A new company has no table notes. `sqlagent-scan` lets a larger model read the structure once and write facts, guesses and 10 questions.
+We scanned our two invented companies and answered only these questions, one sentence for each (`eval/scan`). The small model then answered
+the test questions.
+
+| What the agent knows | Turkish wholesaler, 3 runs | Car rental, 4 runs |
+|---|---|---|
+| Only the names of tables and columns | 133 of 180 | 26 of 64 |
+| **The scan and the 10 answers** | **161 of 180** | **60 of 64** |
+| All notes, written by hand | 168 of 180 | 62 of 64 |
+
+- Against nothing: +15.6 points, 95% CI [+5.6, +25.6], and +53.1 points [+29.7, +76.6]. Against the notes by hand, there is no
+  measurable difference on the wholesaler: −3.9 points [−9.4, +1.7].
+- The answers of the company do the work. The notes of the larger model alone, with its guesses, gave 135 of 180: no measurable gain.
+- We corrected the scanner three times after we read errors in these two tests: the agent does not see guesses, our code says if a rate is a
+  percent, and a description holds no formula. So these numbers show progress, not a result on unseen data.
+- We invented the companies and gave the answers too. A real company can answer with less precision.
+- With the scan, more questions without an answer in the data got one: 18 of 24 were right, before 20.
+- One scan cost $0.01 to $0.02.
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`
@@ -597,6 +618,49 @@ The model provider gets values of each open column. So everything in your own da
 - An open text column can hold a secret in one of its values, for example in a note. Do not open such a column.
 - PostgreSQL: the login must not read more than the open columns. If it can, the program does not start. This includes functions
   that read with the rights of their owner (`SECURITY DEFINER`), and the view of the extension `pg_stat_statements`. The error names each one.
+
+You do not have to write this file from nothing. `sqlagent-scan` writes the first version:
+
+```bash
+uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db" --out catalog.json --language Turkish
+```
+
+1. Our own code reads the first 10,000 rows of each table on your computer. It closes each column that looks sensitive: by its name (in
+   English and Turkish), by its values (email, phone, IBAN, long numbers), and as a copy of such a column. Free text and names stay closed too. It sends the values of a column only if they are
+   very short, or if the name of the column says that they are codes, such as `status` or `durum`.
+2. The program shows the full text for the larger model (`gpt-6.2-sol`), and asks you before it sends the text. The text has the table
+   names, the open columns, their types, and the values of codes such as `S` and `R`. It has no rows and no name of a closed column.
+3. The model writes the notes, says which notes are a guess, and asks 10 questions at most. It cannot open a column.
+   The agent does not see a guess until you copy it to the catalog.
+4. Read `catalog.review.md`. Decide which columns to open or close, correct the guesses, and write your answers in `rules`:
+
+```json
+{"rules": ["Sales are without tax and minus returns."], "tables": {}}
+```
+
+- The scan of 8 tables cost $0.02. After it, the model that answers the questions is the same small one.
+- The code cannot know every secret. `x7` can hold a salary, a short first name can look like a code, and the name of a table or a column
+  can be a secret itself. So read the text before you agree.
+- The PostgreSQL grants for the login of the agent are at the end of the review page. Scan with a login that can read more.
+
+To send no row to the model provider at all, add `"rows": "hidden"`. The scanner does this in its first catalog.
+
+```json
+{"rows": "hidden", "tables": {"invoices": {"open": ["invoice_id", "date", "kind", "amount"], "values": ["kind"]}}}
+```
+
+- The person sees the full result. The model gets only its shape: "2 to 20 rows. Columns: city; total".
+- The model sees the values of a column only if a `values` list names it. Use this for codes, such as `S` and `R`.
+  The scanner writes `"values": {"kind": ["S", "R"]}`: then the model sees only these values, and no value that comes later.
+- For another column, the model can search for a word of the question. The answer is only yes or no.
+- An error of the database can repeat a value, so the model gets only the errors that the SQL text itself causes.
+- There is no sentence above the result, because the model writes it from the rows.
+- **It keeps values out in normal use. It does not stop a hostile model.** Each query says "0 rows" or "1 row", so many queries together
+  can spell a value. A text in the data can also ask the model to do this.
+- What still goes to the provider: the question, the names and types of the open columns, the number of rows of each table, and the yes or
+  no of each search. If the question holds a name, the provider gets this name.
+- The Turkish wholesaler, three runs: 166 of 180 right with hidden rows, 168 with visible rows. −1.1 points, 95% CI [−6.1, +3.3].
+  No measurable difference, but 60 questions cannot show a small one.
 
 These rules are for each closed column, with `open` and with `private`:
 

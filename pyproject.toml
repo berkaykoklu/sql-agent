@@ -15,6 +15,7 @@ dependencies = [
 [project.scripts]
 ask = "sqlagent.cli:main"
 sqlagent-web = "sqlagent.web:main"
+sqlagent-scan = "sqlagent.scan:main"
 
 [build-system]
 requires = ["hatchling"]

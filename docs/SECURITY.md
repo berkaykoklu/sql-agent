@@ -23,6 +23,9 @@ the database.
 | Read it through a function that has the rights of its owner | The program refuses a login that can call one (with `open` lists) | `tests/test_postgres.py` |
 | Read it through a name that differs only in capital letters | The program compares the exact names of the database | `tests/test_open.py` |
 | Read a closed value in a message to the model provider | The test puts secrets in the closed places, and then reads each message to the model | `test_no_message_to_the_model_holds_a_closed_value` |
+| A scan of a new database sends personal data | Our code closes the columns before a model gets the text, and a person must agree to the text | `test_no_secret_is_in_the_text_for_the_model`, `test_nothing_is_sent_without_a_yes` |
+| The model of the scan opens a column | Only our code writes the `open` lists | `test_the_model_cannot_open_a_column` |
+| The model provider sees the rows of an answer | `"rows": "hidden"` in the catalog. The model gets the shape of a result, never a value, also not in an error | `test_no_message_to_the_model_holds_a_value`, `test_an_error_of_postgresql_holds_no_value` |
 | Read it through `NATURAL JOIN`, `USING` or a view on SQLite | Refused on a database with a table list or private columns | `test_no_query_reads_a_private_column` |
 | Hide an instruction in the question, a cell or a column note | The same limits. The tests use a model that obeys every instruction | `test_an_obedient_model_cannot_read_more` |
 | Change data, also inside a function | Read-only transaction, never committed; `mode=ro` on SQLite | `test_writes_and_extra_statements_never_run`, `test_no_function_reaches_outside_the_tables` |
@@ -67,6 +70,10 @@ Public mode (`sqlagent-web --public`) adds these:
 - **An error can name a closed column on PostgreSQL**, for example in a wrong `GROUP BY`. It holds no value.
 - **With `private` alone, copies are not covered.** A view or a generated column can show a private value under another name.
   With `open` lists, a copy is closed, because no list names it.
+- **Hidden rows do not stop a hostile model.** With `"rows": "hidden"`, each query still says "0 rows", "1 row" or more. A model that
+  wants to can ask many questions of this kind and spell a value. In normal use, no value leaves.
+- **A scan can miss a secret.** Our code knows many names and forms of sensitive data, not all. The name of a table can be a secret too.
+  A person must read the text before it goes to the model.
 - **An open column can hold a secret.** A note can contain a salary. Two open numbers can give a closed one: sales and profit give
   the cost. The program cannot find this.
 - **The order of rows can leak.** If an index contains a private column, rows without `ORDER BY` can come in the order of its

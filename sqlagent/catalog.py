@@ -1,7 +1,9 @@
 """What the user tells the agent about their data:
-{"tables": {name: {"description": str, "columns": {col: str}, "open": [col], "private": [col]}}}.
+{"rules": ["Sales are without tax and minus returns."],
+ "tables": {name: {"description": str, "columns": {col: str}, "open": [col], "private": [col], "values": [col]}}}.
 
-With one "open" list, every column and table that no list names is closed. {"open": "all"} opens everything but the private columns."""
+With one "open" list, every column and table that no list names is closed. {"open": "all"} opens everything but the private columns.
+With {"rows": "hidden"}, the model gets no value of a row. A "values" list names the columns, such as codes, that are an exception."""
 import csv
 import io
 import json
@@ -28,6 +30,14 @@ def _entry(catalog: Catalog | None, table: str) -> dict:
     return next((v for k, v in tables.items() if k.lower() == table.lower()), {})
 
 
+def rules(catalog: Catalog | None) -> list[str]:
+    """The definitions of the company, in its own words."""
+    found = (catalog or {}).get("rules", [])
+    if not isinstance(found, list) or not all(isinstance(r, str) for r in found):
+        raise ValueError('"rules" must be a list of sentences')
+    return [" ".join(r.split()) for r in found if r.strip()]
+
+
 def table_note(catalog: Catalog | None, table: str) -> str:
     return _entry(catalog, table).get("description", "")
 
@@ -41,12 +51,12 @@ def _listed(catalog: Catalog | None, key: str) -> set[tuple[str, str]]:
     """The (table, column) pairs of one kind of list, as the catalog writes them."""
     tables = (catalog or {}).get("tables", {})
     # a misspelled key must not leave a private column open
-    unknown = (catalog or {}).keys() - {"tables", "open"}
-    unknown = unknown.union(*(entry.keys() - {"description", "columns", "open", "private"} for entry in tables.values()))
+    unknown = (catalog or {}).keys() - {"tables", "open", "rows", "rules"}
+    unknown = unknown.union(*(entry.keys() - {"description", "columns", "open", "private", "values"} for entry in tables.values()))
     if unknown:
         raise ValueError(f"unknown catalog key: {', '.join(sorted(unknown))}")
     for name, entry in tables.items():
-        if not isinstance(entry.get(key, []), list):
+        if not isinstance(entry.get(key, []), (list, dict) if key == "values" else list):
             raise ValueError(f'"{key}" of {name} must be a list of column names')  # noqa: TRY004 - a wrong file, like the others
     return {(t, c) for t, entry in tables.items() for c in entry.get(key, [])}
 
@@ -70,6 +80,23 @@ def open_columns(catalog: Catalog | None) -> set[tuple[str, str]] | None:
     if both := {(t.lower(), c.lower()) for t, c in columns} & private_columns(catalog):
         raise ValueError(f"open and private: {', '.join(sorted(f'{t}.{c}' for t, c in both))}")
     return columns
+
+
+def shown_values(catalog: Catalog | None) -> dict[tuple[str, str], list | None] | None:
+    """The only columns with values that the model may see, each with the agreed values, or None for all its values.
+    The result is None if the model may see all rows."""
+    columns = _listed(catalog, "values")
+    if "rows" not in (catalog or {}):
+        if columns:
+            raise ValueError('"values" needs "rows": "hidden"; without it, the model sees all rows')
+        return None
+    if (catalog or {})["rows"] != "hidden":
+        raise ValueError('"rows" in the catalog can be only "hidden"')
+    out: dict[tuple[str, str], list | None] = {}
+    for t, entry in (catalog or {}).get("tables", {}).items():
+        values = entry.get("values", [])
+        out |= {(t, c): values[c] if isinstance(values, dict) else None for c in values}
+    return out
 
 
 def chosen(catalog: Catalog | None) -> Catalog:
