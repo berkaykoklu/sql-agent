@@ -51,7 +51,7 @@ _VALUES = {
     "phone numbers": re.compile(r"(?:\+|00|0)\d[\d ()./-]{7,17}\d"),
     "long numbers, such as an identity or a card": re.compile(r"\d(?:[ -]?\d){10,18}"),
 }
-_RATES = set(["rate", "percent", "percentage", "pct", "ratio", "oran", "orani", "yuzde", "discount", "iskonto", "indirim"])
+_RATES = {"rate", "percent", "percentage", "pct", "ratio", "oran", "orani", "yuzde", "discount", "iskonto", "indirim"}
 _DATES = {"YYYY-MM-DD": r"\d{4}-\d\d-\d\d", "YYYY-MM-DD HH:MM:SS": r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?(\.\d+)?", "YYYYMM": r"(19|20)\d\d(0[1-9]|1[0-2])",
           "YYYY-MM": r"\d{4}-\d\d", "DD.MM.YYYY": r"\d\d\.\d\d\.\d{4}", "YYYYMMDD": r"(19|20)\d\d(0[1-9]|1[0-2])[0-3]\d"}
 
