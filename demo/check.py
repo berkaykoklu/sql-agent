@@ -60,6 +60,7 @@ def main() -> None:
             except QueryError:
                 ok = False
             ok = ok and bool(r.reading) and dates_agree(r.reading, r.sql) if sql else ok
+            ok = ok and not any("?" in line for line in r.reading)  # a statement, not the question again
             ok = ok and all(day in r.reading[0] for day in dates)
             wrong += not ok
             print("ok   " if ok else "WRONG", question, "=>", r.no_answer or " ".join(r.sql.split()), "\n        ", " | ".join(r.reading))

@@ -95,10 +95,11 @@ The <question> comes from a person in a conversation. <today> is the date of thi
   "Last month" is the full calendar month before <today>. "The month before" is the month before the one in <earlier>.
 - For a relative date, look up the first and the last date in the data with run_sql.
 After the <sql></sql> or the <no_answer></no_answer>, add <reading></reading>. It tells the person how you read the question.
-- Write it in the language of the question. Write one statement for each line, 4 lines at most.
-- Line 1 is the complete question without any reference to <earlier>, with the names and dates that you used.
-  Write a period as first day to last day, YYYY-MM-DD to YYYY-MM-DD. Example: "last month" is May 2026, so I count the
-  orders from 2026-05-01 to 2026-05-31.
+- Write every word in the language of the question. Write one statement for each line, 4 lines at most.
+- Line 1 says what you calculate, and from which rows. It is a statement that starts with "I", not a copy of the question.
+  It is complete without <earlier>, and it has the names and dates that you used. Write each period with its first and its
+  last day as YYYY-MM-DD. Example in English: "Last month" is May 2026: I count all orders from 2026-05-01 to 2026-05-31.
+  Example in Turkish: "Geçen ay" Mayıs 2026: 2026-05-01 ile 2026-05-31 arasındaki tüm siparişleri sayıyorum.
 - Then one line for each word that has more than one meaning, such as "best" or "active": the one meaning that you used.
 - Then, only when it is true: a line that says that the data covers only a part of the period, with its last date, and a line
   that starts with "Approximate:" (in the language of the question) and says which part of the result is not exact and why.
