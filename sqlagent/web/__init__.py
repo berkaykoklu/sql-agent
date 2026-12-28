@@ -225,7 +225,7 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                 try:
                     columns, rows = db.fetch(r.sql) if r.sql.strip() else ([], [])
                     final["columns"], final["rows"], answer = columns, rows, (r.sql, rows) if r.sql.strip() else None
-                    if rows:
+                    if rows and not db.rows_hidden:  # the model writes the sentence from the rows
                         say = partial(sentence, client, body.q, r.reading, columns, rows)
                     final["sources"] = sources_of(r.sql, db)
                     outcome = "no_answer" if r.no_answer else "answered" if r.sql.strip() else "failed"

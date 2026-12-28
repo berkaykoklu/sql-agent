@@ -1,7 +1,8 @@
 """What the user tells the agent about their data:
-{"tables": {name: {"description": str, "columns": {col: str}, "open": [col], "private": [col]}}}.
+{"tables": {name: {"description": str, "columns": {col: str}, "open": [col], "private": [col], "values": [col]}}}.
 
-With one "open" list, every column and table that no list names is closed. {"open": "all"} opens everything but the private columns."""
+With one "open" list, every column and table that no list names is closed. {"open": "all"} opens everything but the private columns.
+With {"rows": "hidden"}, the model gets no value of a row. A "values" list names the columns, such as codes, that are an exception."""
 import csv
 import io
 import json
@@ -33,8 +34,8 @@ def _listed(catalog: Catalog | None, key: str) -> set[tuple[str, str]]:
     """The (table, column) pairs of one kind of list, in lower case."""
     tables = (catalog or {}).get("tables", {})
     # a misspelled key must not leave a private column open
-    unknown = (catalog or {}).keys() - {"tables", "open"}
-    unknown = unknown.union(*(entry.keys() - {"description", "columns", "open", "private"} for entry in tables.values()))
+    unknown = (catalog or {}).keys() - {"tables", "open", "rows"}
+    unknown = unknown.union(*(entry.keys() - {"description", "columns", "open", "private", "values"} for entry in tables.values()))
     if unknown:
         raise ValueError(f"unknown catalog key: {', '.join(sorted(unknown))}")
     for name, entry in tables.items():
@@ -61,6 +62,16 @@ def open_columns(catalog: Catalog | None) -> set[tuple[str, str]] | None:
         return None
     if both := columns & private_columns(catalog):
         raise ValueError(f"open and private: {', '.join(sorted(f'{t}.{c}' for t, c in both))}")
+    return columns
+
+
+def shown_values(catalog: Catalog | None) -> set[tuple[str, str]] | None:
+    """The only columns with values that the model may see; None if it may see all rows."""
+    columns = _listed(catalog, "values")
+    if "rows" not in (catalog or {}):
+        return None
+    if (catalog or {})["rows"] != "hidden":
+        raise ValueError('"rows" in the catalog can be only "hidden"')
     return columns
 
 

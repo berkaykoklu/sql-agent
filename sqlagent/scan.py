@@ -241,7 +241,8 @@ def catalog(found: dict[str, dict[str, Column]], reply: dict) -> tuple[dict, lis
         if not is_open:
             continue
         note = _dict(notes.get(t))
-        entry: dict = {"description": _clean(note.get("description") or ""), "columns": {}, "open": is_open}
+        entry: dict = {"description": _clean(note.get("description") or ""), "columns": {}, "open": is_open,
+                       "values": [c for c in is_open if columns[c].codes]}  # these values are in the text that a person agreed to
         described = _dict(note.get("columns"))
         for c in is_open:
             said = described.get(c)
@@ -252,7 +253,7 @@ def catalog(found: dict[str, dict[str, Column]], reply: dict) -> tuple[dict, lis
                 text = f"not confirmed: {text}"
             entry["columns"][c] = text
         tables[t] = entry
-    return {"tables": tables}, guesses
+    return {"rows": "hidden", "tables": tables}, guesses
 
 
 def review(found: dict[str, dict[str, Column]], guesses: list[str], questions: list[str]) -> str:
