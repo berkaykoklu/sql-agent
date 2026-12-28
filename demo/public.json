@@ -4,7 +4,7 @@
   "demo": {
    "key": "$DEMO_KEY",
    "usd_per_day": 0.5,
-   "questions_per_minute": 6,
+   "questions_per_minute": 20,
    "databases": {
     "shop": {
      "url": "sqlite:////config/shop.sqlite",

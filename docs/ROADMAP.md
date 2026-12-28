@@ -150,8 +150,9 @@ Known gaps:
 - [ ] Measure the longer prompt on mini-dev (`eval/run.py --no-hint --talk`), and compare it with the published result.
 - [x] Prepare a demo database without private data, and 8–10 example questions.
   - Done: `demo/`, an invented shop and 10 questions. CI asks them to the real model.
-- [ ] Load test with Locust or k6. Find the first bottleneck, fix it, and measure again. Use a fake model for most of the test,
-  so that it costs nothing.
+- [x] Load test: find the first bottleneck, fix it, and measure again. A fake model answers, so that it costs nothing.
+  - Done: `scripts/load_test.py`, about 200 lines in place of Locust, because each visitor must read a stream of steps.
+  - The next limit is one CPU core, at about 144 questions at the same time. More processes need a shared count of questions.
 
 **Done when:** a public link works, the daily spending limit is tested, and the README shows p50 and p95 before and after the fix.
 

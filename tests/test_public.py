@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import inspect
 import json
 import re
 import sqlite3
@@ -226,11 +227,11 @@ def test_a_spending_file_that_does_not_work_stops_the_start(load, tmp_path):
         load()
 
 
-def test_more_roles_than_the_threads_of_the_server_stop_the_start(load, config):
+def test_more_roles_than_the_load_test_measured_stop_the_start(load, config):
     config["roles"] |= {f"role {i}": config["roles"]["analyst"] for i in range(MAX_ROLES)}
     with pytest.raises(ValueError, match=f"at most {MAX_ROLES}"):
         load()
-    assert MAX_ROLES * MAX_PARALLEL < 40  # FastAPI has 40 threads for all visitors
+    assert MAX_ROLES * MAX_PARALLEL <= 72  # measured with scripts/load_test.py; measure again before you raise it
 
 
 def test_the_config_of_the_test_is_correct(load):
@@ -247,3 +248,9 @@ def test_a_visitor_waits_for_two_tries_of_the_model_and_not_for_six(load, tmp_pa
         monkeypatch.setenv(name, value)
     main()
     assert (made[0].max_retries, made[0].timeout, served) == (1, 60, [("127.0.0.1", 9)])
+
+
+def test_a_waiting_question_holds_no_thread_of_the_server():
+    """A thread for each answer stopped the page for all visitors when 40 questions ran."""
+    ask = next(getattr(r, "endpoint") for r in create_app(lambda: None).routes if getattr(r, "path", "") == "/api/ask")  # noqa: B009
+    assert inspect.iscoroutinefunction(ask)
