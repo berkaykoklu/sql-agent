@@ -1,5 +1,9 @@
-"""Local web UI: connect a database, ask a question, watch the agent explore (FastAPI, 127.0.0.1 only)."""
+"""Web UI: connect a database, ask a question, watch the agent explore. Only for this computer, or public with --public."""
+import argparse
+import base64
+import hashlib
 import json
+import logging
 import os
 import queue
 import re
@@ -7,16 +11,19 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import sqlagent.db as dbmod
 from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError, bird
 from sqlagent.model import LUNA
+from sqlagent.web.public import MAX_BODY, Public, Question, Refused
 
 PAGE = Path(__file__).with_name("index.html")
 
@@ -26,6 +33,22 @@ class Connect(BaseModel):
     url: str | None = None
     catalog: dict | None = None
     tables: list[str] | None = None
+
+
+class Ask(BaseModel):
+    session: str
+    q: str = Field(max_length=2000)
+    evidence: str = Field("", max_length=2000)
+
+
+def _policy() -> str:
+    """The browser runs the script of the page and nothing else, so a value from a database cannot become a script."""
+    script = re.search(rb"<script>(.*?)</script>", PAGE.read_bytes(), re.DOTALL)
+    assert script
+    digest = base64.b64encode(hashlib.sha256(script[1]).digest()).decode()
+    return (f"default-src 'none'; script-src 'sha256-{digest}'; connect-src 'self'; "
+            "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
 def _logins() -> dict[str, str]:
@@ -58,22 +81,41 @@ def _open(body: Connect) -> Database:
     raise ValueError("give a source or a url")
 
 
-def create_app(client_factory=LUNA.client) -> FastAPI:
-    app = FastAPI(title="sql-agent")
-    # binding to 127.0.0.1 is not enough: a rebinding DNS name could make any web page same-origin with this API
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+def create_app(client_factory=LUNA.client, public: Public | None = None) -> FastAPI:
+    def visitor(login: Annotated[HTTPBasicCredentials | None, Depends(HTTPBasic(auto_error=False))]) -> str:
+        return public.role(login) if public else ""
+
+    app = FastAPI(title="sql-agent", dependencies=[Depends(visitor)], docs_url=None, redoc_url=None, openapi_url=None)
+    if not public:
+        # binding to 127.0.0.1 is not enough: a rebinding DNS name could make any web page same-origin with this API
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     sessions: dict[str, Database] = {}
+    policy = _policy()
+
+    @app.middleware("http")
+    async def limit_body(request: Request, call_next):
+        # FastAPI reads the full body before it checks the key, so a visitor without a key could fill the memory
+        if public and ("transfer-encoding" in request.headers or int(request.headers.get("content-length", 0)) > MAX_BODY):
+            return PlainTextResponse("the request is too big", 413)
+        return await call_next(request)
 
     @app.get("/")
     def page():
-        return FileResponse(PAGE)
+        return FileResponse(PAGE, headers={"Content-Security-Policy": policy})
 
     @app.get("/api/sources")
-    def sources():
-        return {"sources": _sources()}
+    def sources(role: str = Depends(visitor)):
+        if public:
+            return {"sources": [{"id": name, "label": name} for name in public.databases[role]], "custom": False}
+        return {"sources": _sources(), "custom": True}
 
     @app.post("/api/connect")
-    def connect(body: Connect):
+    def connect(body: Connect, role: str = Depends(visitor)):
+        if public:
+            db = public.databases[role].get(body.source or "")
+            if db is None or body != Connect(source=body.source):
+                raise HTTPException(400, "choose a database from the list")
+            return {"session": body.source, "schema": db.schema_map()}
         try:
             db = _open(body)
             schema = db.schema_map()
@@ -83,17 +125,27 @@ def create_app(client_factory=LUNA.client) -> FastAPI:
         sessions[session] = db
         return {"session": session, "schema": schema}
 
-    @app.get("/api/ask")
-    def ask(session: str, q: str, evidence: str = ""):
-        db = sessions.get(session)
+    # POST with JSON: a browser does not send it to another web site, and the question is not in the log of a proxy
+    @app.post("/api/ask")
+    def ask(body: Ask, role: str = Depends(visitor)):
+        db = (public.databases[role] if public else sessions).get(body.session)
         if db is None:
             raise HTTPException(404, "unknown session; connect again")
+        if public:
+            public.start(role)
         events: queue.Queue = queue.Queue()
 
         def work():
             try:
                 start = time.monotonic()
-                r = agent(client_factory(), q, evidence, db, on_step=lambda s: events.put(("step", s)))
+                client = Question(public, role, client_factory()) if public else client_factory()
+
+                def on_step(step):
+                    events.put(("step", step))
+                    if public:  # one reply of the model can hold many tool calls
+                        client.check_time()
+
+                r = agent(client, body.q, body.evidence, db, on_step=on_step)
                 final = {"sql": r.sql, "seconds": round(time.monotonic() - start, 2), "cost": r.cost,
                          "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": []}
                 try:
@@ -101,9 +153,15 @@ def create_app(client_factory=LUNA.client) -> FastAPI:
                 except QueryError as e:
                     final["error"] = str(e)
                 events.put(("final", final))
-            except Exception as e:  # noqa: BLE001 - model or network failure must end the stream, not hang it
-                events.put(("error", {"message": str(e)}))
+            except Exception as e:  # a model or network failure must end the stream, not hang it
+                message = str(e)
+                if public and not isinstance(e, Refused):
+                    logging.getLogger(__name__).exception("a question failed")
+                    message = "the question failed; try again later"
+                events.put(("error", {"message": message}))
             finally:
+                if public:
+                    public.done(role)
                 events.put(None)
 
         threading.Thread(target=work, daemon=True).start()
@@ -120,4 +178,12 @@ def create_app(client_factory=LUNA.client) -> FastAPI:
 
 def main() -> None:
     import uvicorn
-    uvicorn.run(create_app(), host="127.0.0.1", port=int(os.environ.get("PORT", "8000")))
+    parser = argparse.ArgumentParser(description="Web UI for this computer. With --public, a server for other people.")
+    parser.add_argument("--public", type=Path, metavar="CONFIG.json", help="roles, databases and limits (see README.md)")
+    args = parser.parse_args()
+    port = int(os.environ.get("PORT", "8000"))
+    if args.public:
+        app = create_app(lambda: LUNA.client().with_options(timeout=60, max_retries=1), Public(args.public))
+        uvicorn.run(app, host=os.environ.get("HOST", "0.0.0.0"), port=port)
+    else:
+        uvicorn.run(create_app(), host="127.0.0.1", port=port)

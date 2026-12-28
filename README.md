@@ -201,6 +201,30 @@ To give each role its own access on PostgreSQL:
 2. Put the URL of each login in the environment as `PG_URL_<ROLE>`, for example `PG_URL_SUPPORT`.
 3. The web UI then lists each role as a source. The agent sees only the tables and columns that the login can read.
 
+To let other people use the web UI, start it with a config file:
+
+```bash
+uv run --env-file .env sqlagent-web --public public.json
+```
+
+```json
+{"spending_file": "spending.sqlite", "roles": {
+  "support": {"key": "$SUPPORT_KEY", "usd_per_day": 1.0, "questions_per_minute": 6, "databases": {
+    "shop": {"url": "$PG_URL_SUPPORT", "tables": ["orders"], "catalog": "shop.json"}}}}}
+```
+
+- The browser asks for a name and a password. They are the name and the key of a role. A program can use
+  `curl -u support:$SUPPORT_KEY`.
+- A role can open only the databases in its list. A visitor cannot enter a URL.
+- `$NAME` reads an environment variable. The server does not start if a key or the URL of a database server is in the
+  file. Make a key with `openssl rand -hex 32`.
+- `tables` and `catalog` are optional.
+- When the model cost of a role reaches its `usd_per_day`, the server stops its questions until the next day (UTC). Keep
+  `spending_file` on a disk that survives a restart. Set a monthly limit at the model provider too.
+- Put the server behind a proxy with HTTPS, because the browser sends the key with each request. If the proxy is on the
+  same machine, set `HOST=127.0.0.1`.
+- There are no sessions that can expire. To close the access of a role, change its key and start the server again.
+
 To keep a private column away from the model, mark it in the catalog:
 
 ```json
@@ -250,8 +274,8 @@ small test database (`tests/pg_seed.sql` and `scripts/pg_roles.sql`).
 - The code supports MySQL, but we did not evaluate it.
 - On server databases, read-only safety depends on the grants of the database user. For example, on MySQL,
   `SELECT … INTO OUTFILE` passes the single-statement check. Only a user without the FILE privilege stops it.
-- The web UI is a local tool without a login. It listens only on 127.0.0.1. It refuses other host names, which
-  stops DNS rebinding.
+- Without `--public`, the web UI has no login. It listens only on 127.0.0.1. It refuses other host names, which stops
+  DNS rebinding.
 
 ## Data
 

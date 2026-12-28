@@ -1,3 +1,4 @@
+import logging
 import re
 import sqlite3
 import time
@@ -10,7 +11,7 @@ from itertools import islice, repeat
 from pathlib import Path
 
 import psycopg
-from sqlalchemy import bindparam, column, create_engine, distinct, event, func, inspect, select, table, text
+from sqlalchemy import bindparam, column, create_engine, distinct, event, func, inspect, make_url, select, table, text
 from sqlalchemy.engine.interfaces import ReflectedColumn
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
@@ -146,6 +147,9 @@ def _type_name(col: ReflectedColumn) -> str:
 class Database:
     def __init__(self, url: str, catalog: cat.Catalog | None = None, tables: list[str] | None = None,
                  timeout: float = 10.0, *, _creator=None, _name: str | None = None):
+        if url.startswith("sqlite"):  # a plain SQLAlchemy URL would open the file for writing, and create a missing one
+            path = make_url(url).database or ""
+            _creator, _name = lambda: _connect(path), _name or Path(path).stem
         # a new connection for each query: a setting or a lock that one query leaves cannot reach the next question
         if _creator is not None:
             self.engine = create_engine("sqlite://", creator=_creator, poolclass=NullPool)
@@ -161,15 +165,16 @@ class Database:
         self.catalog = catalog
         self.timeout = timeout
 
+        # reflect once: tool calls never touch the Inspector (thread-safe for parallel eval workers)
+        insp = inspect(self.engine)
         if self.kind == "postgresql" and self._rows(_SERVER_RIGHTS)[0][0]:
             raise QueryError("this login has rights on the server (superuser or replication); "
                              "use a login that has only SELECT grants")
-
-        # reflect once: tool calls never touch the Inspector (thread-safe for parallel eval workers)
-        insp = inspect(self.engine)
         names = insp.get_table_names()
         if tables is not None:
             wanted = {t.lower() for t in tables}
+            if missing := wanted - {n.lower() for n in names}:
+                raise QueryError(f"tables that do not exist: {', '.join(sorted(missing))}")
             names = [n for n in names if n.lower() in wanted]
         self.table_names = sorted(names, key=str.lower)
         self._scope = {t.lower() for t in self.table_names} if tables is not None else None
@@ -247,7 +252,12 @@ class Database:
                 raise QueryError("NATURAL JOIN and USING are not allowed on this database; use JOIN ... ON")
         deadline = time.monotonic() + self.timeout
         try:
-            with self.engine.connect() as conn:
+            conn = self.engine.connect()
+        except SQLAlchemyError as e:  # the text names the server and the login, and the web UI shows each tool output
+            logging.getLogger(__name__).warning(e)
+            raise QueryError("no connection to the database") from e
+        try:
+            with conn:
                 if self.kind == "postgresql":
                     conn = conn.execution_options(postgresql_readonly=True)
                 # never committed: a read-only transaction can call pg_notify(), which sends its message at commit

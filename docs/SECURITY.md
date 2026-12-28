@@ -12,6 +12,7 @@ the database.
 1. Data that the role must not read: other tables and private columns.
 2. The data itself: no query may change it.
 3. The database server: its files, its other users and its memory.
+4. In public mode: the keys, the money for the model, and the browser of each visitor.
 
 ## What stops each attack
 
@@ -30,6 +31,19 @@ the database.
 | Use the time of the server | Time limit of 10 seconds for each query (see the known limits) | `test_the_time_limit_covers_all_rows_together` |
 | Use the memory of the program | 20 rows held, 10,000 counted; 10 MB for one result; 1 MB for one SQLite value | `test_a_huge_result_is_not_loaded`, `test_big_values_cannot_fill_the_memory`, `test_big_rows_cannot_fill_the_memory` |
 | A wrong grant or a typing error opens a private column | The program does not start | `test_the_start_finds_a_wrong_grant_on_a_private_column`, `test_a_private_mark_with_a_typing_error_is_refused` |
+
+Public mode (`sqlagent-web --public`) adds these:
+
+| Attack | What stops it | Test |
+|---|---|---|
+| Use the server without a key | Each request needs the key of a role | `test_nothing_is_open_without_the_key_of_the_role` |
+| Open the database of another role, or any other database | Each role has a fixed list. A visitor cannot send a URL | `test_a_role_reaches_only_its_own_databases`, `test_a_visitor_cannot_choose_another_database` |
+| Spend all the money | A budget for each role and day, in a file. The server checks it before each model call | `test_the_daily_limit_stops_before_the_next_model_call` |
+| Block the server for other roles | Each role has its own budget, its own number of questions for each minute, and 4 questions at the same time. A question stops after 120 seconds | `test_too_many_questions_in_a_minute_are_refused`, `test_one_role_cannot_take_the_places_of_another_role`, `test_more_roles_than_the_threads_of_the_server_stop_the_start`, `test_a_question_that_takes_too_long_stops` |
+| Fill the memory with a big request, also without a key | 50 kB for one request | `test_a_big_body_is_refused_before_the_server_reads_it` |
+| Run a script from a database value in the browser of a visitor | The page escapes each value. Its Content-Security-Policy allows only its own script | `test_a_value_from_the_server_never_becomes_html`, `test_the_page_runs_only_its_own_script` |
+| Another web site asks questions with the key that the browser remembers | The server accepts only POST with JSON | `test_another_web_site_cannot_ask_with_the_key_that_the_browser_remembers` |
+| Read a key, a host name or a login in an error message | The visitor gets a general message. The log has the details | `test_a_failed_question_shows_no_details_and_frees_its_place`, `test_a_lost_connection_does_not_show_the_address_of_the_server`, `test_a_wrong_config_stops_the_start` |
 
 ## Known limits
 
@@ -52,4 +66,10 @@ the database.
 - **Grants are checked at the start only.** Start the program again after you change a grant.
 - **MySQL has no tests.** The program sets a read-only session and a time limit. Use a login with `SELECT` grants only. A
   login with the `FILE` privilege can read and write files of the server.
-- **The web UI has no login.** Any user can choose any role in the list. Use it on your own computer only.
+- **Without `--public`, the web UI has no login.** Any user can choose any role in the list. Use it on your own computer
+  only.
+- **The budget can be passed by a small amount.** The server checks it before each model call, not during the call. It
+  does not see the cost of a call that fails.
+- **All users of a role have the same key.** One of them can use all the questions of the role. The server does not count
+  wrong keys, so make long random keys.
+- **The server speaks HTTP only.** Put it behind a proxy with HTTPS.
