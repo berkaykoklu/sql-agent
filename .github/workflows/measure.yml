@@ -20,19 +20,18 @@ jobs:
       - run: uv sync --locked
       - name: The new prompt, then the old one
         run: |
-          PYTHONPATH=. uv run --locked python scripts/check_language.py --out language_new.jsonl
-          if [ "$OLD" = yes ]; then
-            git show origin/main:sqlagent/agent.py > sqlagent/agent.py
-            PYTHONPATH=. uv run --locked python scripts/check_language.py --out language_old.jsonl
-            git checkout sqlagent/agent.py
-          fi
+          git worktree add ../old HEAD
+          git show origin/main:sqlagent/agent.py > ../old/sqlagent/agent.py
+          (cd ../old && uv sync --locked -q && PYTHONPATH=. uv run --locked python scripts/check_language.py --language en --repeat 4 --out "$GITHUB_WORKSPACE/language_old.jsonl" > "$GITHUB_WORKSPACE/old.txt") &
+          PYTHONPATH=. uv run --locked python scripts/check_language.py --language en --repeat 4 --out language_new.jsonl > new.txt
+          PYTHONPATH=. uv run --locked python scripts/check_language.py --language tr --language de --language es --out language_other.jsonl > other.txt
+          wait
         env:
-          OLD: "yes"
           OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
       - name: Keep the result
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add language_*.jsonl
+          git add language_*.jsonl old.txt new.txt other.txt
           git commit -m "Result of the measurement"
           git push
