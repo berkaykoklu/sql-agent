@@ -1,0 +1,6 @@
+0 of 1 firma-yok-5 Depoda şu an kaç kilo pirinç var?
+missing: 1 of 2
+moderate: 6 of 6
+challenging: 1 of 1
+simple: 1 of 1
+all: 9 of 10, not answered 0, cost $0.0064, median 5.05 s
