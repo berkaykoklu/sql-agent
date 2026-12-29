@@ -37,16 +37,19 @@ async def model(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
         while head := await reader.readuntil(b"\r\n\r\n"):
             length = next(int(line.split(b":")[1]) for line in head.split(b"\r\n") if line.lower().startswith(b"content-length"))
             request = json.loads(await reader.readexactly(length))
-            turn = sum(m["role"] == "assistant" for m in request["messages"])
+            turn = len({i["call_id"].split("-")[0] for i in request["input"] if i.get("type") == "function_call"})
             await asyncio.sleep(MODEL_SECONDS)
-            message: dict = {"role": "assistant", "content": f"<sql>{QUERY}</sql><reading>All orders that are not cancelled.</reading>"}
+            text = f"<sql>{QUERY}</sql><reading>All orders that are not cancelled.</reading>"
+            output: list[dict] = [{"type": "message", "id": "m", "role": "assistant", "status": "completed",
+                                   "content": [{"type": "output_text", "text": text, "annotations": []}]}]
             if turn < len(TOOLS):
-                message = {"role": "assistant", "content": None, "tool_calls": [
-                    {"id": f"{turn}-{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
-                    for i, (name, args) in enumerate(TOOLS[turn])]}
-            body = json.dumps({"id": "x", "object": "chat.completion", "created": 0, "model": "fake",
-                               "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
-                               "usage": {"prompt_tokens": 2000, "completion_tokens": 60, "total_tokens": 2060}}).encode()
+                output = [{"type": "function_call", "id": f"fc-{turn}-{i}", "call_id": f"{turn}-{i}", "name": name, "arguments": json.dumps(args),
+                           "status": "completed"} for i, (name, args) in enumerate(TOOLS[turn])]
+            body = json.dumps({"id": "x", "object": "response", "created_at": 0, "model": "fake", "status": "completed", "error": None,
+                               "parallel_tool_calls": True, "tool_choice": "auto", "tools": [], "output": output,
+                               "usage": {"input_tokens": 2000, "output_tokens": 60, "total_tokens": 2060,
+                                         "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+                                         "output_tokens_details": {"reasoning_tokens": 0}}}).encode()
             writer.write(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: %d\r\n\r\n" % len(body) + body)
             await writer.drain()
     except (asyncio.IncompleteReadError, ConnectionError):

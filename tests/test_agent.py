@@ -114,7 +114,7 @@ def test_every_call_of_a_run_uses_the_given_model(database):
 
 
 @pytest.mark.parametrize(("model", "sent"), [
-    (LUNA, {"model": "gpt-6-luna", "reasoning_effort": "none"}),
+    (LUNA, {"model": "gpt-6-luna", "reasoning_effort": "low"}),
     (LOCAL, {"model": "local-7b"}),
     (ModelConfig("greedy-7b", 0, 0, temperature=0), {"model": "greedy-7b", "temperature": 0}),
 ])

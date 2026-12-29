@@ -23,8 +23,8 @@ _RULES = """<rules>
 - For "the highest/lowest X" use ORDER BY ... LIMIT 1; for "top N" use LIMIT N. Otherwise do not use LIMIT.
   When ordering to find a highest or lowest value, exclude NULL and empty values.
 - Do not add filters that neither the question nor the hint asks for. One exception: when a table or column note says that
-  some rows do not count (for example cancelled or deleted ones), leave these rows out, also in a simple count,
-  unless the question asks for them.
+  some rows do not count, leave these rows out, also in a simple count, unless the question asks for them.
+  A note that only explains a code, such as "X = cancelled", does not say this: keep these rows.
 - Never write a rate, price or factor that you assume, such as a tax of 20%. Find the column that holds it, also in a table
   that you did not open yet. A number that the question or the hint gives is not an assumption.
 - When similar columns exist in several tables (for example per-race results and season standings),
@@ -262,7 +262,7 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
                  "function": {"name": c.function.name, "arguments": c.function.arguments}}
                 for c in msg.tool_calls
             ],
-        })
+        } | ({"output": msg.output} if getattr(msg, "output", None) else {}))  # only sqlagent.model.ResponsesClient has it
         for c in msg.tool_calls:
             args, output = call_tool(db, c.function.name, c.function.arguments)
             result.steps.append({"tool": c.function.name, "args": args, "output": output})

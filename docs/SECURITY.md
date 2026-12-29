@@ -25,6 +25,7 @@ the database.
 | Read a closed value in a message to the model provider | The test puts secrets in the closed places, and then reads each message to the model | `test_no_message_to_the_model_holds_a_closed_value` |
 | A scan of a new database sends personal data | Our code closes the columns before a model gets the text, and a person must agree to the text | `test_no_secret_is_in_the_text_for_the_model`, `test_nothing_is_sent_without_a_yes` |
 | The model of the scan opens a column | Only our code writes the `open` lists | `test_the_model_cannot_open_a_column` |
+| OpenAI stores the question and the rows for 30 days | Each request has `store: false`. OpenAI can still keep a log for its abuse checks: read its data policy | `test_the_agent_gives_its_thoughts_back_and_openai_stores_nothing` |
 | The model provider sees the rows of an answer | `"rows": "hidden"` in the catalog. The model gets the shape of a result, never a value, also not in an error | `test_no_message_to_the_model_holds_a_value`, `test_an_error_of_postgresql_holds_no_value` |
 | Read it through `NATURAL JOIN`, `USING` or a view on SQLite | Refused on a database with a table list or private columns | `test_no_query_reads_a_private_column` |
 | Hide an instruction in the question, a cell or a column note | The same limits. The tests use a model that obeys every instruction | `test_an_obedient_model_cannot_read_more` |
