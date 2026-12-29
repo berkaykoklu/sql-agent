@@ -109,7 +109,8 @@ class TooExpensive(QueryError):
     """Its text holds no value and no estimate, so the model can read it also with hidden rows."""
 
 
-_LEADING = re.compile(r"^\s*(?:(?:--[^\n]*\n|/\*.*?\*/)\s*)*\(*\s*(SELECT|WITH)\b", re.IGNORECASE | re.DOTALL)
+# PostgreSQL ends a line comment at \r and reads a comment in a comment, and SQLite does not. So a query that starts with one is refused.
+_LEADING = re.compile(r"^\s*(?:(?:--[^\r\n]*\r?\n|/\*(?:(?!/\*|\*/).)*\*/)\s*)*\(*\s*(SELECT|WITH)\b", re.IGNORECASE | re.DOTALL)
 
 
 def check_single_select(sql: str) -> None:
@@ -429,13 +430,8 @@ class Database:
     @staticmethod
     def _check_cost(connection: psycopg.Connection, sql: str, limit: float) -> None:
         """The time limit stops a slow query late. This stops the worst ones, such as a join without a condition, before they start."""
-        try:
-            with connection.transaction():  # a savepoint: a wrong query must fail after this, with its own text
-                [[[found]]] = connection.execute("EXPLAIN (FORMAT JSON) " + sql).fetchall()  # type: ignore[call-overload]
-        except psycopg.errors.QueryCanceled:  # the time limit
-            raise
-        except psycopg.Error:
-            return
+        # an error must stop the query too: a statement that has no estimate may not run. It names the line of the query plus one.
+        [[[found]]] = connection.execute("EXPLAIN (FORMAT JSON)\n" + sql).fetchall()  # type: ignore[call-overload]
         if found["Plan"]["Total Cost"] > limit:
             raise TooExpensive("this query is too expensive for the database; add a filter or a join condition")
 

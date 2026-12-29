@@ -443,6 +443,11 @@ def test_an_expensive_query_does_not_start(cheap):
     assert time.monotonic() - start < 0.5
 
 
+def test_a_query_without_an_estimate_does_not_start(cheap, monkeypatch):
+    monkeypatch.setattr("sqlagent.db.check_single_select", lambda sql: None)  # as if a statement passed this check by a mistake
+    assert cheap.run("SHOW server_version").startswith("ERROR: syntax error")
+
+
 def test_the_model_learns_the_reason_also_with_hidden_rows():
     db = Database(PG_URL, {"open": "all", "rows": "hidden"}, timeout=1.0, max_cost=100_000)
     assert db.run(EXPENSIVE).startswith("ERROR: this query is too expensive for the database")
@@ -454,8 +459,8 @@ def test_a_normal_query_passes_the_cost_limit(cheap, sql):
     assert cheap.run(sql) == "(4500,)"
 
 
-def test_the_cost_limit_does_not_change_an_error(cheap, pg):
-    assert cheap.run("SELECT nothing FROM account") == pg.run("SELECT nothing FROM account")
+def test_the_cost_limit_changes_only_the_line_number_of_an_error(cheap, pg):
+    assert cheap.run("SELECT nothing FROM account").replace("LINE 2:", "LINE 1:") == pg.run("SELECT nothing FROM account")
     assert cheap.run("SELECT pg_sleep(3)") == "ERROR: timeout"
 
 
