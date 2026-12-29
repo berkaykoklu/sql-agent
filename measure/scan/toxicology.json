@@ -1,0 +1,33 @@
+{
+ "open": "all",
+ "rules": [
+  "In molecule.label, + means that the molecule is carcinogenic, and - means that it is not.",
+  "Each atom_id and each bond_id is unique."
+ ],
+ "tables": {
+  "atom": {
+   "description": "One atom recorded for a molecule.",
+   "columns": {
+    "element": "Lowercase element symbols: br = bromine, c = carbon, cl = chlorine, f = fluorine, h = hydrogen, n = nitrogen, na = sodium, o = oxygen, p = phosphorus, s = sulfur."
+   }
+  },
+  "bond": {
+   "description": "One bond recorded for a molecule.",
+   "columns": {
+    "bond_type": "'-' = single bond, '=' = double bond, '#' = triple bond."
+   }
+  },
+  "connected": {
+   "description": "One record linking a bond to a pair of atom endpoints.",
+   "columns": {
+    "atom_id2": "References atom.atom_id, as does connected.atom_id."
+   }
+  },
+  "molecule": {
+   "description": "One molecule record.",
+   "columns": {
+    "label": "The observed class codes are '+' and '-'; their meanings are not given."
+   }
+  }
+ }
+}
