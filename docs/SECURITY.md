@@ -34,7 +34,7 @@ the database.
 | Change data, also inside a function | Read-only transaction, never committed; `mode=ro` on SQLite | `test_writes_and_extra_statements_never_run`, `test_no_function_reaches_outside_the_tables` |
 | Switch to another role | One login for each role, no shared login | `test_a_role_cannot_leave_its_grants` |
 | Read files or password hashes of the server, or the changes of every table | The program refuses a login with superuser or replication rights | `test_a_superuser_is_refused`, `test_a_login_that_can_switch_to_such_a_role_is_refused` |
-| Change the session for the next question | A new connection for each query | `test_a_question_leaves_nothing_in_the_session` |
+| Change the session for the next question | A rollback and `DISCARD ALL` before a connection goes back to the pool | `test_a_question_leaves_nothing_in_the_session`, `test_a_lock_does_not_stay_in_a_shared_connection`, `test_two_errors_with_hidden_rows_do_not_meet` |
 | Read the SQL of another user with the same role | `track_activities = off` in `scripts/pg_roles.sql` | `test_users_of_one_role_do_not_see_each_others_queries` |
 | Stop other queries, take all the locks, or write to the log of the server from a `SELECT` | `REVOKE EXECUTE` in `scripts/pg_roles.sql` | `test_no_function_reaches_outside_the_tables` |
 | Fill the disk of the server with a big sort | `temp_file_limit` in `scripts/pg_roles.sql` | `test_a_role_cannot_fill_the_disk_with_temporary_files` |

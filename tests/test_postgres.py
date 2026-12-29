@@ -2,6 +2,7 @@
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
 import psycopg
@@ -261,6 +262,51 @@ def test_a_question_leaves_nothing_in_the_session(pg):
     # a setting that stays would break the questions of other users
     assert pg.run("SELECT set_config('search_path', 'nowhere', false)") == "('nowhere',)"
     assert pg.run("SELECT count(*) FROM account") == "(4500,)"
+
+
+PID = "SELECT pg_backend_pid()"
+
+
+def test_queries_share_a_connection(pg):
+    assert pg.run(PID) == pg.run(PID)
+
+
+def test_a_lock_does_not_stay_in_a_shared_connection(pg, admin):
+    # a rollback takes back a setting, but not a lock of the session
+    admin.execute("GRANT EXECUTE ON FUNCTION pg_advisory_lock(bigint) TO agent_ro")
+    try:
+        assert pg.run("SELECT pg_advisory_lock(42)") == "('',)"
+        assert admin.execute("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'").fetchone() == (0,)
+    finally:
+        admin.execute("REVOKE EXECUTE ON FUNCTION pg_advisory_lock(bigint) FROM agent_ro")
+
+
+def test_two_errors_with_hidden_rows_do_not_meet():
+    # the check of an error makes a prepared statement with a fixed name
+    db = Database(PG_URL, {"open": "all", "rows": "hidden"})
+    for _ in range(2):
+        assert "correct SQL" in db.run("SELECT gender::int FROM client")
+
+
+def test_a_query_that_times_out_does_not_break_the_next_one(pg):
+    assert pg.run("SELECT pg_sleep(3)") == "ERROR: timeout"
+    assert pg.run("SELECT count(*) FROM account") == "(4500,)"
+
+
+def test_the_limits_of_the_login_stay_after_a_query(support):
+    support.run("SELECT 1")
+    assert support.run("SELECT current_setting('track_activities'), current_setting('temp_file_limit')") == "('off', '1GB')"
+
+
+def test_a_cut_connection_is_replaced(pg, admin):
+    pg.run("SELECT 1")
+    admin.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'agent_ro'")
+    assert pg.run("SELECT 1") == "(1,)"
+
+
+def test_more_queries_than_connections_wait(pg):
+    with ThreadPoolExecutor(30) as threads:
+        assert set(threads.map(pg.run, ["SELECT 1 FROM pg_sleep(0.05)"] * 30)) == {"(1,)"}
 
 
 def test_users_of_one_role_do_not_see_each_others_queries(support):

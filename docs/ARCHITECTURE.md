@@ -85,7 +85,7 @@ sequenceDiagram
 
 **Before the first question**, the person connects a database. The `Database` class reads the schema one time and counts the
 rows. The tools use this copy. A table name from the model is used only if it matches a name in this copy.
-On PostgreSQL, the map shows only what the login can read. Each query uses a new connection.
+On PostgreSQL, the map shows only what the login can read. The queries share a few connections, and the program cleans each one after a query.
 
 ## Two ways to run it
 

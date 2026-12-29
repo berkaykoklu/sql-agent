@@ -1152,7 +1152,7 @@ const flows = {
         "chips": [
           "timeout 10s"
         ],
-        "payload": "SELECT A3, count(*) FROM district\nWHERE A3 LIKE ... GROUP BY A3 LIMIT 20\n\n// a new connection for each query"
+        "payload": "SELECT A3, count(*) FROM district\nWHERE A3 LIKE ... GROUP BY A3 LIMIT 20\n\n// the program cleans the connection after each query"
       },
       {
         "from": "guard",

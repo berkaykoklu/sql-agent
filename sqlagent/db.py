@@ -18,6 +18,7 @@ from sqlalchemy import (
     column,
     create_engine,
     distinct,
+    event,
     func,
     inspect,
     make_url,
@@ -225,11 +226,11 @@ class Database:
         if url.startswith("sqlite"):  # a plain SQLAlchemy URL would open the file for writing, and create a missing one
             path = make_url(url).database or ""
             _creator, _name = lambda: _connect(path), _name or Path(path).stem
-        # a new connection for each query: a setting or a lock that one query leaves cannot reach the next question
-        if _creator is not None:
+        if _creator is not None:  # opening a file is fast, so each query gets a new connection
             self.engine = create_engine("sqlite://", creator=_creator, poolclass=NullPool)
         elif make_url(url := _normalize(url)).get_backend_name() == "postgresql":
-            self.engine = create_engine(url, poolclass=NullPool)
+            self.engine = create_engine(url, pool_pre_ping=True, pool_reset_on_return=None)
+            event.listen(self.engine, "reset", self._clean)
         else:  # there is no read-only guard for other databases
             raise QueryError("only SQLite and PostgreSQL are supported")
         self.kind = self.engine.dialect.name
@@ -317,6 +318,16 @@ class Database:
         return cls("", catalog, tables, timeout, _creator=lambda: _connect(path), _name=path.stem)
 
     # --- execution -------------------------------------------------------------------------------
+
+    @staticmethod
+    def _clean(connection, _record, state) -> None:
+        """A setting, a lock or a prepared statement that one query leaves must not reach the next question.
+        If this fails, SQLAlchemy closes the connection."""
+        connection.rollback()
+        if not state.terminate_only:
+            connection.autocommit = True  # DISCARD ALL does not run in a transaction
+            connection.execute("DISCARD ALL")
+            connection.autocommit = False
 
     @contextmanager
     def _guard(self, conn, deadline: float):
