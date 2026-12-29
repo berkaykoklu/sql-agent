@@ -450,6 +450,13 @@ These rules were tuned on this set. The held-out table above is therefore the ho
     feedback. On the development sample it fixed 2 answers and broke 0.
   - On the held-out set, it fixed 2 answers and broke 5 (65.0% → 64.0%, not significant, p ≈ 0.45).
   - The critic is off by default. `--critic` turns it on.
+- **A warning below the answer about a column that is easy to mix up.** For example: "The SQL uses `income.amount`. `budget.amount` is also
+  possible." We tried it on 371 saved answers without the hint, and did not build it. No model ran.
+  - With a warning for each such column that the question does not name, it came with 61 of 276 right answers and 30 of 95 wrong ones.
+    Two of three warnings were on a right answer.
+  - With a warning only if the question has the shared word ("amount"), it came with 20 of 276 right answers (7.2%) and 7 of 95 wrong
+    ones (7.4%). It does not tell a wrong answer from a right one.
+  - The list stays on the review page of the scanner. There a person of the company reads it one time and writes a rule.
 
 ### The benchmark has errors too
 
