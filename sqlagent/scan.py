@@ -2,7 +2,7 @@
 
     sqlagent-scan --url sqlite:///shop.sqlite --out catalog.json --language Turkish
 
-Our own code reads the rows on this computer and decides which columns stay closed. A model gets the structure and the values of
+Our own code reads the rows on this computer and closes columns. The first run writes a page on which a person opens some of them. A model gets the structure and the values of
 harmless codes (such as S and R), after a person saw the text and agreed. It writes the notes. It cannot open a column.
 """
 import argparse
@@ -54,7 +54,7 @@ _CODES = {"status", "state", "durum", "type", "tur", "tip", "kind", "cins", "cat
           "segment", "sector", "sektor", "group", "grup", "stage", "asama", "frequency", "siklik", "country", "ulke", "city", "il", "sehir",
           "gorev", "active", "aktif"}
 _VALUES = {
-    "email addresses": re.compile(r"[^@\s]+@[^@\s]+\.\w+"),
+    "email addresses": re.compile(r"[^@\s]@[^@\s]+\.\w+"),  # one character before the @: with more, a long text takes minutes
     "IBANs": re.compile(r"[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7} ?[A-Z0-9]{0,4}"),
     "phone numbers": re.compile(r"(?:\+|00|0)\d[\d ()./-]{7,17}\d|\b5\d\d ?\d{3} ?\d\d ?\d\d\b"),
     "network addresses": re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
@@ -78,6 +78,8 @@ class Column:
     codes: list = field(default_factory=list)
     closed: str = ""  # why it is closed; the model does not get its name
     ask: bool = False  # a person must decide; until then it is closed
+    kind: str = ""  # the group of the question: key, few, digits, number or one (one by one)
+    few: list = field(default_factory=list)  # the repeated values of a closed column with few different ones; only for the page of the person
 
 
 def words(name: str) -> list[str]:
@@ -109,6 +111,12 @@ def sensitive_values(texts: Sequence[str]) -> str:
 def _like_a_name(text: str) -> bool:
     """Two words with a capital letter: a person, a customer or a project, but also "Dry Food". A person decides."""
     return sum(w[:1].isupper() and w[1:].islower() for w in text.split()) >= 2
+
+
+def _made_by_a_program(texts: Sequence[str]) -> bool:
+    """Keys such as rec1zXtAbC: one word, all of one length, and most have a digit. Names of people do not look like this."""
+    return len({len(t) for t in texts}) == 1 and len(texts[0]) >= 8 and all(len(t.split()) == 1 for t in texts) and \
+        2 * sum(bool(re.search(r"\d", t)) for t in texts) > len(texts)
 
 
 def _why_closed(name: str, key: bool, texts: Sequence[str], full: list) -> str:
@@ -144,7 +152,7 @@ def look(name: str, type_: str, key: bool, values: list) -> Column:
     """The facts of one column, from its rows. This runs on this computer only."""
     full = [v for v in values if v is not None and v != ""]
     if any(isinstance(v, (dict, list)) for v in full):  # JSON and arrays of PostgreSQL
-        return Column(type_, closed="JSON or a list, it can hold names or free words", ask=True)
+        return Column(type_, closed="JSON or a list, it can hold names or free words", ask=True, kind="one")
     counts = Counter(full)
     c = Column(type_, key, round(100 * (len(values) - len(full)) / len(values)) if values else 0, len(counts))
     texts = [v for v in full if isinstance(v, str)]
@@ -157,17 +165,23 @@ def look(name: str, type_: str, key: bool, values: list) -> Column:
         # a long number can also be stored as a number
         c.closed = sensitive_values(texts or [str(v) for v in full if not isinstance(v, (float, bytes, date))])
         if c.closed and key:  # the code of a school or the number of a citizen: only a person knows
-            c.closed, c.ask = f"a key that looks like {c.closed}; the agent cannot join its tables while it is closed", True
+            c.closed, c.ask, c.kind = f"a key that looks like {c.closed}; the agent cannot join its tables while it is closed", True, "number"
     if c.closed or c.format or dates:
         return c
     if key:
         if any(" " in t or not (t.isupper() or re.search(r"\d", t)) for t in texts):
             c.closed, c.ask = "a key made of words", True
+            c.kind = "key" if _made_by_a_program(texts) else "one"
         return c
     if full and len(counts) <= MAX_CODES and _harmless(name, list(counts)) and len(full) >= MIN_REPEAT * len(counts):
         c.codes = sorted((v for v, n in counts.items() if n >= MIN_REPEAT), key=str)
     elif texts:  # names, titles, places: our code cannot know if they are a secret
-        c.closed, c.ask = "text that can hold names or free words", True
+        c.closed, c.ask, c.kind = "text that can hold names or free words", True, "one"
+        if all(re.search(r"\d", t) and not re.search(r"[^\W\d_]", t) for t in texts):
+            c.kind = "digits"
+        elif len(counts) <= MAX_CODES and len(full) >= MIN_REPEAT * len(counts) and all(len(t) <= MAX_CODE for t in texts):
+            c.few = sorted((v for v, n in counts.items() if n >= MIN_REPEAT), key=str)
+            c.kind = "one" if any(_like_a_name(t) for t in texts) else "few"
     elif any(isinstance(v, bytes) for v in full):
         c.closed = "binary data"
     return c
@@ -321,10 +335,71 @@ def catalog(found: dict[str, dict[str, Column]], reply: dict) -> tuple[dict, lis
     return {"rules": [], "rows": "hidden", "tables": tables}, guesses
 
 
+_GROUPS = {
+    "key": ("Keys that join tables", "A program made the values, such as rec1zXtAbC. While they are closed, the agent cannot join these tables."),
+    "few": ("Few different values", "The page shows each value that is in 5 rows or more. Do not open a column when its values are people or customers."),
+    "digits": ("Numbers that are stored as text", "Often a code, a time or a measure. Do not open the number of a person, a customer or an account."),
+    "number": ("Keys that look like a phone number or an identity number", "Without them the agent cannot join these tables. Open the number of a thing, such as a school, and never of a person."),
+    "one": ("One by one", "Names, titles, places and free words. Our code cannot know which of them are a secret, so there is no box for all."),
+}
+_BOX_FOR_ALL = ("key", "few", "digits")
+_SENSITIVE_PART = "These columns look sensitive"
+_NAME = r"`([^`\n]+)`\.`([^`\n]+)`"
+
+
+def _on_the_page(t: str, c: str) -> bool:
+    """A name with a line break or a backtick could write its own box."""
+    return re.fullmatch(_NAME, f"`{t}`.`{c}`") is not None and (t + c).isprintable()
+
+
+def decisions(found: dict[str, dict[str, Column]]) -> str:
+    """The page on which a person opens columns, before a model gets anything. It stays on this computer."""
+    closed = [(t, c, f) for t, columns in found.items() for c, f in columns.items() if f.closed]
+    text = ["# Open columns", "", "Write an x in a box to open a column: `[x]`. Each other column stays closed. Then run the same command again.",
+            "This page has names and values of closed columns. Do not send it to a model, and do not put it in git."]
+    for kind, (title, help_) in _GROUPS.items():
+        group = [(t, c, f) for t, c, f in closed if f.ask and f.kind == kind and _on_the_page(t, c)]
+        if not group:
+            continue
+        text += ["", f"## {title}", "", help_, "", *([f"- [ ] **all {len(group)} columns of this group**"] if kind in _BOX_FOR_ALL and len(group) > 1 else [])]
+        lines: dict[str, list[tuple[str, str, Column]]] = {}
+        for t, c, f in group:  # the same number in several tables is one question
+            lines.setdefault(c if kind == "number" else f"{t}.{c}", []).append((t, c, f))
+        for same in lines.values():
+            f = same[0][2]
+            shown = json.dumps(f.few, ensure_ascii=False)
+            more = f"values: {shown}" if len(f.few) == f.different else f"{f.different} different values" + (f", the frequent ones: {shown}" if f.few else "")
+            text.append(f"- [ ] {', '.join(f'`{t}`.`{c}`' for t, c, _ in same)}: {more}")
+    if rest := [(t, c, f) for t, c, f in closed if not f.ask and _on_the_page(t, c)]:
+        text += ["", f"## {_SENSITIVE_PART}", "", "They stay closed in normal use. Open one only if its values may go to the model provider.", "",
+                 *(f"- [ ] `{t}`.`{c}`: {f.closed}" for t, c, f in rest)]
+    if other := sum(not _on_the_page(t, c) for t, c, _ in closed):
+        text += ["", f"{other} closed columns have a name that this page cannot show. Open them in the catalog."]
+    return "\n".join(text) + "\n"
+
+
+def open_ticked(found: dict[str, dict[str, Column]], page: str) -> list[str]:
+    """Open the columns that a person ticked. It gives back the ones that stay closed, because the data changed after the page."""
+    refused, title, everything = [], "", False
+    for line in page.splitlines():
+        if line.startswith("## "):
+            title, everything = line[3:].strip(), False
+        elif re.match(r"- \[[xX]\] \*\*all ", line):
+            everything = True
+        elif m := re.match(rf"- \[([ xX])\] ({_NAME}(?:, {_NAME})*): ", line):
+            for t, c in re.findall(_NAME, m[2]) if everything or m[1] != " " else []:
+                f = found.get(t, {}).get(c)
+                if f is None or f.closed and title != (_GROUPS[f.kind][0] if f.ask else _SENSITIVE_PART):
+                    refused.append(f"{t}.{c}")
+                elif f.closed:
+                    f.closed, f.ask, f.codes = "", False, f.few
+    return refused
+
+
 def review(found: dict[str, dict[str, Column]], guesses: list[str], questions: list[str]) -> str:
     """The page for the company. It stays on this computer, because it names the closed columns."""
     closed = [(f"{t}.{c}", f) for t, columns in found.items() for c, f in columns.items() if f.closed]
-    parts = [("Decide: open these columns?", "They are closed now. If the agent must search or show them, add them to `open`.",
+    parts = [("Closed: names, keys and other text", "To open one, add it to `open` in the catalog.",
               [f"`{name}`: {f.closed}" for name, f in closed if f.ask]),
              ("Closed, because they look sensitive", "Open one only if its values may go to the model provider.",
               [f"`{name}`: {f.closed}" for name, f in closed if not f.ask]),
@@ -348,13 +423,21 @@ def main() -> None:
     p.add_argument("--url", required=True)
     p.add_argument("--out", type=Path, required=True, help="the catalog; the page to check goes next to it as .review.md")
     p.add_argument("--language", default="English", help="of the notes and the questions")
-    p.add_argument("--yes", action="store_true", help="send the text without a question")
+    p.add_argument("--yes", action="store_true", help="send the text without a question, also when no person opened columns")
     a = p.parse_args()
     if a.out.exists():
         raise SystemExit(f"error: {a.out} exists")
     try:
         db = Database(a.url)
         found = facts(db)
+        ticked = a.out.with_suffix(".open.md")
+        if ticked.exists():
+            if refused := open_ticked(found, ticked.read_text()):
+                print(f"these columns stay closed, because the data changed after {ticked}: {', '.join(refused)}", file=sys.stderr)
+        elif not a.yes and any(f.closed for columns in found.values() for f in columns.values()):
+            ticked.touch(mode=0o600)
+            ticked.write_text(decisions(found))
+            raise SystemExit(f"Nothing was sent. Open the columns that the agent needs in {ticked}, and run the same command again.")
         text = message(db, found)
         print(text)
         if not a.yes and input(f"\nThis text goes to {SOL.name}. Send it? [y/N] ").strip().lower() != "y":

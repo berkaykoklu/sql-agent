@@ -24,6 +24,8 @@ the database.
 | Read it through a name that differs only in capital letters | The program compares the exact names of the database | `tests/test_open.py` |
 | Read a closed value in a message to the model provider | The test puts secrets in the closed places, and then reads each message to the model | `test_no_message_to_the_model_holds_a_closed_value` |
 | A scan of a new database sends personal data | Our code closes the columns before a model gets the text, and a person must agree to the text | `test_no_secret_is_in_the_text_for_the_model`, `test_nothing_is_sent_without_a_yes` |
+| One box on the page of the scan opens a name or a secret by mistake | Names and sensitive columns have no box for all. A tick does not open a column that looks sensitive in the next run | `test_one_box_opens_a_group_and_no_sensitive_column`, `test_a_tick_does_not_open_a_column_that_looks_sensitive_now` |
+| The name of a column writes its own tick on this page | The page does not show a name with a backtick or a line break | `test_the_name_of_a_column_cannot_write_its_own_box` |
 | The model of the scan opens a column | Only our code writes the `open` lists | `test_the_model_cannot_open_a_column` |
 | OpenAI stores the question and the rows for 30 days | Each request has `store: false`. OpenAI can still keep a log for its abuse checks: read its data policy | `test_the_agent_gives_its_thoughts_back_and_openai_stores_nothing` |
 | The model provider sees the rows of an answer | `"rows": "hidden"` in the catalog. The model gets the shape of a result, never a value, also not in an error | `test_no_message_to_the_model_holds_a_value`, `test_an_error_of_postgresql_holds_no_value` |

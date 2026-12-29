@@ -692,13 +692,17 @@ uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db
 ```
 
 1. Our own code reads the first 10,000 rows of each table on your computer. It closes each column that looks sensitive: by its name (in
-   English and Turkish), by its values (email, phone, IBAN, long numbers), and as a copy of such a column. Free text and names stay closed too. It sends the values of a column only if they are
-   very short, or if the name of the column says that they are codes, such as `status` or `durum`.
-2. The program shows the full text for the larger model (`gpt-6.2-sol`), and asks you before it sends the text. The text has the table
-   names, the open columns, their types, and the values of codes such as `S` and `R`. It has no rows and no name of a closed column.
-3. The model writes the notes, says which notes are a guess, and asks 10 questions at most. It cannot open a column.
+   English and Turkish), by its values (email, phone, IBAN, long numbers), and as a copy of such a column. Free text and names stay closed too.
+2. **The first run sends nothing.** It writes `catalog.open.md`, a page with the closed columns in groups. Write an `x` in the box of each column
+   that the agent needs. One box opens all keys, all columns with a few different values, or all numbers that are stored as text. Names, places
+   and other text have one box for each column. Columns that look sensitive are at the end. What you do not tick stays closed.
+   The page has values of closed columns: do not send it to a model.
+3. Run the same command again. The program shows the full text for the larger model (`gpt-6.2-sol`), and asks you before it sends the text.
+   The text has the table names, the open columns, their types, and the values of codes such as `S` and `R`. It also has the values that the page
+   showed for a column that you opened. It has no rows and no name of a closed column.
+4. The model writes the notes, says which notes are a guess, and asks 10 questions at most. It cannot open a column.
    The agent does not see a guess until you copy it to the catalog.
-4. Read `catalog.review.md`. Decide which columns to open or close, correct the guesses, and write your answers in `rules`:
+5. Read `catalog.review.md`. Correct the guesses, and write your answers in `rules`:
 
 ```json
 {"rules": ["Sales are without tax and minus returns."], "tables": {}}

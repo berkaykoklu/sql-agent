@@ -104,7 +104,8 @@ The goal: a company gives a connection, and the program does the rest. The compa
 - [x] A scanner that writes a first catalog: `sqlagent-scan`. Our own code finds the sensitive columns before a model sees anything. A
       larger model writes facts, guesses and questions. With the answers: 161 of 180 on the Turkish wholesaler, 133 without any note.
 - [x] Test the scanner on databases that we did not write: five of BIRD. No measurable difference: +2.8 points [−2.5, +8.4].
-- [ ] The scanner closes 35 of 48 columns of a student club. Make the decision of the person faster, without a rule that opens a name.
+- [x] The scanner closes 35 of 48 columns of a student club. A person now ticks boxes on a page, before the larger model gets anything, so it can
+      also write notes for these columns. On nine BIRD databases there are 118 boxes to think about in place of 166. Names still have one box each.
 - [x] A mode in which the model gets no row of a result: `"rows": "hidden"`. 166 of 180 on the Turkish wholesaler, 168 with visible rows.
 
 ## 12. Let the model think
