@@ -136,4 +136,4 @@ judgement. 40: the question does not say the meaning, or the key is doubtful. 9:
 answer shows one. 4: the SQL counts rows, not things. 2: the agent says that there is no data, but there is. 6: another mistake of the agent.
 
 - [x] Warn when a "top" answer leaves out equal results (`ties` in `sqlagent/sources.py`).
-- [ ] Find a check for a count of rows that must be a count of things, for example `COUNT(*)` on a table with many rows for each player.
+- [x] Warn when the SQL counts rows and the question asks for things, for example `COUNT(*)` on a table with many rows for each player (`repeats`).

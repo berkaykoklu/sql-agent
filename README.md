@@ -72,6 +72,11 @@ question ─► map of the database (tables, row counts, joins) ─► gpt-6-lun
     the others in the database; no model does. In 1,471 saved answers to 371 BIRD questions (four runs) it warned 27 times, on 7
     questions, and each of these answers was wrong. One false warning led to a change of the rule, so expect some on new questions.
     It does not see a `LIMIT` in a subquery, a `LIMIT` with `OFFSET`, or a rank function.
+  - It warns when the question asks "how many players" and the SQL counts 5,487 rows that hold only 558 different players. In 2,762 saved
+    answers to 371 BIRD questions with a corrected key it warned 24 times, on 7 questions, and 20 of these answers were wrong. The original
+    BIRD key counts rows too in some of these questions: with it, 33 of 54 other answers with this warning are right. So the text gives
+    both numbers and lets the person decide. The check needs the name of the table in the question, in English or Turkish, so it is silent
+    when the tables have names in another language. It gave no warning in 1,259 answers for the Turkish wholesaler.
   - A result with one name and one number for each row also appears as a chart.
   - The page is in English and Turkish, with a light and a dark theme.
   - The final query lights up the joins that it uses.
