@@ -4,6 +4,7 @@ import pytest
 from test_agent import FakeClient, reply
 
 from eval import back
+from sqlagent.explain import explain
 
 SAME, OTHER = "<verdict>SAME</verdict>", "<verdict>DIFFERENT</verdict><difference>It counts rows,\n not fruits.</difference>"
 
@@ -11,7 +12,7 @@ SAME, OTHER = "<verdict>SAME</verdict>", "<verdict>DIFFERENT</verdict><differenc
 def test_the_writer_never_sees_the_question_and_the_judge_never_sees_the_sql(database):
     client = FakeClient([reply("How many rows of items are there?"), reply(OTHER)])
     sql = "SELECT count(*) AS secret_alias FROM items WHERE name <> 'zzz'"
-    answered, cost = back.write_back(client, sql, database)
+    answered, cost = explain(client, sql, database)
     verdict, difference, more = back.judge(client, "How many fruits?", answered)
     assert (verdict, difference) == ("DIFFERENT", "It counts rows, not fruits.") and cost > 0 and more > 0
     writer, judge = (json.dumps(c["messages"], ensure_ascii=False) for c in client.calls)

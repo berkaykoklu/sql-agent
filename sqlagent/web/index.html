@@ -243,7 +243,7 @@ const $ = id => document.getElementById(id);
 const TEXT = {
   en: {menu: "Menu", fresh: "New question", follow: "Continues: {0}", alone: "New topic", placeholderNext: "Continue, for example: and the month before?",
     readTitle: "How the agent read your question", noReading: "The agent did not say how it read the question. Check the filters below.",
-    assumed: "This number in the SQL is not in your question or in the notes, so the agent assumed it. Check it:", ties: "The answer leaves out {0} more with the same value. To see them, say \"show all of them\".", repeats: "The SQL counts {0} rows. Different records of {2} in these rows: {1}. Check which number you need.", disagree: "The dates in this text are not the dates in the SQL. Trust the filters below, or ask again with exact dates.", connection: "Connection", otherLanguage: "Türkçe", dark: "Dark theme", light: "Light theme", ask: "Ask", working: "Working",
+    assumed: "This number in the SQL is not in your question or in the notes, so the agent assumed it. Check it:", ties: "The answer leaves out {0} more with the same value. To see them, say \"show all of them\".", repeats: "The SQL counts {0} rows. Different records of {2} in these rows: {1}. Check which number you need.", explainTitle: "The question that this SQL answers", explainNote: "A second agent wrote this from the SQL. It did not see your question. Compare the two.", explainWait: "Reading the SQL…", disagree: "The dates in this text are not the dates in the SQL. Trust the filters below, or ask again with exact dates.", connection: "Connection", otherLanguage: "Türkçe", dark: "Dark theme", light: "Light theme", ask: "Ask", working: "Working",
     placeholder: "Ask a question about this data", hint: "Optional: a definition that the agent must use", hello: "Ask your data.",
     intro: "Each answer shows where it comes from.", notConnected: "No database is connected.", tables: "{0}, {1} tables, read-only",
     liveTitle: "What the agent looks at", pause: "Pause motion", play: "Play motion", mapLabel: "The tables of the database. The agent's current table is highlighted.",
@@ -263,7 +263,7 @@ const TEXT = {
     scopeTitle: "Tables that the agent can see", scopeApply: "Apply tables", scopeNote: "On SQLite, each query obeys this list. On a server database it only focuses the agent: limit the access with the rights of the login.", lost: "The connection was lost. Connect again."},
   tr: {menu: "Menü", fresh: "Yeni soru", follow: "Devamı: {0}", alone: "Yeni konu", placeholderNext: "Devam et, örneğin: peki ya önceki ay?",
     readTitle: "Ajan soruyu böyle anladı", noReading: "Ajan soruyu nasıl anladığını yazmadı. Aşağıdaki filtreleri kontrol et.",
-    assumed: "SQL'deki bu sayı sorunda ya da notlarda yok, ajan onu varsaydı. Kontrol et:", ties: "Aynı değerde {0} sonuç daha var ama cevapta yok. Görmek için \"hepsini göster\" de.", repeats: "SQL {0} satır saydı. Bu satırlardaki farklı {2} kaydı: {1}. Hangi sayıyı istediğini kontrol et.", disagree: "Bu yazıdaki tarihler SQL'deki tarihlerle aynı değil. Aşağıdaki filtrelere güven ya da soruyu kesin tarihle yeniden sor.", connection: "Bağlantı", otherLanguage: "English", dark: "Koyu tema", light: "Açık tema", ask: "Sor", working: "Çalışıyor",
+    assumed: "SQL'deki bu sayı sorunda ya da notlarda yok, ajan onu varsaydı. Kontrol et:", ties: "Aynı değerde {0} sonuç daha var ama cevapta yok. Görmek için \"hepsini göster\" de.", repeats: "SQL {0} satır saydı. Bu satırlardaki farklı {2} kaydı: {1}. Hangi sayıyı istediğini kontrol et.", explainTitle: "Bu SQL'in cevapladığı soru", explainNote: "Bunu ikinci bir ajan yalnızca SQL'e bakarak yazdı, senin sorunu görmedi. İkisini karşılaştır.", explainWait: "SQL okunuyor…", disagree: "Bu yazıdaki tarihler SQL'deki tarihlerle aynı değil. Aşağıdaki filtrelere güven ya da soruyu kesin tarihle yeniden sor.", connection: "Bağlantı", otherLanguage: "English", dark: "Koyu tema", light: "Açık tema", ask: "Sor", working: "Çalışıyor",
     placeholder: "Bu veri hakkında bir soru sor", hint: "İsteğe bağlı: ajanın kullanacağı bir tanım", hello: "Verine sor.",
     intro: "Her cevap nereden geldiğini gösterir.", notConnected: "Bağlı bir veritabanı yok.", tables: "{0}, {1} tablo, salt okunur",
     liveTitle: "Ajan nereye bakıyor", pause: "Hareketi durdur", play: "Hareketi başlat", mapLabel: "Veritabanındaki tablolar. Ajanın baktığı tablo vurgulanır.",
@@ -451,6 +451,9 @@ function readView(f) {
 }
 /* The model writes this text too. The server compares its numbers with the rows. The place stays free until it comes. */
 const sentenceView = run => run.said || run.said === null && run.final.sentence ? html`<p class="say lead">${run.said || ""}</p>` : html`<div style="height:28px"></div>`;
+/* null: the text can still come. Empty: there is none. */
+const explainView = run => run.explained || run.explained === null && run.final.explained
+  ? html`<section class="read"><p class="small">${t("explainTitle")}</p><p>${run.explained || t("explainWait")}</p><p class="small">${t("explainNote")}</p></section>` : html``;
 function resultView(f) {
   if (f.error) return html`<p class="say err">${f.error}</p>`;
   if (f.no_answer) return html`<p class="word">${t("noAnswer")}</p><p class="say">${f.no_answer}</p>`;
@@ -607,7 +610,7 @@ function show() {
   else {
     const f = shown.final, step = shown.steps.at(-1);
     put(stage, html`<h1 class="question">${shown.q}</h1>${shown.failed ? html`<div class="answer"><p class="say err">${shown.failed}</p></div>`
-      : f ? html`<div class="answer">${readView(f)}<div id="sentence" aria-live="polite">${sentenceView(shown)}</div>${resultView(f)}<p class="small meta"><span id="cost">${costText(f)}</span>${f.exhausted ? t("cap") : ""}</p><div id="path" aria-live="off"></div>${proofView(f)}</div>`
+      : f ? html`<div class="answer">${readView(f)}<div id="sentence" aria-live="polite">${sentenceView(shown)}</div>${resultView(f)}<p class="small meta"><span id="cost">${costText(f)}</span>${f.exhausted ? t("cap") : ""}</p><div id="explain" aria-live="polite">${explainView(shown)}</div><div id="path" aria-live="off"></div>${proofView(f)}</div>`
       : html`<div><div class="now"><span>${step ? stepText(step) : t("think")}</span><span class="small" id="timer" aria-hidden="true">${clockText()}</span></div><div class="bar"><i></i></div></div>`}`);
   }
   showPath();
@@ -660,7 +663,7 @@ document.querySelector(".center").onclick = () => $("side").classList.remove("op
 $("askForm").onsubmit = async e => {
   e.preventDefault();
   const q = $("q").value.trim(); if (!q || !session || busy) return;
-  const run = {q, steps: [], path: null, said: null, final: null, failed: "", start: Date.now(), before: parent()};
+  const run = {q, steps: [], path: null, said: null, explained: null, final: null, failed: "", start: Date.now(), before: parent()};
   busy = true; runs.unshift(run); calmDown(); open(run);
   $("q").value = ""; $("askBtn").disabled = true; $("askBtn").textContent = t("working");
   const timer = setInterval(() => { const el = $("timer"); if (el) el.textContent = clockText(); }, 500);
@@ -671,9 +674,9 @@ $("askForm").onsubmit = async e => {
     $("askBtn").disabled = false; $("askBtn").textContent = t("ask");
     show(); showSteps(); settle();
   };
-  const on = {step: s => { run.steps.push(s); show(); showSteps(); follow(s); }, error: x => { run.failed = x.message; }, final: f => { run.final = f; done(); }, sentence: x => { run.said = x.text; run.final.cost += x.cost; if (shown === run) { put($("sentence"), sentenceView(run)); $("cost").textContent = costText(run.final); } }, path: p => { run.path = p; if (shown === run) showPath(); }};
+  const on = {step: s => { run.steps.push(s); show(); showSteps(); follow(s); }, error: x => { run.failed = x.message; }, final: f => { run.final = f; done(); }, sentence: x => { run.said = x.text; run.final.cost += x.cost; if (shown === run) { put($("sentence"), sentenceView(run)); $("cost").textContent = costText(run.final); } }, explained: x => { run.explained = x.text; run.final.cost += x.cost; if (shown === run) { put($("explain"), explainView(run)); $("cost").textContent = costText(run.final); } }, path: p => { run.path = p; if (shown === run) showPath(); }};
   try {
-    const r = await fetch("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({session, q, evidence: $("evidence").value, today: localDay(), earlier: earlier(run)})});
+    const r = await fetch("/api/ask", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({session, q, evidence: $("evidence").value, today: localDay(), earlier: earlier(run), language: lang})});
     if (r.ok) {
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
       for (let part; !(part = await reader.read()).done;) {
@@ -685,6 +688,7 @@ $("askForm").onsubmit = async e => {
   } catch (err) { console.error(err); }
   if (!run.final && !run.failed) run.failed = t("lost");
   done();
+  if (run.final && run.explained === null) { run.explained = ""; if (shown === run) put($("explain"), explainView(run)); }
 };
 
 /* ---------- connection ---------- */
