@@ -105,8 +105,8 @@ class QueryError(Exception):
     pass
 
 
-class TooExpensive(QueryError):
-    """Its text holds no value and no estimate, so the model can read it also with hidden rows."""
+class SafeError(QueryError):
+    """Its text is fixed and holds no value, so the model can read it also with hidden rows."""
 
 
 # PostgreSQL ends a line comment at \r and reads a comment in a comment, and SQLite does not. So a query that starts with one is refused.
@@ -418,10 +418,11 @@ class Database:
             message = str(error)
             if time.monotonic() > deadline or "statement timeout" in message:
                 raise QueryError("timeout") from e
-            if self._open is not None and ("prohibited" in message or message == "not authorized"  # SQLite names the closed column
-                                           or isinstance(error, psycopg.errors.InsufficientPrivilege)):
-                raise QueryError("a table or column in this query is not open; use only what describe_table shows. "
-                                 "SELECT * also reads the columns that are not open") from e
+            no_grant = isinstance(error, psycopg.errors.InsufficientPrivilege)
+            if (self._open is not None and (no_grant or "prohibited" in message or message == "not authorized")  # SQLite names the closed column
+                    or self._shown_values is not None and no_grant):
+                raise SafeError("a table or column in this query is not open; use only what describe_table shows. "
+                                "SELECT * also reads the columns that are not open") from e
             hint = error.diag.message_hint if isinstance(error, psycopg.Error) else None
             if hint and self._open is not None and set(re.findall(r'\.([^".]+)"', hint)) - {c for _, c in self._open}:
                 message = re.sub(r"\n[^\n]*" + re.escape(hint), "", message)  # it proposes a similar name, also of a closed column
@@ -433,7 +434,7 @@ class Database:
         # an error must stop the query too: a statement that has no estimate may not run. It names the line of the query plus one.
         [[[found]]] = connection.execute("EXPLAIN (FORMAT JSON)\n" + sql).fetchall()  # type: ignore[call-overload]
         if found["Plan"]["Total Cost"] > limit:
-            raise TooExpensive("this query is too expensive for the database; add a filter or a join condition")
+            raise SafeError("this query is too expensive for the database; add a filter or a join condition")
 
     def _authorize(self, now, action, arg1, arg2, _database, view):
         if action not in _READ_ACTIONS or view is not None and now.get(_ascii_lower(view)) == "view":
@@ -471,7 +472,7 @@ class Database:
     def run(self, sql: str) -> str:
         try:
             columns, rows, total = self._query(sql, MAX_LOADED + 1, MAX_ROWS)
-        except TooExpensive as e:
+        except SafeError as e:
             return f"ERROR: {e}"
         except QueryError as e:
             return f"ERROR: {e if self._shown_values is None else self._error_without_values(sql)}"

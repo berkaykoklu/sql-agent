@@ -443,6 +443,12 @@ def test_an_expensive_query_does_not_start(cheap):
     assert time.monotonic() - start < 0.5
 
 
+@pytest.mark.parametrize("sql", ["SELECT * FROM client", "SELECT count(*) FROM client WHERE birth_date > '1970-01-01'", "SELECT count(*) FROM trans"])
+def test_with_hidden_rows_the_model_learns_that_something_is_closed(sql):
+    db = Database(login("PG_URL_SUPPORT"), {"open": "all", "rows": "hidden"})
+    assert "is not open; use only what describe_table shows" in db.run(sql)
+
+
 def test_a_query_without_an_estimate_does_not_start(cheap, monkeypatch):
     monkeypatch.setattr("sqlagent.db.check_single_select", lambda sql: None)  # as if a statement passed this check by a mistake
     assert cheap.run("SHOW server_version").startswith("ERROR: syntax error")
