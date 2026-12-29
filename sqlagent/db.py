@@ -512,6 +512,11 @@ class Database:
         return (f'<database name="{m["name"]}" dialect="{m["dialect"]}">\n<tables>\n{listing}\n</tables>\n'
                 f"{rules}<joins>\n{chr(10).join(joins) or '(none declared)'}\n</joins>{hidden}\n</database>")
 
+    def notes(self) -> list[str]:
+        """The rules and the notes that the model can see."""
+        columns = [cat.column_note(self.catalog, t, c["name"]) or c.get("comment") or "" for t, found in self._columns.items() for c in found]
+        return [*cat.rules(self.catalog), *(cat.table_note(self.catalog, t) for t in self._columns), *columns]
+
     def describe_table(self, table_name: str) -> str:
         try:
             real = self._resolve_table(table_name)

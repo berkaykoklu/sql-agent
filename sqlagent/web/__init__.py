@@ -30,6 +30,7 @@ from sqlagent.db import Database, QueryError, bird
 from sqlagent.model import LUNA
 from sqlagent.path import path
 from sqlagent.sentence import sentence
+from sqlagent.sources import assumed_rates
 from sqlagent.sources import sources as sources_of
 from sqlagent.web.monitor import POLICY
 from sqlagent.web.public import MAX_BODY, Public, Question, Refused
@@ -221,6 +222,7 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                           earlier=[(turn.q, turn.sql) for turn in body.earlier])
                 final = {"sql": r.sql, "no_answer": r.no_answer, "reading": r.reading,
                          "dates_agree": dates_agree(r.reading, r.sql) or not r.sql, "cost": r.cost,
+                         "assumed": assumed_rates(r.sql, db, [body.q, body.evidence, *(turn.q for turn in body.earlier)]),
                          "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": [], "sources": None}
                 try:
                     columns, rows = db.fetch(r.sql) if r.sql.strip() else ([], [])

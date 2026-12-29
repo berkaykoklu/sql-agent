@@ -170,7 +170,15 @@ def test_a_follow_up_sends_the_earlier_sql_and_the_date_of_the_visitor(bird_dir)
     (_, final), *_ = events(client.post("/api/ask", json=body).text)
     assert "<today>Monday 2026-06-15</today>" in seen[0] and "SELECT 'May'" in seen[0]
     assert final["reading"] == ["April 2026: 2026-04-01 to 2026-04-30"] and final["dates_agree"]
+    assert final["assumed"] == []
     assert client.post("/api/ask", json=body | {"earlier": body["earlier"] * 5}).status_code == 422
+
+
+def test_the_page_gets_a_rate_that_nobody_gave(bird_dir):
+    client = TestClient(create_app(lambda: FakeClient([reply("<sql>SELECT 100 * 1.20</sql>")])), base_url="http://127.0.0.1")
+    body = {"session": client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"], "earlier": [{"q": "Sales?", "sql": "SELECT 5 * 1.20"}]}
+    for question, assumed in (("With tax?", ["1.20"]), ("With 20% tax?", [])):
+        assert events(client.post("/api/ask", json=body | {"q": question}).text)[0][1]["assumed"] == assumed
 
 
 def test_the_final_event_says_what_the_data_does_not_have(bird_dir):
@@ -239,7 +247,7 @@ const block = more => ({id: 1, name: bad, kind: bad, each_row: true, count: 9, c
   groups: null, sorted: null,
   tables: [{name: bad, alias: bad, part: 1, rows: 1, columns: [bad], sample: [[bad]]}], steps: [{op: bad, text: bad, calculations: [bad], rows: 1, uses: [[0, 0]]}], ...more});
 const picture = ["path", {blocks: [block(), block({id: 2, kind: "union", steps: [{op: "union", text: "", rows: 2}]})]}];
-const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, sentence: true, ...more}];
+const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, assumed: [bad], sentence: true, ...more}];
 """
 VISIT = """
 (async () => {

@@ -5,7 +5,7 @@ import pytest
 from demo.make_demo import make
 from sqlagent.catalog import load
 from sqlagent.db import Database
-from sqlagent.sources import sources
+from sqlagent.sources import assumed_rates, sources
 
 
 @pytest.fixture(scope="module")
@@ -78,3 +78,26 @@ def test_the_sources_are_the_columns_that_sqlite_reads(shop, path):
         conn.set_authorizer(note)
         conn.execute(sql)
     assert {(t, c) for t, columns in used(read(sql, shop)).items() for c in columns} == reads
+
+
+@pytest.mark.parametrize(("sql", "assumed"), [
+    ("SELECT sum(price * 1.20) FROM t", ["1.20"]), ("SELECT sum(price) * (1 + 0.18) FROM t", ["0.18"]), ("SELECT price * 118 / 100 FROM t", ["118"]),
+    ("SELECT price / 1.18 FROM t", ["1.18"]), ("WITH r AS (SELECT 0.18 AS vat) SELECT price * r.vat FROM t, r", ["0.18"]),
+    ("SELECT price * CASE WHEN kind = 8 THEN 1.08 ELSE 1.18 END FROM t", ["1.08", "1.18"]), ("SELECT price * coalesce(rate, 35.5) FROM t", ["35.5"]),
+    ("SELECT price * 1.18, cost * 1.18 FROM t", ["1.18"]),
+    # no rate: a unit, a filter, a rounding, a position, a year, a text
+    ("SELECT 100.0 * count(*) / 12 / 365.25 FROM t WHERE price > 0.18 LIMIT 18", []), ("SELECT round(avg(price), 18), substr(name, 18) FROM t", []),
+    ("SELECT CASE WHEN rate = 0.18 THEN 1 ELSE 18 END FROM t", []), ("SELECT '1.18', year + 18 FROM t", []), ("SELECT price * (1 - discount / 100) FROM t", []),
+    ("not sql (", []), ("", [])])
+def test_a_rate_that_nobody_gave(shop, sql, assumed):
+    assert assumed_rates(sql, shop, ["How much with tax?"]) == assumed
+
+
+@pytest.mark.parametrize("said", ["with 18% tax", "%18 KDV ile", "a rate of 0.18", "0,18 oranla", "multiply by 1.18"])
+def test_a_rate_from_the_question_is_not_assumed(shop, said):
+    assert assumed_rates("SELECT price * 1.18, price * 0.18, price * (1 + 0.18) FROM t", shop, [said]) == []
+
+
+def test_a_rate_from_a_rule_or_a_note_is_not_assumed(path):
+    db = Database.sqlite(path, {"open": "all", "rules": ["VAT is 18 percent."], "tables": {"orders": {"description": "The shop keeps 7.5% of an order."}}})
+    assert assumed_rates("SELECT price * 1.18 * 0.95 * 0.075 FROM t", db, []) == ["0.95"]
