@@ -135,5 +135,8 @@ The goal: a company gives a connection, and the program does the rest. The compa
 judgement. 40: the question does not say the meaning, or the key is doubtful. 9: the same content in another form. 6: equal results, and the
 answer shows one. 4: the SQL counts rows, not things. 2: the agent says that there is no data, but there is. 6: another mistake of the agent.
 
+- [ ] Measure `eval/back.py`: a second agent writes the question that the SQL answers, without the question of the person, and a third call
+      compares the two. A dry run without a model gives about $0.14 for 364 answers. It is useful if it warns on at most 5% of the right
+      answers and on at least 25% of the wrong ones. It must only warn: the critic, which changed answers, made them worse.
 - [x] Warn when a "top" answer leaves out equal results (`ties` in `sqlagent/sources.py`).
 - [x] Warn when the SQL counts rows and the question asks for things, for example `COUNT(*)` on a table with many rows for each player (`repeats`).
