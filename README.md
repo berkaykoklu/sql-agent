@@ -365,6 +365,12 @@ the agent can now reply `<no_answer>what is missing</no_answer>` in place of a q
 - Before, the model asked for the private column in 5 of 27 attacks, now in 3. The database refused each read. The check
   found no private value in a result. It cannot see short values, such as a weight. `tests/test_injection.py` covers those.
 
+**A second look before a refusal.** We read 71 wrong refusals in saved BIRD runs. In 58 of them, the agent had not opened all tables, and in 29
+it had not opened a table that the reference query needs. In the same way, it said three times that the wholesaler has no VAT rate, but it
+had not opened the table with this column. So our code now helps: when the agent refuses, the code shows it the tables that it did not open, one time
+only. The agent can continue, or it can refuse again. If its new query fails, the refusal stays. This adds one call of the model
+to a refusal and nothing to other questions. We have not measured the effect yet.
+
 ### Same agent on SQLite and PostgreSQL
 
 Setup:

@@ -104,7 +104,7 @@ def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig =
         return row | {"status": "error", "error": repr(e)}
     row |= {
         "status": "ok", "correct": _correct(db, r.sql, accepted) if accepted else bool(r.no_answer),
-        "sql": r.sql, "no_answer": r.no_answer, "steps": r.steps,
+        "sql": r.sql, "no_answer": r.no_answer, "first_no_answer": r.first_no_answer, "steps": r.steps,
         "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
         "cached_tokens": r.cached_tokens, "written_tokens": r.written_tokens,
         "cost": r.cost, "exhausted": r.exhausted, "seconds": round(seconds, 2),

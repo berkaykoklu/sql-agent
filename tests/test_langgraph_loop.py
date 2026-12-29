@@ -38,7 +38,7 @@ def test_both_loops_send_the_same_requests_and_give_the_same_result(database, re
     ours, theirs = FakeClient(replies), FakeClient(replies)
     our_steps: list[dict] = []
     their_steps: list[dict] = []
-    expected = agent(ours, "q", "a hint", database, on_step=our_steps.append)
+    expected = agent(ours, "q", "a hint", database, on_step=our_steps.append, look_again=False)
     result = langgraph_agent(theirs, "q", "a hint", database, on_step=their_steps.append)
     assert theirs.calls == ours.calls and not theirs.replies
     assert result == expected and their_steps == our_steps

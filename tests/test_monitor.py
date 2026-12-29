@@ -40,7 +40,7 @@ def test_without_an_admin_key_there_is_no_page(serve):  # noqa: F811
 
 
 def test_each_question_is_counted_with_its_outcome_and_cost(with_admin, load):  # noqa: F811
-    model = FakeClient([ANSWER, reply("A sentence."), reply("<no_answer>no suppliers</no_answer>"), RuntimeError("down")])
+    model = FakeClient([ANSWER, reply("A sentence."), *[reply("<no_answer>no suppliers</no_answer>")] * 2, RuntimeError("down")])
     client = TestClient(create_app(lambda: model, load()))
     for _ in range(4):  # the fourth one is over the limit of 3 in one minute
         ask(client, SUPPORT, "stock")

@@ -113,3 +113,8 @@ The goal: a company gives a connection, and the program does the rest. The compa
 - [x] Compare `none` and `low`. The wholesaler: 161 and 171 of 180. BIRD: no measurable difference. The default is `low`.
 - [ ] Measure `medium`.
 - [ ] Measure a prompt without examples, and a rule that the final query must run before the answer.
+
+## 13. Wrong refusals
+
+- [x] Show the agent the tables that it did not open before it says that the data has no answer (`_look_again`).
+- [ ] Measure it. Each row has `first_no_answer`, so one run gives the result with and without the second look. A right refusal must stay.

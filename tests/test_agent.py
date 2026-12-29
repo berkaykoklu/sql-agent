@@ -179,7 +179,7 @@ def test_a_query_that_fails_after_some_rows_returns_no_rows(database):
     ("<no_answer></no_answer>", "The data has no answer to this question."),
     ("<no_answer>No table has tyre", "No table has tyre")])
 def test_the_agent_can_say_that_the_data_has_no_answer(database, answer, reason):
-    r = agent(FakeClient([reply(answer)]), "q", "", database, critic_rounds=1)  # the critic has no query to review
+    r = agent(FakeClient([reply(answer)] * 2), "q", "", database, critic_rounds=1)  # the critic has no query to review
     assert (r.no_answer, r.sql, r.sql_before_critic) == (reason, "", None)
 
 
@@ -198,7 +198,7 @@ def test_no_answer_at_the_step_cap_does_not_fall_back_to_the_last_query(database
     ("<no_answer>No table has it.</no_answer>", "The data that you can see has no answer. No table has it.\n"),
     ("<sql>SELECT name FROM items WHERE id = 1</sql>", "SELECT name FROM items WHERE id = 1\n('apple',)\n")])
 def test_the_command_line_shows_the_query_or_the_missing_data(database, monkeypatch, capsys, tmp_path, answer, shown):
-    monkeypatch.setattr(ModelConfig, "client", lambda self: FakeClient([reply(answer)]))
+    monkeypatch.setattr(ModelConfig, "client", lambda self: FakeClient([reply(answer)] * 2))
     monkeypatch.setattr("sqlagent.cli.Database", lambda *args, **kwargs: database)
     (tmp_path / "catalog.json").write_text('{"open": "all"}')
     monkeypatch.setattr("sys.argv", ["sqlagent", "--url", "sqlite://", "--catalog", str(tmp_path / "catalog.json"), "q"])
@@ -223,7 +223,7 @@ def test_a_conversation_gives_the_date_and_the_earlier_queries(database):
 
 
 def test_an_answer_that_is_not_in_the_data_also_has_a_reading(database):
-    client = FakeClient([reply("<no_answer>No table has it.</no_answer><reading>Suppliers of shoes.")])
+    client = FakeClient([reply("<no_answer>No table has it.</no_answer><reading>Suppliers of shoes.")] * 2)
     r = agent(client, "q", "", database, today=date(2026, 6, 15))
     assert (r.sql, r.no_answer, r.reading) == ("", "No table has it.", ["Suppliers of shoes."])
 
@@ -245,5 +245,34 @@ def test_the_language_tag_is_not_in_the_answer(database):
     assert (r.sql, r.reading) == ("SELECT 1", ["I return 1."])
     r = agent(FakeClient([reply("<language>English</language>\nSELECT 1\n<reading>I return 1.</reading>")]), "q", "", database, today=date(2026, 6, 15))
     assert r.sql == "SELECT 1"  # a reply without the <sql> tag
-    r = agent(FakeClient([reply("<language>English</language><no_answer>No table has it.</no_answer>")]), "q", "", database, today=date(2026, 6, 15))
+    r = agent(FakeClient([reply("<language>English</language><no_answer>No table has it.</no_answer>")] * 2), "q", "", database, today=date(2026, 6, 15))
     assert (r.sql, r.no_answer) == ("", "No table has it.")
+
+
+NO = "<no_answer>No table has the price.</no_answer>"
+
+
+def test_a_refusal_gets_one_look_at_the_tables_that_it_did_not_open(database):
+    client = FakeClient([reply(tool_calls=[call("describe_table", {"table": "Regions"}, "a")]), reply(NO), reply("<sql>SELECT 42</sql>")])
+    seen: list[dict] = []
+    r = agent(client, "q", "", database, on_step=seen.append)
+    turn = client.calls[2]["messages"][-1]["content"]
+    others = [t for t in database.table_names if t != "regions"]
+    assert others and all(f"table {t}:" in turn for t in others) and "table regions:" not in turn
+    assert (r.sql, r.no_answer) == ("SELECT 42", "") and seen == r.steps and len(r.steps) == 1 + len(others)
+
+
+def test_the_agent_can_refuse_again_and_there_is_no_third_look(database):
+    client = FakeClient([reply(NO), reply("<no_answer>No table has the price in dollars.</no_answer>")])
+    r = agent(client, "q", "", database)
+    assert (r.sql, r.no_answer, len(client.calls)) == ("", "No table has the price in dollars.", 2)
+
+
+def test_no_second_look_when_each_table_was_open(database):
+    client = FakeClient([reply(tool_calls=[call("describe_table", {"table": t}, t) for t in database.table_names]), reply(NO)])
+    assert agent(client, "q", "", database).no_answer == "No table has the price."
+
+
+def test_the_refusal_stays_when_the_second_look_gives_a_query_that_fails(database):
+    r = agent(FakeClient([reply(NO), reply("<sql>SELECT price FROM nowhere</sql>")]), "q", "", database)
+    assert (r.sql, r.no_answer) == ("", "No table has the price.")
