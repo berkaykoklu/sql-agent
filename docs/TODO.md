@@ -117,4 +117,4 @@ The goal: a company gives a connection, and the program does the rest. The compa
 ## 13. Wrong refusals
 
 - [x] Show the agent the tables that it did not open before it says that the data has no answer (`_look_again`).
-- [ ] Measure it. Each row has `first_no_answer`, so one run gives the result with and without the second look. A right refusal must stay.
+- [x] Measure it. All 53 right refusals stayed. 1 of 12 wrong refusals became a right answer, and 1 more has the right idea. The gain is small.
