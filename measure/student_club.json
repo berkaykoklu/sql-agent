@@ -1,0 +1,106 @@
+{
+ "rules": [],
+ "rows": "hidden",
+ "tables": {
+  "budget": {
+   "description": "One row is a budget record.",
+   "columns": {
+    "event_status": "Observed values are Closed, Open, and Planning, the same labels observed in event.status."
+   },
+   "open": [
+    "spent",
+    "remaining",
+    "amount",
+    "event_status"
+   ],
+   "values": {
+    "event_status": [
+     "Closed",
+     "Open",
+     "Planning"
+    ]
+   }
+  },
+  "event": {
+   "description": "One row is an event record.",
+   "columns": {
+    "event_date": "Stored as text in YYYY-MM-DD HH:MM:SS format.",
+    "status": "Observed values are Closed, Open, and Planning."
+   },
+   "open": [
+    "event_date",
+    "status"
+   ],
+   "values": {
+    "status": [
+     "Closed",
+     "Open",
+     "Planning"
+    ]
+   }
+  },
+  "expense": {
+   "description": "One row is an expense record.",
+   "columns": {
+    "expense_date": "Stored as text in YYYY-MM-DD format.",
+    "approved": "Stored as text. 'true' is the only observed nonempty value; 3% of rows are empty."
+   },
+   "open": [
+    "expense_date",
+    "approved",
+    "link_to_member"
+   ],
+   "values": {
+    "approved": [
+     "true"
+    ]
+   }
+  },
+  "income": {
+   "description": "One row is a receipt of income.",
+   "columns": {
+    "date_received": "Stored as text in YYYY-MM-DD format."
+   },
+   "open": [
+    "date_received",
+    "amount"
+   ],
+   "values": {}
+  },
+  "zip_code": {
+   "description": "One row is a ZIP code reference record.",
+   "columns": {
+    "type": "Observed categories are PO Box, Standard, and Unique.",
+    "short_state": "Two-letter postal abbreviations; observed values include DC for the District of Columbia and PR for Puerto Rico."
+   },
+   "open": [
+    "type",
+    "short_state"
+   ],
+   "values": {
+    "type": [
+     "PO Box",
+     "Standard",
+     "Unique"
+    ],
+    "short_state": [
+     "CT",
+     "DC",
+     "DE",
+     "MA",
+     "MD",
+     "ME",
+     "NH",
+     "NJ",
+     "NY",
+     "PA",
+     "PR",
+     "RI",
+     "VA",
+     "VT",
+     "WV"
+    ]
+   }
+  }
+ }
+}

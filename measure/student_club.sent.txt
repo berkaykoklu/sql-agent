@@ -1,0 +1,26 @@
+<database dialect="SQLite">
+table budget (52 rows)
+- spent: REAL; 17 different values
+- remaining: REAL; 22 different values
+- amount: INTEGER; 9 different values
+- event_status: TEXT; values: 'Closed', 'Open', 'Planning'
+- (3 closed columns)
+table event (42 rows)
+- event_date: TEXT; format YYYY-MM-DD HH:MM:SS; 41 different values
+- status: TEXT; values: 'Closed', 'Open', 'Planning'
+- (5 closed columns)
+table expense (32 rows)
+- expense_date: TEXT; format YYYY-MM-DD; 17 different values
+- approved: TEXT; 3% empty; values: 'true'
+- link_to_member: TEXT; key
+- (4 closed columns)
+table income (36 rows)
+- date_received: TEXT; format YYYY-MM-DD; 29 different values
+- amount: INTEGER; 4 different values
+- (4 closed columns)
+table zip_code (41877 rows)
+- type: TEXT; values: 'PO Box', 'Standard', 'Unique'
+- short_state: TEXT; values: 'CT', 'DC', 'DE', 'MA', 'MD', 'ME', 'NH', 'NJ', 'NY', 'PA', 'PR', 'RI', 'VA', 'VT', 'WV'
+- (4 closed columns)
+joins:
+</database>

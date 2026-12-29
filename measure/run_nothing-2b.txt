@@ -1,0 +1,1 @@
+{'ok': 6} spend $0.0034 -> measure/run_nothing-2.jsonl

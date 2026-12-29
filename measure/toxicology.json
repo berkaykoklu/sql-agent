@@ -1,0 +1,73 @@
+{
+ "rules": [],
+ "rows": "hidden",
+ "tables": {
+  "atom": {
+   "description": "One atom recorded for a molecule.",
+   "columns": {},
+   "open": [
+    "atom_id",
+    "molecule_id",
+    "element"
+   ],
+   "values": {
+    "element": [
+     "br",
+     "c",
+     "cl",
+     "f",
+     "h",
+     "n",
+     "na",
+     "o",
+     "p",
+     "s"
+    ]
+   }
+  },
+  "bond": {
+   "description": "One bond recorded for a molecule.",
+   "columns": {},
+   "open": [
+    "bond_id",
+    "molecule_id",
+    "bond_type"
+   ],
+   "values": {
+    "bond_type": [
+     "#",
+     "-",
+     "="
+    ]
+   }
+  },
+  "connected": {
+   "description": "One record linking a bond to a pair of atom endpoints.",
+   "columns": {
+    "atom_id2": "References atom.atom_id, as does connected.atom_id."
+   },
+   "open": [
+    "atom_id",
+    "atom_id2",
+    "bond_id"
+   ],
+   "values": {}
+  },
+  "molecule": {
+   "description": "One molecule record.",
+   "columns": {
+    "label": "The observed class codes are '+' and '-'; their meanings are not given."
+   },
+   "open": [
+    "molecule_id",
+    "label"
+   ],
+   "values": {
+    "label": [
+     "+",
+     "-"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,23 @@
+<database dialect="SQLite">
+table atom (9111 rows)
+- atom_id: TEXT; key
+- molecule_id: TEXT; key
+- element: TEXT; values: 'br', 'c', 'cl', 'f', 'h', 'n', 'na', 'o', 'p', 's'
+table bond (9156 rows)
+- bond_id: TEXT; key
+- molecule_id: TEXT; key
+- bond_type: TEXT; values: '#', '-', '='
+table connected (18312 rows)
+- atom_id: TEXT; key
+- atom_id2: TEXT; key
+- bond_id: TEXT; key
+table molecule (343 rows)
+- molecule_id: TEXT; key
+- label: TEXT; values: '+', '-'
+joins:
+- atom.molecule_id → molecule.molecule_id
+- bond.molecule_id → molecule.molecule_id
+- connected.bond_id → bond.bond_id
+- connected.atom_id2 → atom.atom_id
+- connected.atom_id → atom.atom_id
+</database>
