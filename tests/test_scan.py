@@ -7,6 +7,7 @@ from test_agent import NS, FakeClient
 from sqlagent import scan
 from sqlagent.catalog import open_columns
 from sqlagent.db import Database, QueryError
+from sqlagent.scan import look
 
 SCHEMA = """
 CREATE TABLE clients (client_id INTEGER PRIMARY KEY, title TEXT, x1 TEXT, x2 REAL, salary REAL, agent TEXT, region TEXT, active INTEGER,
@@ -192,3 +193,19 @@ def test_json_and_lists_are_a_question_for_a_person(value):
 def test_the_catalog_holds_the_agreed_values_and_no_later_one(db, tmp_path):
     result, _ = scan.catalog(scan.facts(db), {})
     assert result["tables"]["orders"]["values"] == {"kind": ["R", "S"], "state": ["paid"]}
+
+
+def test_a_key_that_looks_like_a_phone_number_is_a_question_for_the_person():
+    """A school code such as 01100170109835 is not a phone number, but an identity number can be a key too. So it stays closed."""
+    codes = [f"0110017{n:07}" for n in range(200)]
+    key = look("CDSCode", "TEXT", True, codes)
+    assert key.closed and key.ask and "join" in key.closed
+    plain = look("x7", "TEXT", False, codes)
+    assert plain.closed and not plain.ask
+    named = look("phone", "TEXT", True, codes)
+    assert named.closed and not named.ask
+
+
+def test_a_time_of_the_day_is_open():
+    assert look("Time", "TEXT", False, ["09:41:00", "10:03:00", "23:59:59"] * 5).format == "HH:MM:SS"
+    assert look("starts", "TEXT", False, ["09:41", "10:03"] * 5).format == "HH:MM"
