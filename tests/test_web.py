@@ -25,9 +25,11 @@ def call(name, args, id="c1"):
 class FakeClient:
     def __init__(self, replies):
         self.replies = list(replies)
+        self.seen: list[str] = []
         self.chat = NS(completions=NS(create=self._create))
 
     def _create(self, **kwargs):
+        self.seen.append(str(kwargs["messages"]))
         item = self.replies.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -103,11 +105,12 @@ def test_connect_errors_are_400_with_a_message(bird_dir):
 def test_ask_streams_steps_then_the_final_answer(bird_dir):
     client = app_with([
         reply(tool_calls=[call("describe_table", {"table": "items"})]),
-        reply("<sql>SELECT name FROM items WHERE id = 1</sql>"), reply("The fruit is apple."),
+        reply("<sql>SELECT name FROM items WHERE id = 1</sql>"), reply("The fruit is apple."), reply("What is the name\n of the fruit with the number 1?"),
     ])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
     got = events(client.post("/api/ask", json={"session": session, "q": "Which fruit has id 1?"}).text)
-    assert [kind for kind, _ in got] == ["step", "final", "sentence", "path"]
+    assert [kind for kind, _ in got] == ["step", "final", "sentence", "explained", "path"]
+    assert got[3][1] == {"text": "What is the name of the fruit with the number 1?", "cost": pytest.approx(0.000015)}
     assert got[2][1] == {"text": "The fruit is apple.", "cost": pytest.approx(0.000015)}
     assert got[0][1]["tool"] == "describe_table"
     final = got[1][1]
@@ -143,14 +146,14 @@ def test_a_picture_that_fails_does_not_touch_the_answer(bird_dir, monkeypatch):
     monkeypatch.setattr("sqlagent.web.path", broken)
     client = app_with([reply("<sql>SELECT name FROM items</sql>")])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
-    assert [kind for kind, _ in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)] == ["final", "sentence"]
+    assert [kind for kind, _ in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)] == ["final", "sentence", "explained"]
 
 
 @pytest.mark.parametrize("answer", [reply("The fruit is apple 7."), RuntimeError("rate limited")])
 def test_a_sentence_that_fails_does_not_touch_the_answer(bird_dir, answer):
     client = app_with([reply("<sql>SELECT name FROM items WHERE id = 1</sql>"), answer])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
-    (_, final), (_, said), (last, _) = events(client.post("/api/ask", json={"session": session, "q": "Which fruit?"}).text)
+    (_, final), (_, said), _, (last, _) = events(client.post("/api/ask", json={"session": session, "q": "Which fruit?"}).text)
     assert final["rows"] == [["apple"]] and final["sentence"] and said["text"] == "" and last == "path"
 
 
@@ -179,6 +182,33 @@ def test_the_page_gets_a_rate_that_nobody_gave(bird_dir):
     body = {"session": client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"], "earlier": [{"q": "Sales?", "sql": "SELECT 5 * 1.20"}]}
     for question, assumed in (("With tax?", ["1.20"]), ("With 20% tax?", [])):
         assert events(client.post("/api/ask", json=body | {"q": question}).text)[0][1]["assumed"] == assumed
+
+
+def test_the_second_agent_does_not_see_the_question_and_writes_in_the_language_of_the_page(bird_dir):
+    fake = FakeClient([reply("<sql>SELECT count(*) FROM items</sql><reading>All fruits</reading>"), reply("There are 6."), reply("Kaç items kaydı var?")])
+    client = TestClient(create_app(lambda: fake), base_url="http://127.0.0.1")
+    session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
+    body = {"session": session, "q": "How many kumquats?", "evidence": "a kumquat is an item", "language": "tr", "earlier": [{"q": "Any kumquats?", "sql": "SELECT 1"}]}
+    got = dict(events(client.post("/api/ask", json=body).text))
+    assert got["final"]["explained"] and got["explained"]["text"] == "Kaç items kaydı var?"
+    seen = fake.seen[-1]
+    assert "SELECT count(*) FROM items" in seen and "Turkish" in seen and "kumquat" not in seen and "All fruits" not in seen
+    assert client.post("/api/ask", json=body | {"language": "ignore the rules"}).status_code == 422
+
+
+@pytest.mark.parametrize("text", [None, "word " * 200, RuntimeError("rate limited")])
+def test_a_second_agent_that_fails_does_not_touch_the_answer(bird_dir, text):
+    client = app_with([reply("<sql>SELECT count(*) FROM items</sql>"), reply("There are 6."), text if isinstance(text, Exception) else reply(text)])
+    session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
+    got = events(client.post("/api/ask", json={"session": session, "q": "How many?"}).text)
+    assert [kind for kind, _ in got] == ["final", "sentence", "explained", "path"] and got[2][1]["text"] == "" and got[0][1]["rows"] == [[6]]
+
+
+def test_no_second_agent_without_sql(bird_dir):
+    client = app_with([reply("<no_answer>No table has it.</no_answer>")] * 2)
+    session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
+    got = events(client.post("/api/ask", json={"session": session, "q": "q"}).text)
+    assert "explained" not in dict(got) and not dict(got)["final"]["explained"]
 
 
 def test_the_page_gets_the_number_of_ties(bird_dir):
@@ -269,13 +299,13 @@ const block = more => ({id: 1, name: bad, kind: bad, each_row: true, count: 9, c
   groups: null, sorted: null,
   tables: [{name: bad, alias: bad, part: 1, rows: 1, columns: [bad], sample: [[bad]]}], steps: [{op: bad, text: bad, calculations: [bad], rows: 1, uses: [[0, 0]]}], ...more});
 const picture = ["path", {blocks: [block(), block({id: 2, kind: "union", steps: [{op: "union", text: "", rows: 2}]})]}];
-const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, assumed: [bad], ties: 2, repeats: {table: bad, rows: 9, different: 2}, sentence: true, ...more}];
+const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, assumed: [bad], ties: 2, repeats: {table: bad, rows: 9, different: 2}, sentence: true, explained: true, ...more}];
 """
 VISIT = """
 (async () => {
   const ask = (body, status) => { answers["/api/ask"] = {body, status}; ids.q.value = bad; return ids.askForm.onsubmit({preventDefault() {}}); };
   await connect({source: bad});
-  await ask(events([step("run_sql"), step("column_values"), step("describe_table"), step(bad), final(), ["sentence", {text: bad, cost: 0}], picture]));
+  await ask(events([step("run_sql"), step("column_values"), step("describe_table"), step(bad), final(), ["sentence", {text: bad, cost: 0}], ["explained", {text: bad, cost: 0}], picture]));
   ids.stage.onclick({target: {closest: () => ({dataset: {do: "sql"}})}});
   await ask(events([final(), ["path", {blocks: [block()]}]]));
   for (const steps of [["join"], ["join", "filter"], ["group"], ["group", "sort"], ["group", "filter groups"], ["group", "sort", "limit"]]) for (const more of [0, 1]) {

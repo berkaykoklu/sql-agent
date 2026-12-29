@@ -593,6 +593,17 @@ a result that is too long, and the check stopped 1. We read the 49. All numbers 
 one said "45% of the hydrogen" for "45% of the atoms are hydrogen", and one named the highest ID (the program now skips IDs).
 `scripts/check_sentence.py` runs this test. Its reader was the author of the prompt, so read the numbers with care.
 
+### The question that the SQL answers
+
+Below the answer, the page shows which question the SQL answers. A second agent writes this text. It sees the SQL and the notes of its
+columns, never the question of the person. So it cannot repeat how the first agent read the question. The person compares the two.
+
+- The page gives no verdict. A model that compared the two questions warned on 28% of the right answers (see "What did not work, and why").
+- The text comes after the answer, in the language of the page. It costs about $0.0001 for each question. If the second agent fails, the
+  answer stays and the text does not come. No row of the database goes to the second agent.
+- **Limit:** the second agent is the same model. It can make an error, and a wrong note of a column gives a wrong text. We read 30 texts in
+  English. We did not check texts in Turkish yet.
+
 ### The path to the answer
 
 Below each answer, the page draws the path of the data: rows of the real tables, which rows belong together, and how many rows stay

@@ -137,6 +137,6 @@ answer shows one. 4: the SQL counts rows, not things. 2: the agent says that the
 
 - [x] Measure `eval/back.py`: a second agent writes the question that the SQL answers, and a third call compares it with the question of the
       person. It warned on 76 of 269 right answers (28%) and on 45 of 95 wrong ones (47%). Our limits were 5% and 25%, so there is no warning.
-- [ ] Show the text of the second agent below the answer, without a verdict, in the language of the person. The person compares.
+- [x] Show the text of the second agent below the answer, without a verdict, in the language of the page (`sqlagent/explain.py`). The person compares.
 - [x] Warn when a "top" answer leaves out equal results (`ties` in `sqlagent/sources.py`).
 - [x] Warn when the SQL counts rows and the question asks for things, for example `COUNT(*)` on a table with many rows for each player (`repeats`).

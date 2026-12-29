@@ -14,7 +14,7 @@ from datetime import date
 from functools import cache, partial
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
@@ -27,6 +27,7 @@ import sqlagent.db as dbmod
 from sqlagent.agent import agent, dates_agree
 from sqlagent.catalog import chosen
 from sqlagent.db import Database, QueryError, bird
+from sqlagent.explain import explain
 from sqlagent.model import LUNA
 from sqlagent.path import path
 from sqlagent.sentence import sentence
@@ -35,6 +36,7 @@ from sqlagent.sources import sources as sources_of
 from sqlagent.web.monitor import POLICY
 from sqlagent.web.public import MAX_BODY, Public, Question, Refused
 
+LANGUAGES = {"en": "English", "tr": "Turkish"}
 PAGE = Path(__file__).with_name("index.html")
 
 
@@ -56,6 +58,7 @@ class Ask(BaseModel):
     evidence: str = Field("", max_length=2000)
     today: date = Field(default_factory=date.today)  # the browser knows the date of the visitor
     earlier: list[Turn] = Field([], max_length=4)
+    language: Literal["en", "tr"] = "en"  # of the page
 
 
 def _policy() -> str:
@@ -129,7 +132,7 @@ def _say(say) -> tuple[str, float]:
     except Refused:  # the limit of the visitor
         return "", 0.0
     except Exception:
-        logging.getLogger(__name__).exception("no sentence")
+        logging.getLogger(__name__).exception("no text")
         return "", 0.0
 
 
@@ -235,6 +238,7 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                 except QueryError as e:
                     final["error"] = str(e)
                 final["sentence"] = say is not None  # a sentence can come
+                final["explained"] = answer is not None  # the text of the second agent can come
                 send(("final", final | watch.lap() | {"seconds": round(time.monotonic() - start, 2)}))
             except Exception as e:  # a model or network failure must end the stream, not hang it
                 message = str(e)
@@ -246,10 +250,13 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
             finally:
                 if public:
                     public.record(role, outcome, time.monotonic() - start)
-                try:  # the visitor has the answer now, so the sentence and the picture can take some time, and they can fail
+                try:  # the visitor has the answer now, so the two texts and the picture can take some time, and they can fail
                     if say:
                         text, cost = _say(say)
                         send(("sentence", {"text": text, "cost": cost}))
+                    if answer:
+                        text, cost = _say(partial(explain, client, answer[0], db, LANGUAGES[body.language]))
+                        send(("explained", {"text": text, "cost": cost}))
                     if answer and (drawn := path(answer[0], db, answer[1])):
                         send(("path", drawn))
                 except Exception:
