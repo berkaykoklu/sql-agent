@@ -13,7 +13,7 @@ from sqlglot.optimizer.qualify import qualify
 from sqlglot.optimizer.scope import traverse_scope
 
 from sqlagent import catalog as cat
-from sqlagent.db import Database
+from sqlagent.db import MAX_LOADED, Database, QueryError
 
 DIALECTS = {"SQLite": "sqlite", "PostgreSQL": "postgres"}
 
@@ -109,3 +109,49 @@ def assumed_rates(sql: str, db: Database, said: Iterable[str]) -> list[str]:
     except (SqlglotError, ValueError, ArithmeticError, RecursionError):
         return []
     return sorted({n.name for n in numbers if Decimal(n.name) not in known}, key=Decimal)
+
+
+TIE_SECONDS = 2.0  # the answer waits for this check
+
+
+def ties(sql: str, db: Database) -> int:
+    """How many other results have the same place as the last row of a "top n" query: 40 heroes can be the fastest, and LIMIT 1 shows one.
+    It reads only ORDER BY ... LIMIT n of the outer query. It does not see a LIMIT in a subquery, a LIMIT with OFFSET, or a rank function."""
+    dialect = DIALECTS.get(db.dialect, db.dialect.lower())
+    try:
+        tree = sqlglot.parse_one(sql, dialect=dialect)
+        order, limit = tree.args.get("order"), tree.args.get("limit")
+        if not (isinstance(tree, exp.Select) and order and isinstance(limit, exp.Limit)) or tree.args.get("offset") or limit.args.get("offset"):
+            return 0
+        n = int(limit.expression.name)
+        named = {e.alias.lower(): e.this for e in tree.expressions if isinstance(e, exp.Alias)}
+        keys: list[exp.Expression] = []
+        plain: list[str | None] = []
+        for by in order.expressions:
+            key = by.this
+            plain.append(key.name.lower() if keys and isinstance(key, exp.Column) and not by.args.get("desc") else None)
+            if isinstance(key, exp.Literal) and not key.is_string:
+                key = tree.expressions[int(key.name) - 1].unalias()
+            elif isinstance(key, exp.Column) and not key.table:
+                key = named.get(key.name.lower(), key)
+            keys.append(key)
+        if n < 1 or tree.args.get("distinct") and not all(k in [e.unalias() for e in tree.expressions] for k in keys):
+            return 0  # with DISTINCT, a new column can give new rows
+        wide = tree.copy()
+        wide.set("expressions", [*wide.expressions, *(exp.alias_(k.copy(), f"tie_{i}") for i, k in enumerate(keys))])
+        wide = wide.limit(n + MAX_LOADED)
+        rows = db.fetch(wide.sql(dialect), n + MAX_LOADED, timeout=TIE_SECONDS)[1]
+    except (SqlglotError, QueryError, ValueError, IndexError, RecursionError):
+        return 0
+    if len(rows) <= n:
+        return 0
+    width = len(rows[0]) - len(keys)
+    last = rows[n - 1][width:]
+    decides = [i for i, (name, value) in enumerate(zip(plain, last, strict=True)) if not _only_stable(name, value)]
+    seen = [r[:width] for r in rows[:n]]
+    return len({repr(r[:width]) for r in rows[n:] if all(r[width + i] == last[i] for i in decides) and r[:width] not in seen})
+
+
+def _only_stable(name: str | None, value: object) -> bool:
+    """ORDER BY sales DESC, name: the name does not say who is better. A later date or number does: "the first time that ..."."""
+    return name is not None and (name == "id" or name.endswith("_id") or isinstance(value, str) and not re.match(r"\d{4}-\d\d|\d+$", value))

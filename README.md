@@ -68,6 +68,10 @@ question ─► map of the database (tables, row counts, joins) ─► gpt-6-lun
   - It also warns when the SQL calculates with a number that nobody gave, such as 1.20 for VAT. A parser finds these numbers, not a
     model. In 12,067 saved answers it warned 21 times, and each of these answers was wrong. The list of numbers that need no warning,
     such as 60 minutes, was written after we read these answers. So expect some false warnings on new questions.
+  - It warns when a "top" answer leaves out equal results. 40 heroes are the fastest, and `LIMIT 1` shows one of them. Our code counts
+    the others in the database; no model does. In 1,471 saved answers to 371 BIRD questions (four runs) it warned 27 times, on 7
+    questions, and each of these answers was wrong. One false warning led to a change of the rule, so expect some on new questions.
+    It does not see a `LIMIT` in a subquery, a `LIMIT` with `OFFSET`, or a rank function.
   - A result with one name and one number for each row also appears as a chart.
   - The page is in English and Turkish, with a light and a dark theme.
   - The final query lights up the joins that it uses.

@@ -10,6 +10,7 @@ from test_agent import FakeClient, reply
 
 from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError
+from sqlagent.sources import ties
 
 PG_URL = os.environ.get("PG_URL", "")
 # in CI a missing PG_URL must fail: skipped tests would leave the check green
@@ -348,3 +349,12 @@ def test_a_login_that_can_switch_to_such_a_role_is_refused(admin, right):
 
 def test_big_rows_cannot_fill_the_memory(pg):
     assert pg.run("SELECT repeat('a', 1000000) FROM generate_series(1, 20)").startswith("ERROR: the result is too big")
+
+
+def test_rows_that_tie_with_the_last_row(pg):
+    sql = "SELECT account_id FROM account ORDER BY {} LIMIT 1"
+    assert ties(sql.format("frequency"), pg) > 1000 and ties(sql.format("account_id"), pg) == 0
+    grouped = "SELECT district_id, count(*) AS n FROM account GROUP BY district_id ORDER BY n DESC, district_id LIMIT {}"
+    counts = [r[1] for r in pg.execute(grouped.format(1000))]
+    n = next(i for i in range(1, len(counts)) if counts[i - 1] == counts[i])
+    assert ties(grouped.format(n), pg) == counts[n:].count(counts[n])
