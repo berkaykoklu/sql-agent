@@ -59,9 +59,12 @@ WHERE pg_table_is_visible(c.oid) AND a.attnum > 0 AND NOT a.attisdropped
 _SERVER_RIGHTS = """SELECT bool_or(rolreplication OR has_function_privilege(oid, 'pg_catalog.pg_read_file(text)', 'EXECUTE'))
 FROM pg_roles WHERE pg_has_role(oid, 'MEMBER')"""
 
-# The schema of the table behind each masked view: the table has the same name. With two such tables, nobody knows which one it is.
-_BEHIND = """SELECT v.relname::text, min(t.relnamespace::regnamespace::text) FROM pg_class v JOIN pg_class t ON t.relname = v.relname
-WHERE v.relkind IN ('v', 'm') AND t.relkind IN ('r', 'p') AND pg_table_is_visible(v.oid) GROUP BY v.relname HAVING count(*) = 1"""
+# The schema of the table behind each masked view: the view reads it, and it has the same name. With two such tables, there is no key.
+_BEHIND = """SELECT v.relname::text, min(n.nspname::text) FROM pg_class v JOIN pg_rewrite w ON w.ev_class = v.oid
+JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = w.oid AND d.refclassid = 'pg_class'::regclass
+JOIN pg_class t ON t.oid = d.refobjid AND t.relname = v.relname JOIN pg_namespace n ON n.oid = t.relnamespace
+WHERE v.relkind IN ('v', 'm') AND t.relkind IN ('r', 'p') AND pg_table_is_visible(v.oid)
+GROUP BY v.relname HAVING count(DISTINCT t.oid) = 1"""
 
 # Tables that the login, or a role that it can switch to, can change. Everybody may "update" pg_settings, so the system schemas do not count.
 _WRITABLE = """SELECT DISTINCT c.oid::regclass::text FROM pg_class c JOIN pg_roles r ON pg_has_role(r.oid, 'MEMBER')

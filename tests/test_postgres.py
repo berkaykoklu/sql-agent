@@ -212,10 +212,28 @@ def test_a_part_of_a_key_is_not_the_key_of_a_view(viewer, admin):
     assert db.primary_key("lines") == set()
 
 
-def test_a_view_with_two_possible_tables_has_no_key(viewer, admin):
-    admin.execute("CREATE TABLE mistakes.client (gender text PRIMARY KEY)")
-    db = Database(viewer, catalog=VIEW)
+def test_a_view_that_reads_two_tables_with_its_name_has_no_key(viewer, admin):
+    admin.execute("CREATE TABLE mistakes.client (gender text PRIMARY KEY); DROP VIEW masked.client; CREATE VIEW masked.client AS "
+                  "SELECT gender FROM public.client UNION ALL SELECT gender FROM mistakes.client; GRANT SELECT ON masked.client TO viewer")
+    db = Database(viewer, catalog={"tables": {"client": {"open": ["gender"]}, "district": VIEW["tables"]["district"]}})
     assert db.primary_key("client") == set() and db.schema_map()["joins"] == []
+
+
+def test_a_table_that_the_view_does_not_read_gives_no_key(viewer, admin):
+    admin.execute("CREATE TABLE mistakes.client (gender text PRIMARY KEY); CREATE TABLE mistakes.trades (id int PRIMARY KEY);"
+                  "CREATE VIEW masked.trades AS SELECT client_id AS id FROM public.client; GRANT SELECT ON masked.trades TO viewer")
+    db = Database(viewer, catalog={"tables": VIEW["tables"] | {"trades": {"open": ["id"]}}})
+    assert (db.primary_key("client"), db.primary_key("trades")) == ({"client_id"}, set())
+
+
+def test_the_schema_behind_a_view_can_have_any_name(viewer, admin):
+    admin.execute('CREATE SCHEMA "Sales Data"')
+    try:
+        admin.execute('CREATE TABLE "Sales Data".deal (id int PRIMARY KEY); CREATE VIEW masked.deal AS SELECT id FROM "Sales Data".deal;'
+                      "GRANT SELECT ON masked.deal TO viewer")
+        assert Database(viewer, catalog={"tables": VIEW["tables"] | {"deal": {"open": ["id"]}}}).primary_key("deal") == {"id"}
+    finally:
+        admin.execute('DROP SCHEMA "Sales Data" CASCADE')
 
 
 @pytest.mark.parametrize("sql", ["SELECT birth_date FROM public.client", "SELECT c FROM public.client c"])
