@@ -5,7 +5,7 @@ import pytest
 from demo.make_demo import make
 from sqlagent.catalog import load
 from sqlagent.db import Database
-from sqlagent.sources import assumed_rates, sources
+from sqlagent.sources import assumed_rates, sources, ties
 
 
 @pytest.fixture(scope="module")
@@ -101,3 +101,46 @@ def test_a_rate_from_the_question_is_not_assumed(shop, said):
 def test_a_rate_from_a_rule_or_a_note_is_not_assumed(path):
     db = Database.sqlite(path, {"open": "all", "rules": ["VAT is 18 percent."], "tables": {"orders": {"description": "The shop keeps 7.5% of an order."}}})
     assert assumed_rates("SELECT price * 1.18 * 0.95 * 0.075 FROM t", db, []) == ["0.95"]
+
+
+@pytest.fixture(scope="module")
+def heroes(tmp_path_factory):
+    path = tmp_path_factory.mktemp("ties") / "heroes.sqlite"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE hero (id INTEGER PRIMARY KEY, name TEXT, team TEXT, speed INTEGER, born TEXT)")
+        conn.executemany("INSERT INTO hero VALUES (?, ?, ?, ?, NULL)", [
+            (1, "Ada", "red", 100), (2, "Bo", "red", 100), (3, "Cy", "blue", 100), (4, "Di", "blue", 90), (5, "Di", "blue", 90), (6, "Ed", "green", 80)])
+        conn.execute("UPDATE hero SET born = '2000-01-0' || id")
+    conn.close()
+    return Database.sqlite(path)
+
+
+@pytest.mark.parametrize(("sql", "more"), [
+    ("SELECT name FROM hero ORDER BY speed DESC LIMIT 1", 2), ("SELECT name FROM hero ORDER BY speed DESC LIMIT 2", 1),
+    ("SELECT * FROM hero AS h ORDER BY h.speed DESC LIMIT 1;", 2), ("SELECT name, speed AS s FROM hero ORDER BY s DESC LIMIT 1", 2),
+    ("SELECT name, speed FROM hero ORDER BY 2 DESC LIMIT 1", 2), ("WITH h AS (SELECT * FROM hero) SELECT name FROM h ORDER BY speed DESC LIMIT 1", 2),
+    ("SELECT team, max(speed) FROM hero GROUP BY team ORDER BY max(speed) DESC LIMIT 1", 1),
+    ("SELECT DISTINCT name, speed FROM hero ORDER BY speed DESC LIMIT 1", 2),
+    # a later key such as the name or the id only makes the order stable; a date or a second measure decides
+    ("SELECT name FROM hero ORDER BY speed DESC, id LIMIT 1", 2), ("SELECT name FROM hero ORDER BY speed DESC, born LIMIT 1", 0),
+    ("SELECT name FROM hero ORDER BY speed DESC, name LIMIT 1", 2), ("SELECT name FROM hero ORDER BY speed DESC, id DESC LIMIT 1", 0),
+    # no tie at the end, or the other rows look the same as the row that the person sees
+    ("SELECT name FROM hero ORDER BY speed DESC LIMIT 3", 0), ("SELECT name FROM hero ORDER BY speed LIMIT 1", 0), ("SELECT name FROM hero ORDER BY speed DESC LIMIT 4", 0),
+    ("SELECT speed FROM hero ORDER BY speed DESC LIMIT 1", 0), ("SELECT name FROM hero ORDER BY speed DESC LIMIT 100", 0),
+    # no first rows of an order, or a form that the check does not read
+    ("SELECT name FROM hero", 0), ("SELECT name FROM hero LIMIT 1", 0), ("SELECT name FROM hero ORDER BY speed DESC", 0), ("SELECT name FROM hero ORDER BY speed LIMIT 0", 0),
+    ("SELECT name FROM hero ORDER BY speed DESC LIMIT 1 OFFSET 1", 0), ("SELECT DISTINCT team FROM hero ORDER BY speed DESC LIMIT 1", 0),
+    ("SELECT name FROM hero UNION SELECT team FROM hero ORDER BY 1 LIMIT 1", 0), ("SELECT nothing FROM hero ORDER BY 1 LIMIT 1", 0), ("not sql (", 0), ("", 0)])
+def test_rows_that_tie_with_the_last_row(heroes, sql, more):
+    assert ties(sql, heroes) == more
+
+
+def test_the_check_for_a_tie_stays_in_the_open_columns(heroes, tmp_path):
+    path = tmp_path / "closed.sqlite"
+    with sqlite3.connect(path) as conn:
+        conn.executescript("CREATE TABLE pay (name TEXT, salary INTEGER); INSERT INTO pay VALUES ('Ada', 5), ('Bo', 5);")
+    conn.close()
+    assert ties("SELECT name FROM pay ORDER BY salary DESC LIMIT 1", Database.sqlite(path)) == 1
+    closed = Database.sqlite(path, {"tables": {"pay": {"open": ["name"]}}})
+    assert list(closed.columns()["pay"]) == ["name"]
+    assert ties("SELECT name FROM pay ORDER BY salary DESC LIMIT 1", closed) == 0

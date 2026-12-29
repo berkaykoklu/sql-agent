@@ -181,6 +181,14 @@ def test_the_page_gets_a_rate_that_nobody_gave(bird_dir):
         assert events(client.post("/api/ask", json=body | {"q": question}).text)[0][1]["assumed"] == assumed
 
 
+def test_the_page_gets_the_number_of_ties(bird_dir):
+    for k, more in ((1, 1), (2, 0)):
+        client = app_with([reply(f"<sql>SELECT v FROM (SELECT 1 AS k, 'a' AS v UNION SELECT {k}, 'b') AS x ORDER BY k LIMIT 1</sql>")])
+        session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
+        got = dict(events(client.post("/api/ask", json={"session": session, "q": "Which is first?"}).text))
+        assert got["final"]["ties"] == more
+
+
 def test_the_final_event_says_what_the_data_does_not_have(bird_dir):
     client = app_with([reply("<no_answer>No table has it.</no_answer>")] * 2)
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
@@ -247,7 +255,7 @@ const block = more => ({id: 1, name: bad, kind: bad, each_row: true, count: 9, c
   groups: null, sorted: null,
   tables: [{name: bad, alias: bad, part: 1, rows: 1, columns: [bad], sample: [[bad]]}], steps: [{op: bad, text: bad, calculations: [bad], rows: 1, uses: [[0, 0]]}], ...more});
 const picture = ["path", {blocks: [block(), block({id: 2, kind: "union", steps: [{op: "union", text: "", rows: 2}]})]}];
-const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, assumed: [bad], sentence: true, ...more}];
+const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, assumed: [bad], ties: 2, sentence: true, ...more}];
 """
 VISIT = """
 (async () => {

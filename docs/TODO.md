@@ -128,3 +128,12 @@ The goal: a company gives a connection, and the program does the rest. The compa
 
 - [x] Show the agent the tables that it did not open before it says that the data has no answer (`_look_again`).
 - [x] Measure it. All 53 right refusals stayed. 1 of 12 wrong refusals became a right answer, and 1 more has the right idea. The gain is small.
+
+## 14. The answers that stay wrong
+
+67 of the 371 BIRD questions with a corrected key are wrong in each of four runs without the hint. We read them all. The groups are our own
+judgement. 40: the question does not say the meaning, or the key is doubtful. 9: the same content in another form. 6: equal results, and the
+answer shows one. 4: the SQL counts rows, not things. 2: the agent says that there is no data, but there is. 6: another mistake of the agent.
+
+- [x] Warn when a "top" answer leaves out equal results (`ties` in `sqlagent/sources.py`).
+- [ ] Find a check for a count of rows that must be a count of things, for example `COUNT(*)` on a table with many rows for each player.
