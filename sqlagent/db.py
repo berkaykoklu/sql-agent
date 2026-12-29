@@ -59,6 +59,12 @@ WHERE pg_table_is_visible(c.oid) AND a.attnum > 0 AND NOT a.attisdropped
 _SERVER_RIGHTS = """SELECT bool_or(rolreplication OR has_function_privilege(oid, 'pg_catalog.pg_read_file(text)', 'EXECUTE'))
 FROM pg_roles WHERE pg_has_role(oid, 'MEMBER')"""
 
+# Tables that the login, or a role that it can switch to, can change. Everybody may "update" pg_settings, so the system schemas do not count.
+_WRITABLE = """SELECT DISTINCT c.oid::regclass::text FROM pg_class c JOIN pg_roles r ON pg_has_role(r.oid, 'MEMBER')
+WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND c.relnamespace NOT IN ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
+  AND (has_table_privilege(r.oid, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') OR has_any_column_privilege(r.oid, c.oid, 'INSERT, UPDATE'))
+ORDER BY 1 LIMIT 3"""
+
 # Finds a marked column that the login can read, also in another place: a table with the same name in another schema,
 # a partition, a view that keeps the column name, or through a role that set_config('role', ...) can switch to.
 _EXPOSED = text("""WITH RECURSIVE derived(child, parent) AS (
@@ -97,6 +103,10 @@ _JSON_ROWS = {"json_each", "json_tree"}
 
 class QueryError(Exception):
     pass
+
+
+class TooExpensive(QueryError):
+    """Its text holds no value and no estimate, so the model can read it also with hidden rows."""
 
 
 _LEADING = re.compile(r"^\s*(?:(?:--[^\n]*\n|/\*.*?\*/)\s*)*\(*\s*(SELECT|WITH)\b", re.IGNORECASE | re.DOTALL)
@@ -222,7 +232,7 @@ def _type_name(col: ReflectedColumn) -> str:
 
 class Database:
     def __init__(self, url: str, catalog: cat.Catalog | None = None, tables: list[str] | None = None,
-                 timeout: float = 10.0, *, _creator=None, _name: str | None = None):
+                 timeout: float = 10.0, max_cost: float | None = None, *, _creator=None, _name: str | None = None):
         if url.startswith("sqlite"):  # a plain SQLAlchemy URL would open the file for writing, and create a missing one
             path = make_url(url).database or ""
             _creator, _name = lambda: _connect(path), _name or Path(path).stem
@@ -240,6 +250,7 @@ class Database:
         self.name = _name or self.engine.url.database or self.kind
         self.catalog = catalog
         self.timeout = timeout
+        self.max_cost = max_cost  # as PostgreSQL estimates it; there is no estimate on SQLite
 
         # reflect once: tool calls never touch the Inspector (thread-safe for parallel eval workers)
         insp = inspect(self.engine)
@@ -299,10 +310,12 @@ class Database:
         if self._rows(_SERVER_RIGHTS)[0][0]:
             raise QueryError("this login has rights on the server (superuser or replication); "
                              "use a login that has only SELECT grants")
+        if tables := self._rows(_WRITABLE):
+            raise QueryError(f"this login can change data: {', '.join(t for (t,) in tables)}; use a login that has only SELECT grants")
         if self._private:
             marked = {t for t, _ in self._private}
-            tables = [t for (t,) in self._rows("SELECT DISTINCT relname FROM pg_class") if t.lower() in marked]
-            rows = self._rows(_EXPOSED.bindparams(tables=tables))
+            names = [t for (t,) in self._rows("SELECT DISTINCT relname FROM pg_class") if t.lower() in marked]
+            rows = self._rows(_EXPOSED.bindparams(tables=names))
             if exposed := {(where, c.lower()) for t, c, where in rows if (t.lower(), c.lower()) in self._private}:
                 raise QueryError(f"this login can read private columns: {_pairs(exposed)}")
         if self._open is not None:
@@ -381,6 +394,8 @@ class Database:
                         # execute() loads every row before the first one can be read; stream() stops the query on close
                         raw = conn.connection.driver_connection
                         assert isinstance(raw, psycopg.Connection)
+                        if self.max_cost is not None:
+                            self._check_cost(raw, statement, self.max_cost)
                         with raw.cursor() as cur, closing(cur.stream(statement, size=10)) as stream:  # type: ignore[type-var]
                             rows, total = _read(stream, limit, keep)
                             return [c.name for c in cur.description or []], rows, total
@@ -410,6 +425,19 @@ class Database:
             if hint and self._open is not None and set(re.findall(r'\.([^".]+)"', hint)) - {c for _, c in self._open}:
                 message = re.sub(r"\n[^\n]*" + re.escape(hint), "", message)  # it proposes a similar name, also of a closed column
             raise QueryError(message.strip()) from e
+
+    @staticmethod
+    def _check_cost(connection: psycopg.Connection, sql: str, limit: float) -> None:
+        """The time limit stops a slow query late. This stops the worst ones, such as a join without a condition, before they start."""
+        try:
+            with connection.transaction():  # a savepoint: a wrong query must fail after this, with its own text
+                [[[found]]] = connection.execute("EXPLAIN (FORMAT JSON) " + sql).fetchall()  # type: ignore[call-overload]
+        except psycopg.errors.QueryCanceled:  # the time limit
+            raise
+        except psycopg.Error:
+            return
+        if found["Plan"]["Total Cost"] > limit:
+            raise TooExpensive("this query is too expensive for the database; add a filter or a join condition")
 
     def _authorize(self, now, action, arg1, arg2, _database, view):
         if action not in _READ_ACTIONS or view is not None and now.get(_ascii_lower(view)) == "view":
@@ -447,6 +475,8 @@ class Database:
     def run(self, sql: str) -> str:
         try:
             columns, rows, total = self._query(sql, MAX_LOADED + 1, MAX_ROWS)
+        except TooExpensive as e:
+            return f"ERROR: {e}"
         except QueryError as e:
             return f"ERROR: {e if self._shown_values is None else self._error_without_values(sql)}"
         return _listing(rows, total) if self._shown_values is None else _shape(columns, rows, total)

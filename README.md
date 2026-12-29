@@ -55,6 +55,7 @@ question ─► map of the database (tables, row counts, joins) ─► gpt-6-lun
     server-side timeout.
   - The real guarantee on a server database is a user with `SELECT`-only grants. The PostgreSQL setup script
     creates one. The program refuses a PostgreSQL superuser, because one `SELECT` could read the server's files.
+    It also refuses a login that can change a table.
   - [docs/SECURITY.md](docs/SECURITY.md) has the threat model: each attack, what stops it, its test, and the known
     limits.
 - **It has a local web UI.** `uv run sqlagent-web` opens a page. Connect a database there and watch the agent work.
@@ -568,7 +569,9 @@ uv run --env-file .env sqlagent-web --public public.json
 - A role can open only the databases in its list. A visitor cannot enter a URL.
 - `$NAME` reads an environment variable. The server does not start if a key or the URL of a database server is in the
   file. Make a key with `openssl rand -hex 32`.
-- `catalog` names the open columns (see below). `tables` and `examples` are optional. `examples` is a list of questions that the page offers.
+- `catalog` names the open columns (see below). `tables`, `examples` and `max_cost` are optional. `examples` is a list of questions that the page offers.
+- `max_cost` is for PostgreSQL. The server asks PostgreSQL for the estimated cost of a query and does not start it above this number. The default
+  is 10,000,000. In our test, a count of 1,000,000 rows had 17,601, and a join of three tables of 4,500 rows without a condition had 625,796,350.
 - When the model cost of a role reaches its `usd_per_day`, the server stops its questions until the next day (UTC). Keep
   `spending_file` on a disk that survives a restart. Set a monthly limit at the model provider too.
 - Put the server behind a proxy with HTTPS, because the browser sends the key with each request. If the proxy is on the
