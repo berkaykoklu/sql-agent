@@ -109,7 +109,9 @@ The goal: a company gives a connection, and the program does the rest. The compa
       also write notes for these columns. On nine BIRD databases there are 118 boxes to think about in place of 166. Names still have one box each.
 - [x] A mode in which the model gets no row of a result: `"rows": "hidden"`. 166 of 180 on the Turkish wholesaler, 168 with visible rows.
 - [x] The review page shows open columns that are easy to mix up, such as two dates of an invoice. Our own code finds them.
-- [ ] Let the agent use this list: it asks which column the person means, or it says which one it used. Measure it on mini-dev.
+- [x] Try a warning below the answer when the SQL uses such a column. Not built: it came with 7% of the right and 7% of the wrong answers.
+- [ ] Show this list to the agent, so that it asks which column the person means. The gain is small at best: the list has the mix-up in 8 of
+      95 wrong answers, which is 2 points, and two runs of the same setup differ by 2 points.
 
 ## 12. Let the model think
 
