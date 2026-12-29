@@ -105,3 +105,10 @@ The goal: a company gives a connection, and the program does the rest. The compa
       larger model writes facts, guesses and questions. With the answers: 161 of 180 on the Turkish wholesaler, 133 without any note.
 - [ ] Test the scanner on a database that we did not write.
 - [x] A mode in which the model gets no row of a result: `"rows": "hidden"`. 166 of 180 on the Turkish wholesaler, 168 with visible rows.
+
+## 12. Let the model think
+
+- [x] Move to the Responses API, with `store: false`. Local servers keep Chat Completions.
+- [x] Compare `none` and `low`. The wholesaler: 161 and 171 of 180. BIRD: no measurable difference. The default is `low`.
+- [ ] Measure `medium`.
+- [ ] Measure a prompt without examples, and a rule that the final query must run before the answer.

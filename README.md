@@ -72,7 +72,7 @@ question ─► map of the database (tables, row counts, joins) ─► gpt-6-lun
 ## Results
 
 All numbers use BIRD's execution accuracy. The result rows must be equal to the rows of the reference query.
-Row order and duplicate rows do not count. The model is `gpt-6-luna` with `reasoning_effort: "none"`. The query
+Row order and duplicate rows do not count. The model is `gpt-6-luna` with `reasoning_effort: "none"`. The default is `low` now (see "Let the model think"); use `--effort none` to repeat these runs. The query
 timeout is 10 seconds.
 
 ### Held-out set: 300 questions that development did not use
@@ -272,6 +272,27 @@ words and other rules, and 16 questions (`scripts/check_notes.py`). We wrote the
   Cancelled invoices are almost solved: 2 wrong answers, before 7.
 - **The VAT error is still there.** 5 answers for the wholesaler still use one rate of 20%, before 6, and 3 answers forget the VAT.
   In these long queries the rule in the prompt is not enough.
+
+### Let the model think
+
+OpenAI lets this model think between its tool calls only in the Responses API, so the program uses this API now. We compared
+`reasoning_effort` `none` and `low` with the same prompt:
+
+| | `none` | `low` | Difference, 95% CI |
+|---|---|---|---|
+| The Turkish wholesaler, three runs | 161 of 180 | **171 of 180** | **+5.6 points [+1.7, +10.6]** |
+| 248 BIRD questions without the hint | 52.4% | 53.2% | +0.8 points [−3.6, +5.2]: no measurable difference |
+| Tool calls per question (wholesaler) | 6.2 | 5.7 | |
+| Median time (wholesaler) | 5.2 s | 4.7 s | |
+| Cost per question (wholesaler) | $0.00044 | $0.00042 | |
+
+- **The assumed VAT rate is gone.** With `none`, 7 of 180 queries had a fixed rate of 20%. With `low`, none had it.
+- With `low`, three of the 9 wrong answers say that the data has no VAT rate. This is not true, but the user sees the problem. A wrong number hides it.
+- On BIRD, `low` fixed 16 answers and broke 14. Most errors there come from a missing definition, and thinking does not find it.
+- Against the older run of the wholesaler (168 of 180, `none` in Chat Completions), there is no measurable difference: +1.7 points [−2.2, +6.1].
+  The two runs with `none` had 168 and 161, so part of the gain can be noise. We had also read these questions before.
+- The BIRD run with `none` used Chat Completions, so this row compares the API and the thinking together.
+- The files are `results_effort_*.jsonl`. We did not measure `medium`.
 
 ### An unknown database: a scan and ten short answers
 

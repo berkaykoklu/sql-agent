@@ -2,11 +2,14 @@
 import json
 import re
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from decimal import Decimal
 from numbers import Number
 
 from sqlagent.db import MAX_FETCHED, _clip
 from sqlagent.model import LUNA, ModelConfig, token_counts
+
+WRITER = replace(LUNA, reasoning_effort="none")  # one sentence needs no thinking
 
 MAX_SENTENCE = 400  # characters
 FEW = 5  # rows; a longer list is easier to read as a table
@@ -94,7 +97,7 @@ def _shown(columns: Sequence[str], rows: Sequence[Sequence]) -> list[tuple[str, 
 
 
 def sentence(client, question: str, reading: Sequence[str], columns: Sequence[str], rows: Sequence[Sequence],
-             model: ModelConfig = LUNA) -> tuple[str, float, str]:
+             model: ModelConfig = WRITER) -> tuple[str, float, str]:
     """(the sentence, its cost, the text of the model). The sentence is empty when a number in it is not in the rows, and
     when the result is too long for a sentence."""
     shown = _shown(columns, rows)
