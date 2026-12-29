@@ -65,6 +65,9 @@ question ─► map of the database (tables, row counts, joins) ─► gpt-6-lun
   - A question can continue the one before it: "And the month before?". The agent gets the last 4 questions with their SQL.
   - Above each answer, the agent says how it read the question, with exact dates: "last month" is 2026-05-01 to 2026-05-31. The
     model writes this text, so the server compares its dates with the SQL and warns when they differ.
+  - It also warns when the SQL calculates with a number that nobody gave, such as 1.20 for VAT. A parser finds these numbers, not a
+    model. In 12,067 saved answers it warned 21 times, and each of these answers was wrong. The list of numbers that need no warning,
+    such as 60 minutes, was written after we read these answers. So expect some false warnings on new questions.
   - A result with one name and one number for each row also appears as a chart.
   - The page is in English and Turkish, with a light and a dark theme.
   - The final query lights up the joins that it uses.

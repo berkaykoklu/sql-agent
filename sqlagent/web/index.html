@@ -243,7 +243,7 @@ const $ = id => document.getElementById(id);
 const TEXT = {
   en: {menu: "Menu", fresh: "New question", follow: "Continues: {0}", alone: "New topic", placeholderNext: "Continue, for example: and the month before?",
     readTitle: "How the agent read your question", noReading: "The agent did not say how it read the question. Check the filters below.",
-    disagree: "The dates in this text are not the dates in the SQL. Trust the filters below, or ask again with exact dates.", connection: "Connection", otherLanguage: "Türkçe", dark: "Dark theme", light: "Light theme", ask: "Ask", working: "Working",
+    assumed: "This number in the SQL is not in your question or in the notes, so the agent assumed it. Check it:", disagree: "The dates in this text are not the dates in the SQL. Trust the filters below, or ask again with exact dates.", connection: "Connection", otherLanguage: "Türkçe", dark: "Dark theme", light: "Light theme", ask: "Ask", working: "Working",
     placeholder: "Ask a question about this data", hint: "Optional: a definition that the agent must use", hello: "Ask your data.",
     intro: "Each answer shows where it comes from.", notConnected: "No database is connected.", tables: "{0}, {1} tables, read-only",
     liveTitle: "What the agent looks at", pause: "Pause motion", play: "Play motion", mapLabel: "The tables of the database. The agent's current table is highlighted.",
@@ -263,7 +263,7 @@ const TEXT = {
     scopeTitle: "Tables that the agent can see", scopeApply: "Apply tables", scopeNote: "On SQLite, each query obeys this list. On a server database it only focuses the agent: limit the access with the rights of the login.", lost: "The connection was lost. Connect again."},
   tr: {menu: "Menü", fresh: "Yeni soru", follow: "Devamı: {0}", alone: "Yeni konu", placeholderNext: "Devam et, örneğin: peki ya önceki ay?",
     readTitle: "Ajan soruyu böyle anladı", noReading: "Ajan soruyu nasıl anladığını yazmadı. Aşağıdaki filtreleri kontrol et.",
-    disagree: "Bu yazıdaki tarihler SQL'deki tarihlerle aynı değil. Aşağıdaki filtrelere güven ya da soruyu kesin tarihle yeniden sor.", connection: "Bağlantı", otherLanguage: "English", dark: "Koyu tema", light: "Açık tema", ask: "Sor", working: "Çalışıyor",
+    assumed: "SQL'deki bu sayı sorunda ya da notlarda yok, ajan onu varsaydı. Kontrol et:", disagree: "Bu yazıdaki tarihler SQL'deki tarihlerle aynı değil. Aşağıdaki filtrelere güven ya da soruyu kesin tarihle yeniden sor.", connection: "Bağlantı", otherLanguage: "English", dark: "Koyu tema", light: "Açık tema", ask: "Sor", working: "Çalışıyor",
     placeholder: "Bu veri hakkında bir soru sor", hint: "İsteğe bağlı: ajanın kullanacağı bir tanım", hello: "Verine sor.",
     intro: "Her cevap nereden geldiğini gösterir.", notConnected: "Bağlı bir veritabanı yok.", tables: "{0}, {1} tablo, salt okunur",
     liveTitle: "Ajan nereye bakıyor", pause: "Hareketi durdur", play: "Hareketi başlat", mapLabel: "Veritabanındaki tablolar. Ajanın baktığı tablo vurgulanır.",
@@ -444,7 +444,8 @@ function chartView(c) {
 function readView(f) {
   if (f.error || !f.sql && !f.reading.length) return "";
   return html`<section class="read"><p class="small">${t("readTitle")}</p>${f.reading.length ? f.reading.map(x => html`<p>${x}</p>`) : html`<p>${t("noReading")}</p>`}
-    ${f.dates_agree ? "" : html`<p class="err">${t("disagree")}</p>`}</section>`;
+    ${f.dates_agree ? "" : html`<p class="err">${t("disagree")}</p>`}
+    ${f.assumed.length ? html`<p class="err">${t("assumed")} ${f.assumed.join(", ")}</p>` : ""}</section>`;
 }
 /* The model writes this text too. The server compares its numbers with the rows. The place stays free until it comes. */
 const sentenceView = run => run.said || run.said === null && run.final.sentence ? html`<p class="say lead">${run.said || ""}</p>` : html`<div style="height:28px"></div>`;

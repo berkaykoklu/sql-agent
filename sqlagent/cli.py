@@ -6,6 +6,7 @@ from sqlagent import catalog
 from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError, bird_sqlite
 from sqlagent.model import LUNA
+from sqlagent.sources import assumed_rates
 
 
 def main() -> None:
@@ -39,6 +40,8 @@ def main() -> None:
     for line in r.reading:
         print(line)
     print(f"The data that you can see has no answer. {r.no_answer}\n" if r.no_answer else f"{r.sql}\n{db.run(r.sql)}\n")
+    if rates := assumed_rates(r.sql, db, [a.question, a.evidence]):
+        print(f"Check this: the SQL has a number that is not in your question or in the notes: {', '.join(rates)}\n")
     print(f"{r.input_tokens} in ({r.cached_tokens} from the cache) / {r.output_tokens} out tokens, ${r.cost:.5f}")
 
 

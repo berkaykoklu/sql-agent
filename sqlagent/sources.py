@@ -2,6 +2,10 @@
 
 A parser reads them from the SQL that ran. The model does not write them, so it cannot invent a source.
 """
+import re
+from collections.abc import Iterable
+from decimal import Decimal
+
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
@@ -64,3 +68,44 @@ def sources(sql: str, db: Database) -> dict | None:
     return {"joins": joins, "filters": filters, "calculations": calculations,
             "tables": [{"name": t, "columns": [{"name": c, "note": cat.column_note(db.catalog, t, c)} for c in columns]}
                        for t, columns in used.items()]}
+
+
+# parts of a hundred, a day, a week or a year, and the size of a unit: these numbers are no assumption about the company
+_UNITS = {Decimal(n) for n in ("0", "0.001", "0.01", "1", "2", "3", "4", "7", "10", "12", "24", "30", "52", "60", "100", "365", "365.25", "365.2425", "366", "1000",
+                               "1440", "3600", "10000", "60000", "86400", "1000000", "3600000", "86400000")}
+
+
+def _is_factor(number: exp.Literal) -> bool:
+    """A number that other values are multiplied with or divided by, also from 1 + 0.2 or from a CASE. A limit in a filter is not one."""
+    node: exp.Expression = number
+    chosen = False  # by a CASE, or it has a name: a later part of the query can multiply with it
+    while parent := node.parent:
+        if isinstance(parent, (exp.Mul, exp.Div)):
+            return True
+        if isinstance(parent, (exp.Case, exp.If)):
+            if node.arg_key == "this":  # the condition
+                return False
+            chosen = True
+        elif isinstance(parent, (exp.Coalesce, exp.Alias, exp.Tuple)):
+            chosen = True
+        elif not isinstance(parent, (exp.Paren, exp.Neg, exp.Cast, exp.Add, exp.Sub, exp.Nullif)):
+            break
+        node = parent
+    return chosen and Decimal(number.name) % 1 != 0
+
+
+def assumed_rates(sql: str, db: Database, said: Iterable[str]) -> list[str]:
+    """The numbers in the calculations of the SQL, such as 1.20 for VAT, that are not in the texts of the user or in the notes.
+    It misses a rate that the model writes as a filter or as a text, and one that is in the texts by chance."""
+    known = set(_UNITS)
+    for text in re.findall(r"\d+(?:[.,]\d+)?", " ".join([*said, *db.notes()])):
+        n = Decimal(text.replace(",", "."))
+        known |= {n, n / 100, 1 + n / 100, 1 - n / 100, 100 + n, 100 - n, 1 + n, 1 - n}  # 20 % is also 0.2, 1.2, 0.8, 120 and 80
+        if 1 < n < 2:
+            known.add(n - 1)
+    try:
+        tree = sqlglot.parse_one(sql, dialect=DIALECTS.get(db.dialect, db.dialect.lower()))
+        numbers = [n for n in tree.find_all(exp.Literal) if not n.is_string and _is_factor(n)]
+    except (SqlglotError, ValueError, ArithmeticError, RecursionError):
+        return []
+    return sorted({n.name for n in numbers if Decimal(n.name) not in known}, key=Decimal)

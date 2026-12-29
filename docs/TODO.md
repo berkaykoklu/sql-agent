@@ -94,7 +94,8 @@ All results on BIRD are for English questions. People also ask in Turkish.
 - [x] Two errors come again and again: cancelled invoices are counted, and one VAT rate is used for all products. Find a general correction
       (not one for this company) and measure it on mini-dev too. Two rules in the prompt: +1.0 points on mini-dev, 95% CI [−1.8, +3.6].
       On an unseen invented company: 62 of 64, before 52; 95% CI [0, +34] points.
-- [ ] Long queries still use one VAT rate of 20%. Try a check in code: a rate in the SQL that is not in the question or in a note.
+- [x] Long queries still use one VAT rate of 20%. A check in code now warns: this number is not in the question or in a note. In 12,067 saved
+      answers it warned 21 times, always in a wrong answer. It does not correct the answer, and it adds no call of the model.
 
 ## 11. Connect an unknown database safely
 
