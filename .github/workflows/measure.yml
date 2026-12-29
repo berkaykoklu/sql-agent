@@ -1,5 +1,5 @@
 name: Measure
-# one paid run, about $0.07; this branch is not for main
+# one paid run, about $0.25; this branch is not for main
 on:
   push:
     branches: [measure-bird-scan]
@@ -25,12 +25,13 @@ jobs:
           curl -sSfL --retry 3 -o data/minidev.zip https://bird-bench.oss-cn-beijing.aliyuncs.com/minidev.zip
           echo "cc48ba16838204e4e214512030cb572eeb5f7bcdd999bae4b9b6ff12ec13b92f  data/minidev.zip" | sha256sum -c
           unzip -q data/minidev.zip 'minidev/MINIDEV/*' -d data/
-      - name: Scan three databases of BIRD
+      - name: The same questions with no notes, the notes of the scanner, and the notes of BIRD
         run: |
-          mkdir -p measure
-          for d in california_schools debit_card_specializing financial; do
-            uv run --locked sqlagent-scan --yes --url sqlite:///data/minidev/MINIDEV/dev_databases/$d/$d.sqlite --out measure/$d.json > measure/$d.sent.txt 2> measure/$d.txt &
-          done; wait; tail -n 2 measure/*.txt
+          D="--dbs california_schools debit_card_specializing financial"
+          for k in nothing scan bird; do
+            C=; [ $k = bird ] || C="--catalogs measure/$k"
+            (for n in 1 2; do uv run --locked python eval/run.py --no-hint --talk $D $C --label $k-$n --out measure/run_$k-$n.jsonl > measure/run_$k-$n.txt 2>&1; done) &
+          done; wait; tail -n 2 measure/run_*.txt
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
       - name: Keep the result
