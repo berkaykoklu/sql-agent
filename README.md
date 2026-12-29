@@ -467,6 +467,14 @@ These rules were tuned on this set. The held-out table above is therefore the ho
     ones (7.4%). It does not tell a wrong answer from a right one.
   - The list stays on the review page of the scanner. There a person of the company reads it one time and writes a rule.
 
+- **A second agent that turns the SQL back into a question.** It sees the SQL and the notes of its columns, never the question. A third
+  call compares the two questions and warns when they differ (`eval/back.py`, `results_back.jsonl`, 364 saved answers, $0.05).
+  - It warned on 45 of 95 wrong answers (47%) and on 76 of 269 right ones (28%). The difference is real: +19 points [+8, +31]. But we
+    set the limits before the run: at most 5% of the right answers. 63% of the warnings are on a right answer, so nobody would read them.
+  - Some warnings are exact: "the query returns the oldest patient, not the youngest". Many are about words, such as "members, not students".
+  - The text of the second agent is better than the verdict. We read 30 of the texts next to their SQL and found no wrong statement, but
+    one was unclear, because the note of the column was wrong.
+
 ### The benchmark has errors too
 
 We reviewed all 189 wrong answers of explorer v2 by hand. The results are in `eval/gold_fixes.json` and the review
