@@ -9,6 +9,7 @@ import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from dataclasses import replace
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -159,6 +160,7 @@ def main() -> None:
     p.add_argument("--talk", action="store_true", help="the prompt of the web page: the agent also says how it read the question")
     p.add_argument("--model", help="model name on an OpenAI-compatible server; needs --base-url")
     p.add_argument("--base-url", help="address of that server, e.g. http://localhost:11434/v1 for Ollama")
+    p.add_argument("--effort", default=LUNA.reasoning_effort, help="how much our default model thinks; use --label too")
     p.add_argument("--db-url", help="run on this database (e.g. PostgreSQL) instead of the BIRD SQLite files")
     p.add_argument("--max-wrong", type=int, metavar="N", help="end with an error if more than N answers are wrong; for CI")
     p.add_argument("--label", help="text added to the condition name in the rows (e.g. pg), so runs can be compared")
@@ -168,7 +170,7 @@ def main() -> None:
     if bool(a.model) != bool(a.base_url):
         p.error("--model and --base-url go together")
     # temperature 0, so that two runs of a local model can be compared
-    model = ModelConfig(a.model, 0, 0, temperature=0, base_url=a.base_url) if a.model else LUNA
+    model = ModelConfig(a.model, 0, 0, temperature=0, base_url=a.base_url) if a.model else replace(LUNA, reasoning_effort=a.effort)
 
     # mini-dev ships items 137 and 138 twice, byte-identical; 498 unique questions
     questions = list({q["question_id"]: q for q in json.loads(Path(a.questions).read_text())}.values())

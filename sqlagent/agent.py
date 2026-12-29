@@ -262,7 +262,7 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
                  "function": {"name": c.function.name, "arguments": c.function.arguments}}
                 for c in msg.tool_calls
             ],
-        })
+        } | ({"output": msg.output} if getattr(msg, "output", None) else {}))  # only sqlagent.model.ResponsesClient has it
         for c in msg.tool_calls:
             args, output = call_tool(db, c.function.name, c.function.arguments)
             result.steps.append({"tool": c.function.name, "args": args, "output": output})
