@@ -1,5 +1,7 @@
+import copy
 import json
 import sqlite3
+import time
 
 import pytest
 from test_agent import NS, FakeClient
@@ -117,6 +119,7 @@ def run(db, tmp_path, monkeypatch, answer):
 
 def test_nothing_is_sent_without_a_yes(db, tmp_path, monkeypatch):
     client = run(db, tmp_path, monkeypatch, "")
+    (tmp_path / "new.open.md").write_text("")
     with pytest.raises(SystemExit, match="nothing was sent"):
         scan.main()
     assert client.calls == [] and not (tmp_path / "new.json").exists()
@@ -124,6 +127,8 @@ def test_nothing_is_sent_without_a_yes(db, tmp_path, monkeypatch):
 
 def test_the_command_writes_a_catalog_and_a_page_to_check(db, tmp_path, monkeypatch):
     run(db, tmp_path, monkeypatch, "y")
+    with pytest.raises(SystemExit, match="Nothing was sent"):
+        scan.main()
     scan.main()
     catalog = json.loads((tmp_path / "new.json").read_text())
     agent_db = Database.sqlite(tmp_path / "unknown.sqlite", catalog)
@@ -214,3 +219,111 @@ def test_a_time_of_the_day_is_open():
 def test_the_format_says_if_a_t_stands_between_the_date_and_the_time():
     assert look("event_date", "TEXT", False, ["2020-03-10T12:00:00", "2019-10-08T12:00:00"] * 5).format == "YYYY-MM-DDTHH:MM:SS"
     assert look("event_date", "TEXT", False, ["2020-03-10 12:00:00"] * 5).format == "YYYY-MM-DD HH:MM:SS"
+
+
+CLUB = {"member": {
+    "member_id": look("member_id", "TEXT", True, ["recABxYz", *(f"rec{i:02}xYz" for i in range(40))]),
+    "size": look("size", "TEXT", False, ["Large", "Medium", "Small", "Tiny"] * 10),
+    "position": look("position", "TEXT", False, ["Vice President", "Member"] * 20),
+    "number": look("number", "TEXT", False, [f"{i:04}" for i in range(40)]),
+    "town": look("town", "TEXT", False, [f"Town {i}" for i in range(40)]),
+    "salary": look("salary", "REAL", False, [5000.5 + i for i in range(40)])},
+    "event": {"event_id": look("event_id", "TEXT", True, ["recABaBc", *(f"rec{i:02}aBc" for i in range(40))])}}
+
+
+def club():
+    return copy.deepcopy(CLUB)
+
+
+def tick(page, *starts):
+    lines = page.splitlines()
+    for start in starts:
+        [i] = [i for i, line in enumerate(lines) if line.startswith(f"- [ ] {start}")]
+        lines[i] = lines[i].replace("[ ]", "[x]", 1)
+    return "\n".join(lines)
+
+
+def opened(found):
+    return {f"{t}.{c}" for t, columns in found.items() for c, f in columns.items() if not f.closed}
+
+
+def test_nothing_opens_without_a_tick():
+    found = club()
+    assert opened(found) == set() and scan.open_ticked(found, scan.decisions(found)) == [] and opened(found) == set()
+
+
+def test_one_box_opens_a_group_and_no_sensitive_column():
+    found = club()
+    page = scan.decisions(found)
+    assert scan.open_ticked(found, tick(page, "**all 2 columns")) == []
+    assert opened(found) == {"member.member_id", "event.event_id"}
+    assert "**all" not in page.split("## One by one")[1]  # names and sensitive columns have no box for all
+
+
+def test_a_person_can_open_single_columns_and_the_model_then_sees_their_codes():
+    found = club()
+    page = scan.decisions(found)
+    assert '`member`.`size`: values: ["Large", "Medium", "Small", "Tiny"]' in page and '`member`.`position`: values: ["Member", "Vice President"]' in page.split("## One by one")[1]
+    assert scan.open_ticked(found, tick(page, "`member`.`size`", "`member`.`town`", "`member`.`salary`")) == []
+    assert opened(found) == {"member.size", "member.town", "member.salary"}
+    assert found["member"]["size"].codes == ["Large", "Medium", "Small", "Tiny"] and not found["member"]["town"].codes
+
+
+def test_a_tick_does_not_open_a_column_that_looks_sensitive_now():
+    page = tick(scan.decisions(club()), "**all 2 columns", "`member`.`town`")
+    found = club()
+    found["event"]["event_id"] = look("event_id", "TEXT", True, [f"ada{i}@mail.example" for i in range(40)])
+    found["member"]["town"] = look("town", "TEXT", False, [f"ada{i}@mail.example" for i in range(40)])
+    assert sorted(scan.open_ticked(found, page)) == ["event.event_id", "member.town"]
+    assert opened(found) == {"member.member_id"}
+
+
+def test_the_name_of_a_column_cannot_write_its_own_box():
+    found = {"t": {"x`: 1\n- [x] `t`.`salary": look("x", "TEXT", False, ["Ada Lovelace", "Bob Hope"]), "salary": look("salary", "REAL", False, [1.5, 2.5])}}
+    page = scan.decisions(found)
+    assert "[x] `t`" not in page and "1 closed columns have a name" in page
+    assert scan.open_ticked(found, page) == [] and opened(found) == set()
+
+
+def test_the_first_run_sends_nothing_and_the_second_run_uses_the_ticks(db, tmp_path, monkeypatch):
+    client = run(db, tmp_path, monkeypatch, "y")
+    page = tmp_path / "new.open.md"
+    with pytest.raises(SystemExit, match="Nothing was sent"):
+        scan.main()
+    assert client.calls == [] and page.stat().st_mode & 0o777 == 0o600
+    page.write_text(tick(page.read_text(), "`clients`.`title`"))
+    scan.main()
+    sent = client.calls[0]["messages"][1]["content"]
+    assert "- title: TEXT" in sent and "Secret Buyer" not in sent and "salary" not in sent
+    assert "title" in json.loads((tmp_path / "new.json").read_text())["tables"]["clients"]["open"]
+
+
+@pytest.mark.parametrize(("name", "key", "values", "kind"), [
+    ("id", True, ["Ada Lovelace", "Grace Hopper"], "one"), ("id", True, ["lovelace", "einstein"], "one"), ("id", True, ["reck1zXtA", "recQWErty"] * 9, "one"),
+    ("id", True, ["reck1zXtA", "rec2WErty", "recABCDEf"], "key"), ("driver_team", False, ["Hasan Usta", "Ali Usta"] * 9, ""), ("lap", False, ["1:38.109", "+5.4"], "digits"),
+    ("x", False, ["12a", "13b", "someone"], "one"), ("place", False, ["Unified School", "High School"] * 9, "one"), ("place", False, ["PO box", "unique"] * 9, "few")])
+def test_the_group_of_a_question(name, key, values, kind):
+    found = look(name, "TEXT", key, values)
+    assert found.closed and found.kind == kind and found.ask is bool(kind)
+
+
+def test_the_same_number_in_several_tables_is_one_question():
+    def key():
+        return look("CDSCode", "TEXT", True, [f"0110017{n:07}" for n in range(50)])
+    found = {"schools": {"CDSCode": key()}, "scores": {"CDSCode": key(), "cds": key()}}
+    page = scan.decisions(found)
+    assert "- [ ] `schools`.`CDSCode`, `scores`.`CDSCode`: " in page and "**all" not in page
+    scan.open_ticked(found, tick(page, "`schools`.`CDSCode`"))
+    assert opened(found) == {"schools.CDSCode", "scores.CDSCode"}
+
+
+def test_a_long_text_does_not_stop_the_scan():
+    start = time.monotonic()
+    assert look("x", "TEXT", False, ["a" * 200_000]).closed and time.monotonic() - start < 2
+    assert scan.sensitive_values(["write to ada@mail.example now"]) == "email addresses"
+
+
+def test_the_page_says_when_it_does_not_show_each_value():
+    found = {"t": {"source": look("source", "TEXT", False, ["dues"] * 30 + ["gift from ada"])}}
+    page = scan.decisions(found)
+    assert '`t`.`source`: 2 different values, the frequent ones: ["dues"]' in page and "ada" not in page

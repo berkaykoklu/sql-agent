@@ -10,3 +10,6 @@ results_pilot.jsonl
 CLAUDE.local.md
 approvals.sqlite*
 demo/shop.sqlite
+# pages of sqlagent-scan: they name closed columns
+*.open.md
+*.review.md
