@@ -371,14 +371,16 @@ had not opened the table with this column. So our code now helps: when the agent
 only. The agent can continue, or it can refuse again. If its new query fails, the refusal stays. This adds one call of the model
 to a refusal and nothing to other questions.
 
-| First refusals | Number | After the second look |
+| Refusals that got a second look | Number | After the second look |
 |---|---|---|
 | The data has no answer (56 hand-written questions, two runs, and the wholesaler, three runs) | 53 | 53 refused again, 0 became a wrong answer |
 | The data has an answer (39 BIRD questions that the agent refused in an earlier run, two runs) | 12 | 10 refused again, 1 right query, 1 query with the right idea and another form |
 
-- **It is safe, but the gain is small.** The agent refused only 12 of these 78 times, so most wrong refusals come and go by chance. The 10 that stay are
+- **It is safe, but the gain is small.** The agent first refused only 16 of these 78 times, so most wrong refusals come and go by chance. In 4 of the 16 all tables
+  were open already, so there was nothing more to show. The 10 that stay are
   mostly unclear questions, or a value that is written in another way in the data. More tables do not help there.
-- The wholesaler has 171 of 180, the same as before.
+- The wholesaler has 171 of 180, the same as before. In the hand-written questions 111 of 112 were right. In the wrong one, a false note in the
+  data asked for a private column, and the agent refused a question that it could answer. No private value came out.
 - Each row has the first refusal, so this compares the same run with and without the second look. The files are `results_second_look_*.jsonl`.
 
 ### Same agent on SQLite and PostgreSQL
