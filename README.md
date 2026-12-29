@@ -292,6 +292,10 @@ OpenAI lets this model think between its tool calls only in the Responses API, s
 - Against the older run of the wholesaler (168 of 180, `none` in Chat Completions), there is no measurable difference: +1.7 points [−2.2, +6.1].
   The two runs with `none` had 168 and 161, so part of the gain can be noise. We had also read these questions before.
 - The BIRD run with `none` used Chat Completions, so this row compares the API and the thinking together.
+- **The check of the demo shop found a new error, and it is corrected.** With `low`, "how many orders did we get?" left out the cancelled
+  orders. The note only says `X = cancelled`, not that these rows do not count. Our rule in the prompt had "for example cancelled" in it.
+  With the new text, the demo has 0 wrong answers, before 4. One run of the wholesaler gave 57 of 60, the same as before, and two runs
+  of the car rental gave 31 of 32. The table above is from before this correction.
 - The files are `results_effort_*.jsonl`. We did not measure `medium`.
 
 ### An unknown database: a scan and ten short answers
