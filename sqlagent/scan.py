@@ -27,6 +27,7 @@ ROWS = 10_000  # read of each table
 MAX_CODES = 20  # different values of a code column
 MIN_REPEAT = 5  # a value in fewer rows can point to one person or one deal
 MAX_CODE = 30  # characters
+MAX_ALIKE = 6  # columns in a group; more is a pattern, such as player_1 to player_11
 MAX_NOTE = 280  # the agent sees 300 characters of a line
 MAX_OUTPUT_TOKENS = 16_000
 
@@ -61,6 +62,8 @@ _VALUES = {
     "long numbers, such as an identity or a card": re.compile(r"\d(?:[ -]?\d){10,18}"),
 }
 _RATES = {"rate", "percent", "percentage", "pct", "ratio", "oran", "orani", "yuzde", "discount", "iskonto", "indirim"}
+# the table says which one it is: nobody mixes up the name of a product and the name of a city
+_CLEAR = {"id", "name", "ad", "adi", "isim", "url", "is", "has", "no"}
 _DATES = {"YYYY-MM-DD": r"\d{4}-\d\d-\d\d", "YYYY-MM-DD HH:MM:SS": r"\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?(\.\d+)?",
           "YYYY-MM-DDTHH:MM:SS": r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?(\.\d+)?", "YYYYMM": r"(19|20)\d\d(0[1-9]|1[0-2])",
           "YYYY-MM": r"\d{4}-\d\d", "DD.MM.YYYY": r"\d\d\.\d\d\.\d{4}", "YYYYMMDD": r"(19|20)\d\d(0[1-9]|1[0-2])[0-3]\d",
@@ -231,6 +234,32 @@ def facts(db: Database) -> dict[str, dict[str, Column]]:
                 values[t, c] = [r[i] for r in rows]
     _copies(values, out)
     return out
+
+
+def _kind(c: Column) -> str:
+    type_ = c.type.upper()
+    if "DATE" in type_ or "TIMESTAMP" in type_ or c.format and not c.format.startswith("HH"):
+        return "date"
+    return "number" if any(t in type_ for t in ("INT", "REAL", "NUM", "DEC", "FLOAT", "DOUBLE", "MONEY")) else "text"
+
+
+def alike(found: dict[str, dict[str, Column]]) -> list[list[str]]:
+    """Groups of open columns that one word of a user can mean: which date, which price, the status of what?"""
+    in_table: dict[tuple[str, str, str], list[str]] = {}  # dates of one table, and its columns with the same first or last word
+    in_all: dict[tuple[str, tuple[str, ...]], list[str]] = {}  # one name in several tables
+    for t, columns in found.items():
+        for c, f in columns.items():
+            if f.closed or f.key:
+                continue
+            name, kind, full = [_plain(w) for w in words(c) if len(w) > 1 and not w.isdigit()], _kind(f), f"{t}.{c}"
+            if kind == "date":
+                in_table.setdefault((t, kind, ""), []).append(full)
+            elif name and not _CLEAR & set(name):
+                in_all.setdefault((kind, tuple(name)), []).append(full)
+                for word in dict.fromkeys((name[0], name[-1])):
+                    in_table.setdefault((t, kind, word), []).append(full)
+    groups = [g for g in [*in_table.values(), *in_all.values()] if 2 <= len(g) <= MAX_ALIKE]
+    return [g for i, g in enumerate(groups) if not any(set(g) < set(other) or g == other and j < i for j, other in enumerate(groups))]
 
 
 def message(db: Database, found: dict[str, dict[str, Column]]) -> str:
@@ -407,6 +436,8 @@ def review(found: dict[str, dict[str, Column]], guesses: list[str], questions: l
              ("Open now", "The agent can read these columns, and their values can go to the model provider. Close each one that must stay secret.",
               [f"`{t}`: {', '.join(c for c, f in columns.items() if not f.closed)}" for t, columns in found.items()
                if not all(f.closed for f in columns.values())]),
+             ("Columns that are easy to mix up", "If people say only one word, such as date or price, which column do they mean? Write it in `rules` of the catalog.",
+              [" or ".join(f"`{c}`" for c in group) for group in alike(found)]),
              ("Questions for the company", "Write each answer as one short sentence in `rules` of the catalog. The agent reads them before each question.", questions)]
     text = ["# Review of the new catalog", "", "This page names closed columns. Do not send it to a model."]
     for title, help_, lines in parts:

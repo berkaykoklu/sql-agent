@@ -731,12 +731,16 @@ uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db
    showed for a column that you opened. It has no rows and no name of a closed column.
 4. The model writes the notes, says which notes are a guess, and asks 10 questions at most. It cannot open a column.
    The agent does not see a guess until you copy it to the catalog.
-5. Read `catalog.review.md`. Correct the guesses, and write your answers in `rules`:
+5. Read `catalog.review.md`. Correct the guesses, and write your answers in `rules`. The page also shows open columns that are easy to
+   mix up, such as the date of an invoice and its due date. Our own code finds them. The agent does not see this list, so write a rule:
 
 ```json
 {"rules": ["Sales are without tax and minus returns."], "tables": {}}
 ```
 
+- The list of columns that are easy to mix up is short, but not complete. We compared it with the wrong answers of the agent on mini-dev. In 39
+  of them, the SQL used other columns than the correct query. The list has such a pair in 8 of the 39. It holds 0.8% of all pairs of columns.
+  It compares names only, so it does not find `spent` and `cost`. We tuned it on the same questions.
 - The scan of 8 tables cost $0.02. After it, the model that answers the questions is the same small one.
 - The code cannot know every secret. `x7` can hold a salary, a short first name can look like a code, and the name of a table or a column
   can be a secret itself. So read the text before you agree.
