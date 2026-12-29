@@ -1,0 +1,37 @@
+name: Measure
+# one paid run, at most $0.06; this branch is not for main
+on:
+  push:
+    branches: [measure-effort]
+permissions:
+  contents: write # it adds the result file to this branch; that commit starts no new run
+concurrency: measure
+jobs:
+  measure:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    environment: new # it holds the secret OPENAI_KEY
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install
+        run: uv sync --locked
+      - name: The price of low reasoning, 10 questions
+        run: |
+          mkdir -p measure
+          PYTHONPATH=. uv run --locked python eval/firma/run.py --effort low --first 10 --max-usd 0.04 --out measure/price_low.jsonl > measure/price_low.txt
+          cat measure/price_low.txt
+          PYTHONPATH=. uv run --locked python eval/firma/run.py --effort none --first 10 --max-usd 0.02 --out measure/price_none.jsonl > measure/price_none.txt
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
+      - name: Keep the result
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add measure
+          git commit -m "Result of the measurement"
+          git push
