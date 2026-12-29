@@ -3,7 +3,8 @@
  "tables": {name: {"description": str, "columns": {col: str}, "open": [col], "private": [col], "values": [col]}}}.
 
 With one "open" list, every column and table that no list names is closed. {"open": "all"} opens everything but the private columns.
-With {"rows": "hidden"}, the model gets no value of a row. A "values" list names the columns, such as codes, that are an exception."""
+The model gets no value of a row, unless the catalog says {"rows": "visible"}. With {"rows": "hidden"}, a "values" list names the
+columns, such as codes, that are an exception."""
 import csv
 import io
 import json
@@ -86,12 +87,13 @@ def shown_values(catalog: Catalog | None) -> dict[tuple[str, str], list | None] 
     """The only columns with values that the model may see, each with the agreed values, or None for all its values.
     The result is None if the model may see all rows."""
     columns = _listed(catalog, "values")
-    if "rows" not in (catalog or {}):
+    rows = (catalog or {}).get("rows", "visible")  # chosen() hides them for each database that is not a public benchmark
+    if rows not in ("hidden", "visible"):
+        raise ValueError('"rows" in the catalog can be only "hidden" or "visible"')
+    if rows == "visible":
         if columns:
             raise ValueError('"values" needs "rows": "hidden"; without it, the model sees all rows')
         return None
-    if (catalog or {})["rows"] != "hidden":
-        raise ValueError('"rows" in the catalog can be only "hidden"')
     out: dict[tuple[str, str], list | None] = {}
     for t, entry in (catalog or {}).get("tables", {}).items():
         values = entry.get("values", [])
@@ -100,11 +102,11 @@ def shown_values(catalog: Catalog | None) -> dict[tuple[str, str], list | None] 
 
 
 def chosen(catalog: Catalog | None) -> Catalog:
-    """Refuse a catalog without a choice, so that nobody opens a whole database by accident."""
+    """Refuse a catalog without a choice, so that nobody opens a whole database by accident. The rows are hidden if it does not say more."""
     if catalog is None or (open_columns(catalog) is None and "open" not in catalog):
-        raise ValueError('nothing is open: the model provider gets values of the open columns. Name them in the catalog, for example '
+        raise ValueError('nothing is open: the model can use only the open columns. Name them in the catalog, for example '
                          '{"tables": {"orders": {"open": ["order_date", "status"]}}}. To open everything, write {"open": "all"}')
-    return catalog
+    return {"rows": "hidden"} | catalog
 
 
 def from_bird_csv(folder: Path | str) -> Catalog:

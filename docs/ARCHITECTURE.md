@@ -75,7 +75,7 @@ sequenceDiagram
 |---|---|
 | `describe_table(table)` | Columns, types, keys and the meaning of each column |
 | `column_values(table, column, search)` | How a value is written, for example `'east Bohemia'`. If nothing matches, the values that are almost the same |
-| `run_sql(query)` | The first 20 rows, or the error |
+| `run_sql(query)` | The number of rows (0, 1, more) and the columns, or the error. With `"rows": "visible"`: the first 20 rows |
 
 - An error is not the end. The model gets it as text and tries again.
 - After 15 tool calls, the model gets one last turn without tools. One turn can hold many calls, so the number can be a
@@ -123,7 +123,7 @@ We assume that the model can write any query. The cause can be a mistake, or an 
 - On PostgreSQL, a table list only focuses the agent. It does not protect data. Give each role its own login.
 - The program refuses a login with superuser rights.
 - The program refuses other databases, because it has no read-only guard for them.
-- The program reads at most 10,000 rows of one agent query. The model sees 20 of them.
+- The program reads at most 10,000 rows of one agent query. The model sees 20 of them, and none when the rows are hidden (the default for your own database).
 
 [`SECURITY.md`](SECURITY.md) has each attack, its test and the known limits.
 

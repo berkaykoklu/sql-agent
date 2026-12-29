@@ -39,7 +39,7 @@ def main() -> None:
     print(f"=== final{' (step cap hit)' if r.exhausted else ''}")
     for line in r.reading:
         print(line)
-    print(f"The data that you can see has no answer. {r.no_answer}\n" if r.no_answer else f"{r.sql}\n{db.run(r.sql)}\n")
+    print(f"The data that you can see has no answer. {r.no_answer}\n" if r.no_answer else f"{r.sql}\n{db.show(r.sql)}\n")
     if rates := assumed_rates(r.sql, db, [a.question, a.evidence]):
         print(f"Check this: the SQL has a number that is not in your question or in the notes: {', '.join(rates)}\n")
     if more := ties(r.sql, db):

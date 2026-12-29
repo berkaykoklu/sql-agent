@@ -163,6 +163,17 @@ def _line(row: tuple) -> str:
     return _clip(repr(tuple(_plain(v) for v in row)))
 
 
+def _listing(rows: list[tuple], total: int) -> str:
+    if not rows:
+        return "(0 rows)"
+    text = "\n".join(_line(r) for r in rows)
+    if total > MAX_LOADED:
+        text += f"\n... (more than {MAX_LOADED:,} rows)"
+    elif total > MAX_ROWS:
+        text += f"\n... ({total} rows total)"
+    return text
+
+
 def _read(source, limit: int | None, keep: int | None) -> tuple[list[tuple], int]:
     """Read at most `limit` rows. Hold the first `keep` of them, and only count the others."""
     rows = islice(source, limit)
@@ -425,16 +436,15 @@ class Database:
             columns, rows, total = self._query(sql, MAX_LOADED + 1, MAX_ROWS)
         except QueryError as e:
             return f"ERROR: {e if self._shown_values is None else self._error_without_values(sql)}"
-        if self._shown_values is not None:
-            return _shape(columns, rows, total)
-        if not rows:
-            return "(0 rows)"
-        text = "\n".join(_line(r) for r in rows)
-        if total > MAX_LOADED:
-            text += f"\n... (more than {MAX_LOADED:,} rows)"
-        elif total > MAX_ROWS:
-            text += f"\n... ({total} rows total)"
-        return text
+        return _listing(rows, total) if self._shown_values is None else _shape(columns, rows, total)
+
+    def show(self, sql: str) -> str:
+        """The result for the person, who can also see hidden rows. Never send it to a model."""
+        try:
+            _, rows, total = self._query(sql, MAX_LOADED + 1, MAX_ROWS)
+        except QueryError as e:
+            return f"ERROR: {e}"
+        return _listing(rows, total)
 
     @property
     def rows_hidden(self) -> bool:

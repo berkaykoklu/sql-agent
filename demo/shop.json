@@ -1,4 +1,4 @@
-{"tables": {
+{"rows": "visible", "tables": {
   "customers": {
     "description": "one row per customer: city, segment and sign-up date",
     "columns": {"segment": "values: consumer, business", "signup_date": "YYYY-MM-DD"},

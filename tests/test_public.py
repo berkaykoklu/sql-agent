@@ -130,7 +130,16 @@ def test_the_daily_limit_stops_before_the_next_model_call(serve, config, monkeyp
     assert events(ask(restarted, SUPPORT, "stock").text)[0][0] == "final"
 
 
-def test_the_daily_limit_also_stops_the_sentence(serve, config):
+def test_the_model_gets_no_row_unless_the_catalog_opens_them(load):
+    query = "SELECT name FROM items WHERE id = 1"
+    client = FakeClient([reply(tool_calls=[call("run_sql", {"query": query})]), reply(f"<sql>{query}</sql>"), reply("Which item is first?")])
+    got = dict(events(ask(TestClient(create_app(lambda: client, load())), SUPPORT, "stock").text))
+    assert got["final"]["rows"] == [["apple"]] and not got["final"]["sentence"]
+    assert "the values are hidden" in str(client.seen) and "apple" not in str(client.seen)
+
+
+def test_the_daily_limit_also_stops_the_sentence(serve, config, tmp_path):
+    (tmp_path / "stock.json").write_text(json.dumps({"rows": "visible", "tables": {"items": {"open": ["id", "name"]}}}))
     config["roles"]["support"]["usd_per_day"] = 0.00001  # the answer costs $0.000015
     got = dict(events(ask(serve([ANSWER, reply("A sentence.")]), SUPPORT, "stock").text))
     assert got["final"]["rows"] and got["sentence"] == {"text": "", "cost": 0.0}

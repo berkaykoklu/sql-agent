@@ -10,6 +10,7 @@ from sqlagent import catalog as cat
 from sqlagent import cli
 from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError
+from sqlagent.model import ModelConfig
 
 SECRETS = ["SECRET-NOTE", "SECRET-CASE", "7654321"]
 OPEN = {"tables": {"items": {"open": ["id", "Name"]}, "regions": {"open": ["name"]}}}
@@ -169,7 +170,12 @@ def test_a_database_opens_only_after_a_person_chose_what_to_open():
             cat.chosen(catalog)
     choices: list = [OPEN, {"open": "all"}, {"open": "all", "tables": {"items": {"private": ["note"]}}}]
     for catalog in choices:
-        assert cat.chosen(catalog) is catalog
+        assert cat.chosen(catalog) == catalog | {"rows": "hidden"}
+
+
+def test_the_rows_are_hidden_unless_a_person_opens_them():
+    assert cat.shown_values(cat.chosen(OPEN)) == {} and "rows" not in OPEN
+    assert cat.shown_values(cat.chosen(OPEN | {"rows": "visible"})) is None
 
 
 def test_a_table_that_is_two_times_in_the_file_is_refused(tmp_path):
@@ -196,3 +202,15 @@ def test_the_command_line_refuses_a_database_without_a_choice(shop, tmp_path, mo
         monkeypatch.setattr(sys, "argv", ["ask", "--url", f"sqlite:///{shop}", *extra, "How many?"])
         with pytest.raises(SystemExit, match="nothing is open"):
             cli.main()
+
+
+def test_with_hidden_rows_only_the_person_sees_the_result(shop, tmp_path, monkeypatch, capsys):
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(OPEN))
+    query = "SELECT name FROM items WHERE id = 1"
+    client = FakeClient([reply(tool_calls=[call("run_sql", {"query": query})]), reply(f"<sql>{query}</sql>")])
+    monkeypatch.setattr(ModelConfig, "client", lambda self: client)
+    monkeypatch.setattr(sys, "argv", ["ask", "--url", f"sqlite:///{shop}", "--catalog", str(path), "Which item is first?"])
+    cli.main()
+    assert f"=== final\n{query}\n('apple',)\n" in capsys.readouterr().out
+    assert "1 row, the values are hidden" in str(client.calls) and "apple" not in str(client.calls)
