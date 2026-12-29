@@ -1,0 +1,30 @@
+<database dialect="SQLite">
+table customers (32461 rows)
+- CustomerID: INTEGER; key
+- Segment: TEXT; values: 'KAM', 'LAM', 'SME'
+- Currency: TEXT; values: 'CZK', 'EUR'
+table gasstations (5716 rows)
+- GasStationID: INTEGER; key
+- ChainID: INTEGER; 233 different values
+- Country: TEXT; values: 'CZE', 'SVK'
+- Segment: TEXT; values: 'Discount', 'Noname', 'Other', 'Premium', 'Value for money'
+table products (591 rows)
+- ProductID: INTEGER; key
+- (1 closed columns)
+table transactions_1k (1000 rows)
+- TransactionID: INTEGER; key
+- Date: DATE; format YYYY-MM-DD; 4 different values
+- Time: TEXT; format HH:MM:SS; 599 different values
+- CustomerID: INTEGER; 517 different values
+- GasStationID: INTEGER; 437 different values
+- ProductID: INTEGER; 28 different values
+- Amount: INTEGER; 83 different values
+- Price: REAL; 930 different values
+- (1 closed columns)
+table yearmonth (383282 rows)
+- CustomerID: INTEGER; key
+- Date: TEXT; key; format YYYYMM
+- Consumption: REAL; 9870 different values
+joins:
+- yearmonth.CustomerID → customers.CustomerID
+</database>

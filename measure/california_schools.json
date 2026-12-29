@@ -1,0 +1,149 @@
+{
+ "rules": [],
+ "rows": "hidden",
+ "tables": {
+  "frpm": {
+   "description": "One row reports enrollment and meal eligibility for a school.",
+   "columns": {
+    "District Code": "Stored as an integer and shared by multiple rows; it is not a school-level key.",
+    "Charter Funding Type": "Reported categories are Directly funded and Locally funded; 88% of rows have no value.",
+    "Percent (%) Eligible Free (K-12)": "a part of 1, such as 0.2. Stored as a fraction: 0.2 represents 20%.",
+    "Percent (%) Eligible FRPM (K-12)": "a part of 1, such as 0.2. Stored as a fraction: 0.2 represents 20%.",
+    "Percent (%) Eligible Free (Ages 5-17)": "a part of 1, such as 0.2. Stored as a fraction: 0.2 represents 20%.",
+    "Percent (%) Eligible FRPM (Ages 5-17)": "a part of 1, such as 0.2. Stored as a fraction: 0.2 represents 20%."
+   },
+   "open": [
+    "District Code",
+    "Charter School (Y/N)",
+    "Charter Funding Type",
+    "IRC",
+    "Enrollment (K-12)",
+    "Free Meal Count (K-12)",
+    "Percent (%) Eligible Free (K-12)",
+    "FRPM Count (K-12)",
+    "Percent (%) Eligible FRPM (K-12)",
+    "Enrollment (Ages 5-17)",
+    "Free Meal Count (Ages 5-17)",
+    "Percent (%) Eligible Free (Ages 5-17)",
+    "FRPM Count (Ages 5-17)",
+    "Percent (%) Eligible FRPM (Ages 5-17)",
+    "2013-14 CALPADS Fall 1 Certification Status"
+   ],
+   "values": {
+    "Charter School (Y/N)": [
+     0,
+     1
+    ],
+    "Charter Funding Type": [
+     "Directly funded",
+     "Locally funded"
+    ],
+    "IRC": [
+     0,
+     1
+    ],
+    "2013-14 CALPADS Fall 1 Certification Status": [
+     1
+    ]
+   }
+  },
+  "satscores": {
+   "description": "One row reports aggregate SAT results for a school or district.",
+   "columns": {},
+   "open": [
+    "rtype",
+    "enroll12",
+    "NumTstTakr",
+    "AvgScrRead",
+    "AvgScrMath",
+    "AvgScrWrite",
+    "NumGE1500"
+   ],
+   "values": {
+    "rtype": [
+     "D",
+     "S"
+    ]
+   }
+  },
+  "schools": {
+   "description": "One row is a school directory record.",
+   "columns": {
+    "OpenDate": "Dates are in YYYY-MM-DD format.",
+    "FundingType": "Not in CS funding model is an explicit value, distinct from an empty value.",
+    "LastUpdate": "Dates are in YYYY-MM-DD format."
+   },
+   "open": [
+    "StatusType",
+    "OpenDate",
+    "ClosedDate",
+    "Charter",
+    "FundingType",
+    "DOC",
+    "SOC",
+    "Virtual",
+    "Magnet",
+    "Latitude",
+    "Longitude",
+    "LastUpdate"
+   ],
+   "values": {
+    "StatusType": [
+     "Active",
+     "Closed",
+     "Merged",
+     "Pending"
+    ],
+    "Charter": [
+     0,
+     1
+    ],
+    "FundingType": [
+     "Directly funded",
+     "Locally funded",
+     "Not in CS funding model"
+    ],
+    "DOC": [
+     "00",
+     "02",
+     "31",
+     "34",
+     "52",
+     "54",
+     "56",
+     "58",
+     "98",
+     "99"
+    ],
+    "SOC": [
+     "08",
+     "09",
+     "10",
+     "11",
+     "13",
+     "14",
+     "60",
+     "61",
+     "62",
+     "63",
+     "64",
+     "65",
+     "66",
+     "68",
+     "69",
+     "70",
+     "98"
+    ],
+    "Virtual": [
+     "F",
+     "N",
+     "P"
+    ],
+    "Magnet": [
+     0,
+     1
+    ]
+   }
+  }
+ }
+}

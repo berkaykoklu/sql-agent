@@ -1,0 +1,43 @@
+<database dialect="SQLite">
+table frpm (9986 rows)
+- District Code: INTEGER; 1012 different values
+- Charter School (Y/N): INTEGER; values: 0, 1
+- Charter Funding Type: TEXT; 88% empty; values: 'Directly funded', 'Locally funded'
+- IRC: INTEGER; values: 0, 1
+- Enrollment (K-12): REAL; 1882 different values
+- Free Meal Count (K-12): REAL; 1% empty; 1216 different values
+- Percent (%) Eligible Free (K-12): REAL; 1% empty; a part of 1, such as 0.2; 8658 different values
+- FRPM Count (K-12): REAL; 1% empty; 1361 different values
+- Percent (%) Eligible FRPM (K-12): REAL; 1% empty; a part of 1, such as 0.2; 8623 different values
+- Enrollment (Ages 5-17): REAL; 1845 different values
+- Free Meal Count (Ages 5-17): REAL; 1% empty; 1205 different values
+- Percent (%) Eligible Free (Ages 5-17): REAL; 1% empty; a part of 1, such as 0.2; 8552 different values
+- FRPM Count (Ages 5-17): REAL; 1% empty; 1330 different values
+- Percent (%) Eligible FRPM (Ages 5-17): REAL; 1% empty; a part of 1, such as 0.2; 8557 different values
+- 2013-14 CALPADS Fall 1 Certification Status: INTEGER; values: 1
+- (14 closed columns)
+table satscores (2269 rows)
+- rtype: TEXT; values: 'D', 'S'
+- enroll12: INTEGER; 835 different values
+- NumTstTakr: INTEGER; 547 different values
+- AvgScrRead: INTEGER; 26% empty; 269 different values
+- AvgScrMath: INTEGER; 26% empty; 295 different values
+- AvgScrWrite: INTEGER; 26% empty; 267 different values
+- NumGE1500: INTEGER; 26% empty; 368 different values
+- (4 closed columns)
+table schools (17686 rows)
+- StatusType: TEXT; values: 'Active', 'Closed', 'Merged', 'Pending'
+- OpenDate: DATE; 7% empty; format YYYY-MM-DD; 993 different values
+- ClosedDate: DATE; 67% empty; format YYYY-MM-DD; 543 different values
+- Charter: INTEGER; 7% empty; values: 0, 1
+- FundingType: TEXT; 91% empty; values: 'Directly funded', 'Locally funded', 'Not in CS funding model'
+- DOC: TEXT; values: '00', '02', '31', '34', '52', '54', '56', '58', '98', '99'
+- SOC: TEXT; 7% empty; values: '08', '09', '10', '11', '13', '14', '60', '61', '62', '63', '64', '65', '66', '68', '69', '70', '98'
+- Virtual: TEXT; 39% empty; values: 'F', 'N', 'P'
+- Magnet: INTEGER; 40% empty; values: 0, 1
+- Latitude: REAL; 28% empty; 6440 different values
+- Longitude: REAL; 28% empty; 6364 different values
+- LastUpdate: DATE; format YYYY-MM-DD; 555 different values
+- (37 closed columns)
+joins:
+</database>

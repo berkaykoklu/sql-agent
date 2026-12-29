@@ -1,0 +1,2 @@
+
+wrote measure/financial.json and measure/financial.review.md, $0.0210

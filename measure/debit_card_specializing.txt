@@ -1,0 +1,2 @@
+
+wrote measure/debit_card_specializing.json and measure/debit_card_specializing.review.md, $0.0108

@@ -1,0 +1,94 @@
+{
+ "rules": [],
+ "rows": "hidden",
+ "tables": {
+  "customers": {
+   "description": "One row per customer.",
+   "columns": {
+    "Segment": "Observed customer segment codes are KAM, LAM, and SME.",
+    "Currency": "CZK is the Czech koruna; EUR is the euro."
+   },
+   "open": [
+    "CustomerID",
+    "Segment",
+    "Currency"
+   ],
+   "values": {
+    "Segment": [
+     "KAM",
+     "LAM",
+     "SME"
+    ],
+    "Currency": [
+     "CZK",
+     "EUR"
+    ]
+   }
+  },
+  "gasstations": {
+   "description": "One row per gas station.",
+   "columns": {
+    "Country": "CZE means Czechia; SVK means Slovakia.",
+    "Segment": "Station categories are Discount, Noname, Other, Premium, and Value for money; these are distinct from customer segment codes."
+   },
+   "open": [
+    "GasStationID",
+    "ChainID",
+    "Country",
+    "Segment"
+   ],
+   "values": {
+    "Country": [
+     "CZE",
+     "SVK"
+    ],
+    "Segment": [
+     "Discount",
+     "Noname",
+     "Other",
+     "Premium",
+     "Value for money"
+    ]
+   }
+  },
+  "products": {
+   "description": "One row per product.",
+   "columns": {},
+   "open": [
+    "ProductID"
+   ],
+   "values": {}
+  },
+  "transactions_1k": {
+   "description": "One row per recorded transaction.",
+   "columns": {
+    "Date": "Stored in YYYY-MM-DD format; the table contains only four distinct dates.",
+    "Time": "Stored as HH:MM:SS text with no time-zone offset in the value."
+   },
+   "open": [
+    "TransactionID",
+    "Date",
+    "Time",
+    "CustomerID",
+    "GasStationID",
+    "ProductID",
+    "Amount",
+    "Price"
+   ],
+   "values": {}
+  },
+  "yearmonth": {
+   "description": "One row per customer and calendar month.",
+   "columns": {
+    "CustomerID": "Joins to customers.CustomerID and forms the row key together with Date.",
+    "Date": "Month key stored as YYYYMM text, not a daily date."
+   },
+   "open": [
+    "CustomerID",
+    "Date",
+    "Consumption"
+   ],
+   "values": {}
+  }
+ }
+}

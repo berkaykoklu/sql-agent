@@ -1,0 +1,185 @@
+{
+ "rules": [],
+ "rows": "hidden",
+ "tables": {
+  "account": {
+   "description": "One row represents a bank account.",
+   "columns": {
+    "district_id": "Joins to district for the account; client.district_id is a separate join for the client."
+   },
+   "open": [
+    "account_id",
+    "district_id",
+    "frequency",
+    "date"
+   ],
+   "values": {
+    "frequency": [
+     "POPLATEK MESICNE",
+     "POPLATEK PO OBRATU",
+     "POPLATEK TYDNE"
+    ]
+   }
+  },
+  "card": {
+   "description": "One row represents a bank card.",
+   "columns": {
+    "disp_id": "Joins to disp, which links the card to both a client and an account.",
+    "issued": "Date format: YYYY-MM-DD."
+   },
+   "open": [
+    "card_id",
+    "disp_id",
+    "type",
+    "issued"
+   ],
+   "values": {
+    "type": [
+     "classic",
+     "gold",
+     "junior"
+    ]
+   }
+  },
+  "client": {
+   "description": "One row represents a bank client.",
+   "columns": {
+    "district_id": "Joins to district for the client, independently of the district linked to an account."
+   },
+   "open": [
+    "client_id",
+    "district_id"
+   ],
+   "values": {}
+  },
+  "disp": {
+   "description": "One row represents a client's relationship to a bank account.",
+   "columns": {},
+   "open": [
+    "disp_id",
+    "client_id",
+    "account_id",
+    "type"
+   ],
+   "values": {
+    "type": [
+     "DISPONENT",
+     "OWNER"
+    ]
+   }
+  },
+  "district": {
+   "description": "One row represents a district.",
+   "columns": {},
+   "open": [
+    "district_id",
+    "A8",
+    "A9",
+    "A10",
+    "A11",
+    "A12",
+    "A13",
+    "A14",
+    "A15",
+    "A16"
+   ],
+   "values": {
+    "A8": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  "loan": {
+   "description": "One row represents a loan linked to a bank account.",
+   "columns": {},
+   "open": [
+    "loan_id",
+    "account_id",
+    "date",
+    "amount",
+    "duration",
+    "payments",
+    "status"
+   ],
+   "values": {
+    "status": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ]
+   }
+  },
+  "order": {
+   "description": "One row represents a standing payment instruction for a bank account.",
+   "columns": {
+    "bank_to": "Destination bank code; the same two-letter code set appears in trans.bank.",
+    "account_to": "Destination account number; no join to account.account_id is supplied."
+   },
+   "open": [
+    "order_id",
+    "account_id",
+    "bank_to",
+    "account_to",
+    "amount"
+   ],
+   "values": {
+    "bank_to": [
+     "AB",
+     "CD",
+     "EF",
+     "GH",
+     "IJ",
+     "KL",
+     "MN",
+     "OP",
+     "QR",
+     "ST",
+     "UV",
+     "WX",
+     "YZ"
+    ]
+   }
+  },
+  "trans": {
+   "description": "One row represents a transaction on a bank account.",
+   "columns": {
+    "date": "Date format: YYYY-MM-DD; no time of day is shown."
+   },
+   "open": [
+    "trans_id",
+    "account_id",
+    "date",
+    "type",
+    "amount",
+    "balance",
+    "bank",
+    "account"
+   ],
+   "values": {
+    "type": [
+     "PRIJEM",
+     "VYBER",
+     "VYDAJ"
+    ],
+    "bank": [
+     "AB",
+     "CD",
+     "EF",
+     "GH",
+     "IJ",
+     "KL",
+     "MN",
+     "OP",
+     "QR",
+     "ST",
+     "UV",
+     "WX",
+     "YZ"
+    ]
+   }
+  }
+ }
+}

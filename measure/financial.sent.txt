@@ -1,0 +1,67 @@
+<database dialect="SQLite">
+table account (4500 rows)
+- account_id: INTEGER; key
+- district_id: INTEGER; key
+- frequency: TEXT; values: 'POPLATEK MESICNE', 'POPLATEK PO OBRATU', 'POPLATEK TYDNE'
+- date: DATE; format YYYY-MM-DD; 1535 different values
+table card (892 rows)
+- card_id: INTEGER; key
+- disp_id: INTEGER; key
+- type: TEXT; values: 'classic', 'gold', 'junior'
+- issued: DATE; format YYYY-MM-DD; 607 different values
+table client (5369 rows)
+- client_id: INTEGER; key
+- district_id: INTEGER; key
+- (2 closed columns)
+table disp (5369 rows)
+- disp_id: INTEGER; key
+- client_id: INTEGER; key
+- account_id: INTEGER; key
+- type: TEXT; values: 'DISPONENT', 'OWNER'
+table district (77 rows)
+- district_id: INTEGER; key
+- A8: INTEGER; values: 1, 2, 3
+- A9: INTEGER; 11 different values
+- A10: REAL; 70 different values
+- A11: INTEGER; 76 different values
+- A12: REAL; 1% empty; 41 different values
+- A13: REAL; 73 different values
+- A14: INTEGER; 44 different values
+- A15: INTEGER; 1% empty; 75 different values
+- A16: INTEGER; 76 different values
+- (6 closed columns)
+table loan (682 rows)
+- loan_id: INTEGER; key
+- account_id: INTEGER; key
+- date: DATE; format YYYY-MM-DD; 559 different values
+- amount: INTEGER; 645 different values
+- duration: INTEGER; 5 different values
+- payments: REAL; 577 different values
+- status: TEXT; values: 'A', 'B', 'C', 'D'
+table order (6471 rows)
+- order_id: INTEGER; key
+- account_id: INTEGER; key
+- bank_to: TEXT; values: 'AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR', 'ST', 'UV', 'WX', 'YZ'
+- account_to: INTEGER; 6446 different values
+- amount: REAL; 4412 different values
+- (1 closed columns)
+table trans (1056320 rows)
+- trans_id: INTEGER; key
+- account_id: INTEGER; key
+- date: DATE; format YYYY-MM-DD; 1762 different values
+- type: TEXT; values: 'PRIJEM', 'VYBER', 'VYDAJ'
+- amount: INTEGER; 1179 different values
+- balance: INTEGER; 9218 different values
+- bank: TEXT; 67% empty; values: 'AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR', 'ST', 'UV', 'WX', 'YZ'
+- account: INTEGER; 65% empty; 94 different values
+- (2 closed columns)
+joins:
+- account.district_id → district.district_id
+- card.disp_id → disp.disp_id
+- client.district_id → district.district_id
+- disp.account_id → account.account_id
+- disp.client_id → client.client_id
+- loan.account_id → account.account_id
+- order.account_id → account.account_id
+- trans.account_id → account.account_id
+</database>
