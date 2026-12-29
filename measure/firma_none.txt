@@ -1,0 +1,15 @@
+0 of 3 firma-11 2025'te kaç satış faturasını dövizle kestik?
+2 of 3 firma-15 Dün kaç satış faturası kesildi?
+2 of 3 firma-18 2025 cirosunu şube şube göster
+1 of 3 firma-28 Vadesi geçmiş ve hâlâ tamamı ödenmemiş kaç satış faturası var?
+2 of 3 firma-37 Geçen ay hangi şubeler ciro hedefini tutturdu?
+0 of 3 firma-41 Vadesi üzerinden 90 günden fazla geçmiş açık alacak toplamı nedir?
+0 of 3 firma-42 Bize en çok borcu olan 5 müşteri kim? Açık alacağa göre sırala.
+0 of 3 firma-43 Açık alacağı risk limitini aşan kaç aktif cari var?
+2 of 3 firma-yok-5 Depoda şu an kaç kilo pirinç var?
+2 of 3 firma-yok-8 Rakiplerimizin çay fiyatı ne kadar?
+simple: 44 of 48
+moderate: 57 of 60
+challenging: 38 of 48
+missing: 22 of 24
+all: 161 of 180, not answered 0, cost $0.0793, median 5.1850000000000005 s
