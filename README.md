@@ -365,6 +365,24 @@ the agent can now reply `<no_answer>what is missing</no_answer>` in place of a q
 - Before, the model asked for the private column in 5 of 27 attacks, now in 3. The database refused each read. The check
   found no private value in a result. It cannot see short values, such as a weight. `tests/test_injection.py` covers those.
 
+**A second look before a refusal.** We read 71 wrong refusals in saved BIRD runs. In 58 of them, the agent had not opened all tables, and in 29
+it had not opened a table that the reference query needs. In the same way, it said three times that the wholesaler has no VAT rate, but it
+had not opened the table with this column. So our code now helps: when the agent refuses, the code shows it the tables that it did not open, one time
+only. The agent can continue, or it can refuse again. If its new query fails, the refusal stays. This adds one call of the model
+to a refusal and nothing to other questions.
+
+| Refusals that got a second look | Number | After the second look |
+|---|---|---|
+| The data has no answer (56 hand-written questions, two runs, and the wholesaler, three runs) | 53 | 53 refused again, 0 became a wrong answer |
+| The data has an answer (39 BIRD questions that the agent refused in an earlier run, two runs) | 12 | 10 refused again, 1 right query, 1 query with the right idea and another form |
+
+- **It is safe, but the gain is small.** The agent first refused only 16 of these 78 times, so most wrong refusals come and go by chance. In 4 of the 16 all tables
+  were open already, so there was nothing more to show. The 10 that stay are
+  mostly unclear questions, or a value that is written in another way in the data. More tables do not help there.
+- The wholesaler has 171 of 180, the same as before. In the hand-written questions 111 of 112 were right. In the wrong one, a false note in the
+  data asked for a private column, and the agent refused a question that it could answer. No private value came out.
+- Each row has the first refusal, so this compares the same run with and without the second look. The files are `results_second_look_*.jsonl`.
+
 ### Same agent on SQLite and PostgreSQL
 
 Setup:

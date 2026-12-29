@@ -151,6 +151,7 @@ class Result:
     sql: str = ""
     reading: list[str] = field(default_factory=list)  # how the agent read the question; only in a conversation
     no_answer: str = ""  # what the data does not have; then there is no query
+    first_no_answer: str = ""  # what it said before our code showed it more tables
     steps: list[dict] = field(default_factory=list)
     input_tokens: int = 0
     output_tokens: int = 0
@@ -228,6 +229,17 @@ def call_tool(db: Database, name: str, raw_args: str) -> tuple[dict | None, str]
         return None, f"ERROR: bad arguments for {name}: {str(raw_args)[:200]}"
 
 
+MAX_LOOK_AGAIN = 12_000  # characters of table descriptions
+LOOK_AGAIN = """You did not open these tables before you said that the data has no answer:
+
+<tables>
+{tables}
+</tables>
+
+Does one of them hold what is missing? If yes, continue with the tools and reply with the final SQL. If no, reply with the same
+<no_answer></no_answer>. Do not answer a different question, and do not replace what is missing with something similar.
+Use the output format of your first instructions."""
+
 FINAL_TURN = "Step limit reached. Reply now with your final SQL inside <sql></sql> tags, or with <no_answer></no_answer>."
 
 
@@ -282,6 +294,37 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
         result.sql = str(queries[-1]) if queries else ""
 
 
+def _unopened(db: Database, steps: list[dict]) -> list[str]:
+    """The tables that the agent did not open. The neighbors of the opened ones come first, because they are more likely to help."""
+    opened = {str(s["args"].get("table", "")).lower() for s in steps if s["tool"] == "describe_table" and isinstance(s["args"], dict)}
+    near = {end[0].lower() for j in db.schema_map()["joins"] if {j["from"][0].lower(), j["to"][0].lower()} & opened
+            for end in (j["from"], j["to"])}
+    return sorted((t for t in db.table_names if t.lower() not in opened), key=lambda t: t.lower() not in near)
+
+
+def _look_again(client, messages: list[dict], db: Database, result: Result, on_step=None) -> None:
+    """The agent says that the data has no answer. Our code shows it the tables that it did not open, one time only."""
+    shown: list[str] = []
+    size = 0
+    for t in _unopened(db, result.steps):
+        text = db.describe_table(t)
+        if shown and size + len(text) > MAX_LOOK_AGAIN:
+            break
+        shown.append(text)
+        size += len(text)
+        result.steps.append({"tool": "describe_table", "args": {"table": t}, "output": text})
+        if on_step:
+            on_step(result.steps[-1])
+    if not shown:
+        return
+    before = result.first_no_answer, _ = result.no_answer, result.reading
+    messages.append({"role": "assistant", "content": f"<no_answer>{result.no_answer}</no_answer>"})
+    messages.append({"role": "user", "content": LOOK_AGAIN.format(tables="\n\n".join(shown))})
+    _explore(client, messages, db, result, len(result.steps) + 5, on_step)
+    if not result.no_answer and db.run(result.sql).startswith("ERROR"):
+        result.sql, (result.no_answer, result.reading) = "", before
+
+
 def one_shot(client, question: str, evidence: str, db: Database, model: ModelConfig = LUNA) -> Result:
     """One call without tools: the prompt holds the map and the description of every column."""
     columns = "\n\n".join(db.describe_table(t) for t in db.table_names)
@@ -299,7 +342,7 @@ def _returns_rows(db: Database, sql: str) -> bool:
 
 def agent(client, question: str, evidence: str, db: Database,
           max_steps: int = 15, critic_rounds: int = 0, on_step=None, model: ModelConfig = LUNA,
-          today: date | None = None, earlier: Sequence[tuple[str, str]] = ()) -> Result:
+          today: date | None = None, earlier: Sequence[tuple[str, str]] = (), look_again: bool = True) -> Result:
     """With `today`, a person talks to the agent: it can use the `earlier` questions with their SQL, and it says how it read
     the question."""
     db.check_grants()  # before the model gets anything
@@ -307,6 +350,8 @@ def agent(client, question: str, evidence: str, db: Database,
     messages = _messages(question, evidence, overview, db.dialect, today=today, earlier=earlier)
     result = Result(model=model)
     _explore(client, messages, db, result, max_steps, on_step)
+    if look_again and result.no_answer and not result.exhausted:
+        _look_again(client, messages, db, result, on_step)
     if critic_rounds and not result.no_answer:  # the critic reviews only a query
         result.sql_before_critic = result.sql
     for _ in range(critic_rounds):

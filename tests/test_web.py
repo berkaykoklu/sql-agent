@@ -174,9 +174,10 @@ def test_a_follow_up_sends_the_earlier_sql_and_the_date_of_the_visitor(bird_dir)
 
 
 def test_the_final_event_says_what_the_data_does_not_have(bird_dir):
-    client = app_with([reply("<no_answer>No table has it.</no_answer>")])
+    client = app_with([reply("<no_answer>No table has it.</no_answer>")] * 2)
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
-    [(kind, final)] = events(client.post("/api/ask", json={"session": session, "q": "q"}).text)
+    *steps, (kind, final) = events(client.post("/api/ask", json={"session": session, "q": "q"}).text)
+    assert steps and {s[0] for s in steps} == {"step"}  # the person sees the tables that our code opened
     assert (kind, final["no_answer"], final["sql"], final["rows"]) == ("final", "No table has it.", "", [])
 
 

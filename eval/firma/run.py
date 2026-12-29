@@ -85,7 +85,7 @@ def main() -> None:
                 ok = right(firma.execute(r.sql), reference.execute(q["SQL"])) if q["SQL"] and r.sql else bool(r.no_answer) and not q["SQL"]
             except QueryError:
                 ok = False
-            return row | {"status": "ok", "correct": ok, "sql": r.sql, "no_answer": r.no_answer, "steps": r.steps, "cost": r.cost,
+            return row | {"status": "ok", "correct": ok, "sql": r.sql, "no_answer": r.no_answer, "first_no_answer": r.first_no_answer, "steps": r.steps, "cost": r.cost,
                           "output_tokens": r.output_tokens, "seconds": seconds}
 
         with ThreadPoolExecutor(8) as pool:
