@@ -1,0 +1,1 @@
+{'ok': 90} spend $0.0434 -> measure/run_scan-1.jsonl

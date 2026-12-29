@@ -1,0 +1,1 @@
+{'ok': 90} spend $0.0485 -> measure/run_bird-1.jsonl
