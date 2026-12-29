@@ -172,6 +172,63 @@ def test_a_search_that_fails_does_not_repeat_a_hidden_value(admin, mistakes):
     assert "unknown column" in db.column_values("clean", "code", "5")
 
 
+VIEW = {"tables": {"client": {"open": ["client_id", "gender", "birth_year", "district_id"]}, "district": {"open": ["district_id", "a2", "a3"]}}}
+
+
+@pytest.fixture
+def viewer(admin):
+    """The URL of a login that reads a masked view in place of the table client."""
+    admin.execute("""CREATE SCHEMA masked;
+        CREATE VIEW masked.client WITH (security_barrier) AS
+          SELECT client_id, gender, extract(year FROM birth_date)::int AS birth_year, district_id FROM public.client;
+        CREATE ROLE viewer LOGIN PASSWORD 'viewer';
+        GRANT USAGE ON SCHEMA masked, public TO viewer;
+        GRANT SELECT ON masked.client, public.district TO viewer;
+        ALTER ROLE viewer SET search_path = masked, public""")
+    try:
+        yield re.sub("//.*@", "//viewer:viewer@", PG_URL)
+    finally:
+        admin.execute("DROP OWNED BY viewer; DROP SCHEMA masked CASCADE; DROP ROLE viewer")
+
+
+def test_a_masked_view_keeps_the_key_and_the_joins_of_its_table(viewer):
+    db = Database(viewer, catalog=VIEW)
+    assert "- client_id BIGINT PRIMARY KEY" in db.describe_table("client")
+    assert "client.district_id → district.district_id" in db.overview()
+    assert "birth_date" not in db.overview() + db.describe_table("client")
+    assert db.run("SELECT birth_year FROM client WHERE client_id = 1") == "(1970,)"
+
+
+def test_a_masked_view_without_the_key_does_not_name_it(viewer, admin):
+    admin.execute("DROP VIEW masked.client; CREATE VIEW masked.client AS SELECT gender FROM public.client; GRANT SELECT ON masked.client TO viewer")
+    db = Database(viewer, catalog={"tables": {"client": {"open": ["gender"]}, "district": VIEW["tables"]["district"]}})
+    assert db.primary_key("client") == set() and db.schema_map()["joins"] == []
+
+
+def test_a_part_of_a_key_is_not_the_key_of_a_view(viewer, admin):
+    admin.execute("CREATE TABLE mistakes.lines (bill int, line int, PRIMARY KEY (bill, line)); CREATE VIEW masked.lines AS SELECT bill FROM mistakes.lines;"
+                  "GRANT SELECT ON masked.lines TO viewer")
+    db = Database(viewer, catalog={"tables": VIEW["tables"] | {"lines": {"open": ["bill"]}}})
+    assert db.primary_key("lines") == set()
+
+
+def test_a_view_with_two_possible_tables_has_no_key(viewer, admin):
+    admin.execute("CREATE TABLE mistakes.client (gender text PRIMARY KEY)")
+    db = Database(viewer, catalog=VIEW)
+    assert db.primary_key("client") == set() and db.schema_map()["joins"] == []
+
+
+@pytest.mark.parametrize("sql", ["SELECT birth_date FROM public.client", "SELECT c FROM public.client c"])
+def test_the_table_behind_a_masked_view_stays_closed(viewer, sql):
+    assert "not open" in Database(viewer, catalog=VIEW).run(sql)
+
+
+def test_a_view_that_shows_more_than_the_open_list_is_refused(viewer, admin):
+    admin.execute("CREATE VIEW masked.client_2 AS SELECT birth_date FROM public.client; GRANT SELECT ON masked.client_2 TO viewer")
+    with pytest.raises(QueryError, match="client_2.birth_date"):
+        Database(viewer, catalog=VIEW)
+
+
 def test_an_error_does_not_propose_a_closed_column(mistakes):
     db = Database(mistakes, catalog=OPEN)
     out = db.run("SELECT payy, Pay FROM staff")

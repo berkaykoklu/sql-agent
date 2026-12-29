@@ -62,8 +62,8 @@ Now a private column is fully closed. A masked view can show a safe part, for ex
 - [ ] Study first: what a PostgreSQL view is, and whose rights it uses to read the table
       (the owner by default, or the caller with `security_invoker`).
 - [ ] Try it by hand: a table with an ID number, a view that masks it, and a login that can read only the view.
-- [ ] Add an example to `scripts/pg_roles.sql` and a test: the login reads the view, but not the table.
-- [ ] Check that the start-up check for private columns accepts a masked view and still refuses an open one.
+- [x] Add an example to `scripts/pg_roles.sql` and a test: the login reads the view, but not the table.
+- [x] Check that the start-up check for private columns accepts a masked view and still refuses an open one.
 
 ## 8. Check the grants again while the program runs
 
