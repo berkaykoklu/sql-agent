@@ -466,6 +466,32 @@ With 46 of those reference queries corrected, explorer v3 gets 70.4% and one-sho
 references only where the agent was wrong, so the corrections favour the agent. The main numbers above use the
 original reference queries.
 
+Other people corrected mini-dev too: [Arcwise-Plat-SQL](https://github.com/uiuc-kang-lab/text_to_sql_benchmarks) by
+[Jin et al.](https://arxiv.org/abs/2601.08778). They found errors in 52.8% of the questions, and they did not see our answers.
+We scored the saved answers again with their queries. No model ran.
+
+Their file uses another edition of the questions, and some texts ask for something else, such as another date. So we use only the
+questions with the same text and the same hint: 371 of 496.
+
+| Same 371 questions | Original queries | Corrected queries | Difference |
+|---|---|---|---|
+| One shot, no hint | 58.5% | 60.9% | +2.4 points, 95% CI [−0.8, +5.7]. No measurable difference |
+| Agent, no hint | 67.7% | **74.4%** | +6.7 points, 95% CI [+3.2, +10.2] |
+| One shot, with the hint | 76.0% | 77.9% | +1.9 points, 95% CI [−2.2, +5.7]. No measurable difference |
+| Agent, with the hint | 77.4% | **82.7%** | +5.4 points, 95% CI [+1.3, +9.2] |
+
+- With the hint, the agent is now better than one shot: +4.9 points, 95% CI [+1.1, +8.9]. With the original queries there was no
+  measurable difference.
+- These 371 questions are easier than the full set. On all 496, with the original queries, the agent without the hint gets 55.6%.
+  So do not compare this table with the other tables or with a leaderboard.
+- We tuned the agent on mini-dev. The held-out result stays the honest measure.
+
+```bash
+uv run python eval/rescore.py results_explorer_no_hint.jsonl results_one_shot_no_hint.jsonl --fixes eval/arcwise_fixes.json
+uv run python eval/report.py results_one_shot_no_hint.arcwise_fixes.fixed.jsonl \
+  results_explorer_no_hint.arcwise_fixes.fixed.jsonl --baseline one_shot_notes:no_hint
+```
+
 ### Bugs found by reading the failures
 
 - The model XML-escaped its own SQL inside `<sql>` tags (`&gt;` for `>`). 54 answers could not be parsed. After
@@ -763,7 +789,8 @@ Evaluation:
 - `eval/report.py` gives accuracy by difficulty, paired-bootstrap CIs, latency and the effect of the critic.
 - `eval/run.py --questions eval/adversarial.json` runs the questions that the data cannot answer (about $0.08). In this
   file, `accept` lists the correct queries. If the list is empty, the agent must say that the data has no answer.
-- `eval/rescore.py` scores again with the corrected reference queries.
+- `eval/rescore.py` scores again with the corrected reference queries. `--fixes eval/arcwise_fixes.json` uses the corrections of
+  Jin et al. `eval/make_arcwise.py` makes this file from their `arcwise_plat_sql_only_with_diff.json`.
 - `eval/make_heldout.py` picks a held-out set. The second set is for one final comparison. Until then, nobody runs a
   model on it or reads its questions. It has 191 simple and 109 moderate questions, because the first set used all
   challenging ones. To make the same file from BIRD's `dev.json` (SHA-256 `630272f2b1c4…`):
@@ -845,8 +872,13 @@ BIRD mini-dev and BIRD dev, CC BY-SA 4.0. Li et al., "Can LLM Already Serve as A
 for Large-Scale Database Grounded Text-to-SQLs" (NeurIPS 2023). https://bird-bench.github.io/ and
 https://github.com/bird-bench/mini_dev.
 
+Arcwise-Plat-SQL, CC BY-SA 4.0. Jin et al., "Pervasive Annotation Errors Break Text-to-SQL Benchmarks and Leaderboards" (VLDB 2026).
+https://github.com/uiuc-kang-lab/text_to_sql_benchmarks. `eval/arcwise_fixes.json` holds only the number and the SQL of the questions
+whose query changed.
+
 ## License
 
-The code uses the MIT license. See `LICENSE`. The files `results_*.jsonl`, `eval/gold_fixes.json`, `eval/gate.json` and
+The code uses the MIT license. See `LICENSE`. The files `results_*.jsonl`, `eval/gold_fixes.json`,
+`eval/arcwise_fixes.json`, `eval/gate.json` and
 `eval/gate_databases.zip` contain content from BIRD. They stay under CC BY-SA 4.0. The zip has three databases of
 mini-dev without changes: `student_club`, `superhero` and `toxicology`.
