@@ -1,0 +1,8 @@
+0 of 1 firma-11 2025'te kaç satış faturasını dövizle kestik?
+0 of 1 firma-28 Vadesi geçmiş ve hâlâ tamamı ödenmemiş kaç satış faturası var?
+0 of 1 firma-38 Geçen ay her şube hedefinin yüzde kaçını gerçekleştirdi?
+simple: 15 of 16
+moderate: 19 of 20
+challenging: 15 of 16
+missing: 8 of 8
+all: 57 of 60, not answered 0, cost $0.0293, median 4.57 s

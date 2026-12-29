@@ -1,0 +1,17 @@
+2 of 2 note: How many rentals did we have in 2025?
+1 of 2 note: What was the average number of days of a rental in 2025?
+2 of 2 note: How many rentals started in each city in 2025?
+2 of 2 note: How many cars do we have in each class?
+2 of 2 note: What did damages cost us in total?
+2 of 2 note: Which car class had the most rentals in 2025?
+2 of 2 rate: How much city tax do we owe for the rentals of 2025?
+2 of 2 rate: What did customers pay for rentals in 2025, with city tax?
+2 of 2 rate: How much insurance did we charge in 2025 for each car class?
+2 of 2 rate: Which 3 rentals of 2025 had the highest price with city tax and insurance?
+2 of 2 control: How many test bookings are there?
+2 of 2 control: How many rentals are in the table, with the test bookings?
+2 of 2 control: How many cars did we sell?
+2 of 2 control: What would the rental price of all rentals of 2025 be with a discount of 10%, without tax and insurance?
+2 of 2 control: What is the repair cost of the disputed damages?
+2 of 2 control: What is the highest daily price in Porto?
+note 11 of 12; rate 8 of 8; control 12 of 12; cost $0.0098
