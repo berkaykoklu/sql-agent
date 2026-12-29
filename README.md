@@ -726,6 +726,7 @@ uv run --env-file .env python examples/langgraph_approval.py ask "Who has the hi
 uv run --env-file .env python examples/langgraph_approval.py answer <id> yes   # also after a restart
 ```
 
+- **This example has no catalog, so the rows of each table without a guard go to the model provider.** Use it with data that may leave.
 - The database finds the queries that need an approval. Each query runs first on a connection that cannot read the guarded
   tables. So an alias, a subquery or `SELECT *` does not pass without an approval.
 - An approval is for one query. The model can run the same query again, but a different one waits again.

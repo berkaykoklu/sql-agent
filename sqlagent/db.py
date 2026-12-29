@@ -575,6 +575,9 @@ class Database:
         try:
             real = self._resolve_table(table_name)
             col = self._resolve_column(real, column_name)
+        except QueryError as e:
+            return f"ERROR: {e}"
+        try:
             t = table(real, column(col))
             c = t.c[col]
             shown = None if self._shown_values is None else self._shown_values.get((real, col), [])
@@ -594,8 +597,8 @@ class Database:
                 rows = [r for r in rows if r[0] in shown]
                 if not rows:
                     return self._find_hidden(f"{real}.{col}", c, str(search or ""))
-        except QueryError as e:
-            return f"ERROR: {e}"
+        except QueryError as e:  # a view can calculate its column, so the error can hold a value
+            return f"ERROR: {e if self._shown_values is None else 'the search is too slow or it fails on a value'}"
         if not rows and search and (near := self._similar(t, c, str(search))):
             header = (f"no value of {real}.{col} contains '{search}', so a query with it finds nothing. These values are written almost the same. "
                       "When the question means one of them, use its spelling in the SQL:")

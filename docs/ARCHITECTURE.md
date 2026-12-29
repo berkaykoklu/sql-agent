@@ -137,8 +137,8 @@ We assume that the model can write any query. The cause can be a mistake, or an 
 | Answers of the evaluation | `results_*.jsonl` in the repository | Permanent. They are published evidence |
 | API key and database URLs | Environment variables, usually from `.env` | Not in the repository |
 
-**Tool results contain real values from your database, and they go to OpenAI.** For your own database, only the columns that
-the catalog opens can be in them.
+**For your own database, the tool results hold no rows, unless the catalog says `"rows": "visible"`.** The values in its `values` lists go to
+OpenAI in both cases. For the public BIRD databases, the tool results hold real values.
 
 ## How we measure it
 

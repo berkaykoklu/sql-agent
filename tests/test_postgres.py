@@ -161,6 +161,16 @@ def test_an_open_list_can_name_a_view(admin, mistakes):
     assert "not open" in db.run("SELECT * FROM report")
 
 
+def test_a_search_that_fails_does_not_repeat_a_hidden_value(admin, mistakes):
+    admin.execute("CREATE TABLE mistakes.raw AS SELECT 'Ada' AS code; CREATE VIEW mistakes.clean AS SELECT code::int AS n FROM mistakes.raw;"
+                  "GRANT SELECT ON mistakes.clean TO support")
+    for shown in ({}, {"values": ["n"]}):
+        db = Database(mistakes, catalog={"rows": "hidden", "tables": {"staff": {"open": ["id"]}, "clean": {"open": ["n"]} | shown}})
+        out = db.column_values("clean", "n", "5")
+        assert out.startswith("ERROR") and "Ada" not in out
+    assert "unknown column" in db.column_values("clean", "code", "5")
+
+
 def test_an_error_does_not_propose_a_closed_column(mistakes):
     db = Database(mistakes, catalog=OPEN)
     out = db.run("SELECT payy, Pay FROM staff")
