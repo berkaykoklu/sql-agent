@@ -6,7 +6,7 @@ from sqlagent import catalog
 from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError, bird_sqlite
 from sqlagent.model import LUNA
-from sqlagent.sources import assumed_rates, ties
+from sqlagent.sources import assumed_rates, repeats, ties
 
 
 def main() -> None:
@@ -44,6 +44,8 @@ def main() -> None:
         print(f"Check this: the SQL has a number that is not in your question or in the notes: {', '.join(rates)}\n")
     if more := ties(r.sql, db):
         print(f"Check this: the answer leaves out {more:,} more with the same value.\n")
+    if found := repeats(a.question, r.sql, db):
+        print(f"Check this: the SQL counts {found['rows']:,} rows. Different records of {found['table']} in these rows: {found['different']:,}.\n")
     print(f"{r.input_tokens} in ({r.cached_tokens} from the cache) / {r.output_tokens} out tokens, ${r.cost:.5f}")
 
 

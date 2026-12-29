@@ -10,7 +10,7 @@ from test_agent import FakeClient, reply
 
 from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError
-from sqlagent.sources import ties
+from sqlagent.sources import repeats, ties
 
 PG_URL = os.environ.get("PG_URL", "")
 # in CI a missing PG_URL must fail: skipped tests would leave the check green
@@ -358,3 +358,8 @@ def test_rows_that_tie_with_the_last_row(pg):
     counts = [r[1] for r in pg.execute(grouped.format(1000))]
     n = next(i for i in range(1, len(counts)) if counts[i - 1] == counts[i])
     assert ties(grouped.format(n), pg) == counts[n:].count(counts[n])
+
+
+def test_a_count_of_rows_that_is_not_a_count_of_things(pg):
+    found = repeats("How many districts have an account?", "SELECT count(*) FROM account AS A", pg)
+    assert found and found["table"] == "district" and found["different"] <= 77 < found["rows"]

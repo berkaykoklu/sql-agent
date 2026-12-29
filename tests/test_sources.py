@@ -5,7 +5,7 @@ import pytest
 from demo.make_demo import make
 from sqlagent.catalog import load
 from sqlagent.db import Database
-from sqlagent.sources import assumed_rates, sources, ties
+from sqlagent.sources import assumed_rates, repeats, sources, ties
 
 
 @pytest.fixture(scope="module")
@@ -144,3 +144,46 @@ def test_the_check_for_a_tie_stays_in_the_open_columns(heroes, tmp_path):
     closed = Database.sqlite(path, {"tables": {"pay": {"open": ["name"]}}})
     assert list(closed.columns()["pay"]) == ["name"]
     assert ties("SELECT name FROM pay ORDER BY salary DESC LIMIT 1", closed) == 0
+
+
+@pytest.fixture(scope="module")
+def club(tmp_path_factory):
+    path = tmp_path_factory.mktemp("repeats") / "club.sqlite"
+    with sqlite3.connect(path) as conn:
+        conn.executescript("""CREATE TABLE players (id INTEGER PRIMARY KEY, name TEXT, coach_id INTEGER REFERENCES players(id));
+            CREATE TABLE Ratings (rating_id INTEGER PRIMARY KEY, player INTEGER REFERENCES players(id), foot TEXT);
+            CREATE TABLE siparis_kalemi (id INTEGER PRIMARY KEY, player_id INTEGER REFERENCES players(id));
+            INSERT INTO players VALUES (1, 'Ada', NULL), (2, 'Bo', 1), (3, 'Cy', 1);
+            INSERT INTO Ratings VALUES (1, 1, 'left'), (2, 1, 'left'), (3, 1, 'left'), (4, 2, 'left'), (5, 3, 'right');
+            INSERT INTO siparis_kalemi VALUES (1, 1), (2, 1);""")
+    conn.close()
+    return Database.sqlite(path)
+
+
+LEFT = "SELECT count(*) FROM Ratings WHERE foot = 'left'"
+FOUND = {"table": "players", "rows": 4, "different": 2}
+
+
+@pytest.mark.parametrize(("question", "sql", "found"), [
+    ("How many players prefer the left foot?", LEFT, FOUND), ("What is the number of left-footed players?", LEFT, None),  # the third word: too far
+    ("Kaç players sol ayaklı?", LEFT, FOUND), ("HOW MANY good players are there?", LEFT, FOUND),
+    ("How many players?", "SELECT count(R.rating_id) AS n FROM Ratings AS R JOIN players AS p ON p.id = R.player WHERE R.foot = 'left'", FOUND),
+    ("What percentage of players prefer the left foot?", "SELECT 100.0 * sum(foot = 'left') / count(*) FROM Ratings", FOUND | {"rows": 5, "different": 3}),
+    ("How many players for each foot?", "SELECT foot, sum(CASE WHEN foot = 'left' THEN 1 ELSE 0 END) FROM Ratings GROUP BY foot", FOUND | {"rows": 5, "different": 3}),
+    # the SQL counts players, or the question asks for another thing
+    ("How many players prefer the left foot?", "SELECT count(DISTINCT player) FROM Ratings WHERE foot = 'left'", None),
+    ("How many players are there?", "SELECT count(*) FROM players", None), ("How many players have a coach?", "SELECT count(*) FROM players AS p JOIN players AS c ON c.id = p.coach_id", None),
+    ("How many players prefer the right foot?", "SELECT count(*) FROM Ratings WHERE foot = 'right'", None),
+    ("How many ratings do the players have?", LEFT, None), ("How many times did players get a rating?", LEFT, None), ("Which players are left-footed?", LEFT, None),
+    ("How many ratings has each of the players?", "SELECT player, count(*) FROM Ratings GROUP BY player", None),
+    ("How many players have 2 ratings?", "SELECT count(*) FROM (SELECT player FROM Ratings GROUP BY player HAVING count(*) > 1)", None),
+    ("How many players are there?", "SELECT sum(rating_id) FROM Ratings", None),
+    # the check cannot read it
+    ("How many players?", "SELECT count(*) FROM nothing", None), ("How many players?", "SELECT 1", None), ("How many players?", "not sql (", None), ("How many players?", "", None)])
+def test_a_count_of_rows_that_is_not_a_count_of_things(club, question, sql, found):
+    assert repeats(question, sql, club) == found
+
+
+def test_a_table_name_of_two_words_and_a_turkish_question(club):
+    sql = "SELECT count(*) FROM siparis_kalemi AS s JOIN players AS p JOIN Ratings AS r ON r.player = p.id AND s.player_id = p.id"
+    assert repeats("Kaç sipariş kalemi var?", sql, club) == {"table": "siparis_kalemi", "rows": 6, "different": 2}

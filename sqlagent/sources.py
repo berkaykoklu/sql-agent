@@ -14,6 +14,7 @@ from sqlglot.optimizer.scope import traverse_scope
 
 from sqlagent import catalog as cat
 from sqlagent.db import MAX_LOADED, Database, QueryError
+from sqlagent.scan import words
 
 DIALECTS = {"SQLite": "sqlite", "PostgreSQL": "postgres"}
 
@@ -111,7 +112,7 @@ def assumed_rates(sql: str, db: Database, said: Iterable[str]) -> list[str]:
     return sorted({n.name for n in numbers if Decimal(n.name) not in known}, key=Decimal)
 
 
-TIE_SECONDS = 2.0  # the answer waits for this check
+CHECK_SECONDS = 2.0  # the answer waits for each of the two checks below
 
 
 def ties(sql: str, db: Database) -> int:
@@ -140,7 +141,7 @@ def ties(sql: str, db: Database) -> int:
         wide = tree.copy()
         wide.set("expressions", [*wide.expressions, *(exp.alias_(k.copy(), f"tie_{i}") for i, k in enumerate(keys))])
         wide = wide.limit(n + MAX_LOADED)
-        rows = db.fetch(wide.sql(dialect), n + MAX_LOADED, timeout=TIE_SECONDS)[1]
+        rows = db.fetch(wide.sql(dialect), n + MAX_LOADED, timeout=CHECK_SECONDS)[1]
     except (SqlglotError, QueryError, ValueError, IndexError, RecursionError):
         return 0
     if len(rows) <= n:
@@ -155,3 +156,67 @@ def ties(sql: str, db: Database) -> int:
 def _only_stable(name: str | None, value: object) -> bool:
     """ORDER BY sales DESC, name: the name does not say who is better. A later date or number does: "the first time that ..."."""
     return name is not None and (name == "id" or name.endswith("_id") or isinstance(value, str) and not re.match(r"\d{4}-\d\d|\d+$", value))
+
+
+# English and Turkish; the thing that the person counts comes directly after it
+_HOW_MANY = re.compile(r"\b(?:how many percent of|how many|number of|percentage of|percent of|proportion of|kaç tane|kaç)\b(.*)", re.IGNORECASE | re.DOTALL)
+_SKIP = {"the", "different", "total", "all", "of", "farkli", "toplam"}
+
+
+def _singular(name: str) -> list[str]:
+    return [f"{w[:-3]}y" if w.endswith("ies") else w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in words(name)]
+
+
+def _counted_table(question: str, tables: Iterable[str]) -> str | None:
+    """The table whose name is the first or the second word after "how many"."""
+    if not (m := _HOW_MANY.search(question)):
+        return None
+    said = [w for w in _singular(m[1]) if w not in _SKIP]
+    names = {t: _singular(t) for t in tables}
+    if said[:1] == ["time"]:  # how many times
+        return None
+    return next((t for i in (0, 1) for t, name in names.items() if name and said[i:i + len(name)] == name), None)
+
+
+def _counts_rows(result: exp.Expression) -> bool:
+    """count(*), count(x), or sum(x = 1)"""
+    if any(not isinstance(c.this, exp.Distinct) for c in result.find_all(exp.Count)):
+        return True
+    sums = [s.this.unnest() for s in result.find_all(exp.Sum)]
+    return any(isinstance(s, exp.Predicate) or isinstance(s, exp.Case) and all(isinstance(i.args["true"], exp.Literal) for i in s.args["ifs"]) for s in sums)
+
+
+def repeats(question: str, sql: str, db: Database) -> dict | None:
+    """The question asks for a number of players, and the SQL counts 5,487 rows that hold 558 different players.
+    It needs the name of the table in the question, and it reads only the tables of the outer query."""
+    joins = db.schema_map()["joins"]
+    real = {t.lower(): t for t in db.columns()}
+    if not (thing := _counted_table(question, db.columns())):
+        return None
+    key = db.primary_key(thing)
+    dialect = DIALECTS.get(db.dialect, db.dialect.lower())
+    try:
+        tree = sqlglot.parse_one(sql, dialect=dialect)
+        source = tree.args.get("from_") or tree.args.get("from")
+        if not isinstance(tree, exp.Select) or not source or not any(_counts_rows(e) for e in tree.expressions):
+            return None
+        if any(isinstance(c.this, exp.Distinct) for e in tree.expressions for c in e.find_all(exp.Count)):
+            return None  # the SQL looks at the difference itself
+        found = []
+        for part in [source.this, *(j.this for j in tree.args.get("joins") or [])]:
+            if isinstance(part, exp.Table) and (name := real.get(part.name.lower())):
+                columns = set(key) if name == thing and len(key) == 1 else set()
+                columns |= {j["from"][1] for j in joins if j["from"][0] == name and real.get(j["to"][0].lower()) == thing and name != thing}
+                alias = part.args.get("alias")
+                found += [exp.column(exp.to_identifier(c, quoted=True), table=(alias.this if alias else part.this).copy()) for c in sorted(columns)]
+        group = tree.args.get("group")
+        if not found or group and {c.name.lower() for c in group.find_all(exp.Column)} & {c.name.lower() for c in found}:
+            return None  # the number of rows for each player
+        check = tree.copy()
+        for part in ("group", "having", "order", "limit", "offset", "distinct"):
+            check.set(part, None)
+        check.set("expressions", [exp.Count(this=exp.Star()), *(exp.Count(this=exp.Distinct(expressions=[c])) for c in found)])
+        rows, *different = db.fetch(check.sql(dialect), 1, timeout=CHECK_SECONDS)[1][0]
+    except (SqlglotError, QueryError, ValueError, RecursionError):
+        return None
+    return {"table": thing, "rows": rows, "different": max(different)} if 0 < max(different) < rows else None

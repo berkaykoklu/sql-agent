@@ -189,6 +189,20 @@ def test_the_page_gets_the_number_of_ties(bird_dir):
         assert got["final"]["ties"] == more
 
 
+def test_the_page_gets_a_count_of_rows_that_are_not_things(bird_dir, monkeypatch):
+    seen = []
+
+    def fake(question, sql, db):
+        seen.append((question, sql))
+        return {"table": "items", "rows": 9, "different": 2}
+
+    monkeypatch.setattr("sqlagent.web.repeats", fake)
+    client = app_with([reply("<sql>SELECT count(*) FROM items</sql>")])
+    session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
+    final = dict(events(client.post("/api/ask", json={"session": session, "q": "How many items?"}).text))["final"]
+    assert final["repeats"] == {"table": "items", "rows": 9, "different": 2} and seen == [("How many items?", "SELECT count(*) FROM items")]
+
+
 def test_the_final_event_says_what_the_data_does_not_have(bird_dir):
     client = app_with([reply("<no_answer>No table has it.</no_answer>")] * 2)
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
@@ -255,7 +269,7 @@ const block = more => ({id: 1, name: bad, kind: bad, each_row: true, count: 9, c
   groups: null, sorted: null,
   tables: [{name: bad, alias: bad, part: 1, rows: 1, columns: [bad], sample: [[bad]]}], steps: [{op: bad, text: bad, calculations: [bad], rows: 1, uses: [[0, 0]]}], ...more});
 const picture = ["path", {blocks: [block(), block({id: 2, kind: "union", steps: [{op: "union", text: "", rows: 2}]})]}];
-const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, assumed: [bad], ties: 2, sentence: true, ...more}];
+const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, assumed: [bad], ties: 2, repeats: {table: bad, rows: 9, different: 2}, sentence: true, ...more}];
 """
 VISIT = """
 (async () => {

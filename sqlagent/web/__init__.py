@@ -30,7 +30,7 @@ from sqlagent.db import Database, QueryError, bird
 from sqlagent.model import LUNA
 from sqlagent.path import path
 from sqlagent.sentence import sentence
-from sqlagent.sources import assumed_rates, ties
+from sqlagent.sources import assumed_rates, repeats, ties
 from sqlagent.sources import sources as sources_of
 from sqlagent.web.monitor import POLICY
 from sqlagent.web.public import MAX_BODY, Public, Question, Refused
@@ -223,13 +223,14 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
                 final = {"sql": r.sql, "no_answer": r.no_answer, "reading": r.reading,
                          "dates_agree": dates_agree(r.reading, r.sql) or not r.sql, "cost": r.cost,
                          "assumed": assumed_rates(r.sql, db, [body.q, body.evidence, *(turn.q for turn in body.earlier)]),
-                         "ties": 0, "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": [], "sources": None}
+                         "ties": 0, "repeats": None, "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": [], "sources": None}
                 try:
                     columns, rows = db.fetch(r.sql) if r.sql.strip() else ([], [])
                     final["columns"], final["rows"], answer = columns, rows, (r.sql, rows) if r.sql.strip() else None
                     if rows and not db.rows_hidden:  # the model writes the sentence from the rows
                         say = partial(sentence, client, body.q, r.reading, columns, rows)
                     final["sources"], final["ties"] = sources_of(r.sql, db), ties(r.sql, db)
+                    final["repeats"] = repeats(body.q, r.sql, db)
                     outcome = "no_answer" if r.no_answer else "answered" if r.sql.strip() else "failed"
                 except QueryError as e:
                     final["error"] = str(e)
