@@ -191,7 +191,12 @@ def test_the_page_gets_the_number_of_ties(bird_dir):
 
 def test_the_page_gets_a_count_of_rows_that_are_not_things(bird_dir, monkeypatch):
     seen = []
-    monkeypatch.setattr("sqlagent.web.repeats", lambda *args: seen.append(args[:2]) or {"table": "items", "rows": 9, "different": 2})
+
+    def fake(question, sql, db):
+        seen.append((question, sql))
+        return {"table": "items", "rows": 9, "different": 2}
+
+    monkeypatch.setattr("sqlagent.web.repeats", fake)
     client = app_with([reply("<sql>SELECT count(*) FROM items</sql>")])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]
     final = dict(events(client.post("/api/ask", json={"session": session, "q": "How many items?"}).text))["final"]
