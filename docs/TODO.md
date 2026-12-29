@@ -112,4 +112,6 @@ The goal: a company gives a connection, and the program does the rest. The compa
 - [x] Move to the Responses API, with `store: false`. Local servers keep Chat Completions.
 - [x] Compare `none` and `low`. The wholesaler: 161 and 171 of 180. BIRD: no measurable difference. The default is `low`.
 - [ ] Measure `medium`.
+- [ ] Run `gpt-6.1-terra` once on the 90 BIRD questions of the scanner test. It costs about 10 times more: about $0.45, $0.75 at most.
+      If it is much better, send difficult questions to a larger model. If not, the questions are unclear: let the agent ask which meaning.
 - [ ] Measure a prompt without examples, and a rule that the final query must run before the answer.
