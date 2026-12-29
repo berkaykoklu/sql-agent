@@ -17,7 +17,7 @@ from pathlib import Path
 from openai import APIError
 
 from sqlagent.agent import agent, one_shot
-from sqlagent.catalog import from_bird_csv
+from sqlagent.catalog import from_bird_csv, load
 from sqlagent.db import QUESTIONS, Database, QueryError, bird, db_file, same_result
 from sqlagent.model import LUNA, ModelConfig
 
@@ -160,6 +160,8 @@ def main() -> None:
     p.add_argument("--talk", action="store_true", help="the prompt of the web page: the agent also says how it read the question")
     p.add_argument("--model", help="model name on an OpenAI-compatible server; needs --base-url")
     p.add_argument("--base-url", help="address of that server, e.g. http://localhost:11434/v1 for Ollama")
+    p.add_argument("--catalogs", type=Path, help="a folder with <database>.json, in place of the notes of BIRD, for example from sqlagent-scan")
+    p.add_argument("--dbs", nargs="+", help="only the questions of these databases")
     p.add_argument("--effort", default=LUNA.reasoning_effort, help="how much our default model thinks; use --label too")
     p.add_argument("--db-url", help="run on this database (e.g. PostgreSQL) instead of the BIRD SQLite files")
     p.add_argument("--max-wrong", type=int, metavar="N", help="end with an error if more than N answers are wrong; for CI")
@@ -176,6 +178,8 @@ def main() -> None:
     questions = list({q["question_id"]: q for q in json.loads(Path(a.questions).read_text())}.values())
     if a.db_url and any("accept" in q for q in questions):
         p.error("the adversarial questions run only on the SQLite files; remove --db-url")
+    if a.dbs:
+        questions = [q for q in questions if q["db_id"] in a.dbs]
     if a.sample:
         questions = sample_by_difficulty(questions, a.sample)
     elif a.limit:
@@ -191,11 +195,12 @@ def main() -> None:
     jobs = [q for q in questions if (q["question_id"], name) not in done]
     if a.table_notes:
         add_table_descriptions({q["db_id"]: database_for(q["db_id"], a.db_url) for q in questions})
+    own = {d: Database.sqlite(db_file(d), load(a.catalogs / f"{d}.json")) for d in {q["db_id"] for q in questions}} if a.catalogs else {}
     client = model.client()
     lock = threading.Lock()
 
     def work(q: dict) -> tuple[str, float]:
-        db = restricted(q, folder) if "accept" in q else database_for(q["db_id"], a.db_url)
+        db = restricted(q, folder) if "accept" in q else own[q["db_id"]] if own else database_for(q["db_id"], a.db_url)
         row = evaluate(client, q, condition, db, model, date.today() if a.talk else None)
         row["condition"] = name
         with lock, out.open("a") as f:

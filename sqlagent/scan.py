@@ -61,8 +61,10 @@ _VALUES = {
     "long numbers, such as an identity or a card": re.compile(r"\d(?:[ -]?\d){10,18}"),
 }
 _RATES = {"rate", "percent", "percentage", "pct", "ratio", "oran", "orani", "yuzde", "discount", "iskonto", "indirim"}
-_DATES = {"YYYY-MM-DD": r"\d{4}-\d\d-\d\d", "YYYY-MM-DD HH:MM:SS": r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?(\.\d+)?", "YYYYMM": r"(19|20)\d\d(0[1-9]|1[0-2])",
-          "YYYY-MM": r"\d{4}-\d\d", "DD.MM.YYYY": r"\d\d\.\d\d\.\d{4}", "YYYYMMDD": r"(19|20)\d\d(0[1-9]|1[0-2])[0-3]\d"}
+_DATES = {"YYYY-MM-DD": r"\d{4}-\d\d-\d\d", "YYYY-MM-DD HH:MM:SS": r"\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?(\.\d+)?",
+          "YYYY-MM-DDTHH:MM:SS": r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?(\.\d+)?", "YYYYMM": r"(19|20)\d\d(0[1-9]|1[0-2])",
+          "YYYY-MM": r"\d{4}-\d\d", "DD.MM.YYYY": r"\d\d\.\d\d\.\d{4}", "YYYYMMDD": r"(19|20)\d\d(0[1-9]|1[0-2])[0-3]\d",
+          "HH:MM:SS": r"[0-2]\d:[0-5]\d:[0-5]\d", "HH:MM": r"[0-2]\d:[0-5]\d"}
 
 
 @dataclass
@@ -154,6 +156,8 @@ def look(name: str, type_: str, key: bool, values: list) -> Column:
     if not c.closed and not c.format:
         # a long number can also be stored as a number
         c.closed = sensitive_values(texts or [str(v) for v in full if not isinstance(v, (float, bytes, date))])
+        if c.closed and key:  # the code of a school or the number of a citizen: only a person knows
+            c.closed, c.ask = f"a key that looks like {c.closed}; the agent cannot join its tables while it is closed", True
     if c.closed or c.format or dates:
         return c
     if key:

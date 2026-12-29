@@ -1,0 +1,49 @@
+{
+ "open": "all",
+ "rules": [
+  "The FRPM rate is the FRPM count divided by the enrollment. The eligible free rate is the free meal count divided by the enrollment.",
+  "The excellence rate is NumGE1500 divided by NumTstTakr.",
+  "Join frpm.CDSCode and satscores.cds to schools.CDSCode."
+ ],
+ "tables": {
+  "frpm": {
+   "description": "One row reports enrollment and meal eligibility for a school.",
+   "columns": {
+    "District Code": "Stored as an integer and shared by multiple rows; it is not a school-level key.",
+    "Charter Funding Type": "Reported categories are Directly funded and Locally funded; 88% of rows have no value.",
+    "Percent (%) Eligible Free (K-12)": "a part of 1, such as 0.2. Stored as a fraction: 0.2 represents 20%.",
+    "Percent (%) Eligible FRPM (K-12)": "a part of 1, such as 0.2. Stored as a fraction: 0.2 represents 20%.",
+    "Percent (%) Eligible Free (Ages 5-17)": "a part of 1, such as 0.2. Stored as a fraction: 0.2 represents 20%.",
+    "Percent (%) Eligible FRPM (Ages 5-17)": "a part of 1, such as 0.2. Stored as a fraction: 0.2 represents 20%.",
+    "Charter School (Y/N)": "1 means yes and 0 means no.",
+    "Free Meal Count (K-12)": "Counts K–12 students eligible for free meals, not meals served.",
+    "FRPM Count (K-12)": "Counts K–12 students eligible for either free or reduced-price meals.",
+    "Free Meal Count (Ages 5-17)": "Counts students ages 5–17 eligible for free meals, not meals served.",
+    "FRPM Count (Ages 5-17)": "Counts students ages 5–17 eligible for either free or reduced-price meals."
+   }
+  },
+  "satscores": {
+   "description": "One row reports aggregate SAT results for a school or district.",
+   "columns": {
+    "NumTstTakr": "Counts SAT test takers rather than test attempts.",
+    "AvgScrRead": "The mean SAT reading section score, in points.",
+    "AvgScrMath": "The mean SAT math section score, in points.",
+    "AvgScrWrite": "The mean SAT writing section score, in points.",
+    "NumGE1500": "Counts test takers with a combined reading, math, and writing score of at least 1500 points."
+   }
+  },
+  "schools": {
+   "description": "One row is a school directory record.",
+   "columns": {
+    "OpenDate": "Dates are in YYYY-MM-DD format.",
+    "FundingType": "Not in CS funding model is an explicit value, distinct from an empty value.",
+    "LastUpdate": "Dates are in YYYY-MM-DD format.",
+    "Charter": "1 means charter and 0 means non-charter; some records have no value.",
+    "Magnet": "1 means magnet and 0 means non-magnet; some records have no value.",
+    "Virtual": "F = exclusively virtual; N = not virtual; P = partial virtual.",
+    "DOC": "District ownership code: 31 = state special schools; 34 = non-school location; 52 = elementary school district; 54 = unified school district; 56 = high school district.",
+    "SOC": "School ownership code: 08 = preschool; 09 = special education; 13 = opportunity; 14 = juvenile court; 60 = elementary; 62 = intermediate or middle; 63 = alternative; 64 = junior high; 65 = K-12; 66 = high school; 68 = continuation high school; 69 = district community day."
+   }
+  }
+ }
+}

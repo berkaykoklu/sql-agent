@@ -1,0 +1,79 @@
+{
+ "open": "all",
+ "rules": [
+  "Loans with status B are finished but not paid. Loans with status D are running and the client is in debt.",
+  "Transactions with type PRIJEM are credits, and with type VYDAJ withdrawals.",
+  "All amounts are in US dollars.",
+  "Only the OWNER of an account can issue permanent orders or apply for a loan."
+ ],
+ "tables": {
+  "account": {
+   "description": "One row represents a bank account.",
+   "columns": {
+    "district_id": "Joins to district for the account; client.district_id is a separate join for the client.",
+    "frequency": "Statement frequency: POPLATEK MESICNE = monthly; POPLATEK TYDNE = weekly; POPLATEK PO OBRATU = after each transaction.",
+    "date": "Account opening date."
+   }
+  },
+  "card": {
+   "description": "One row represents a bank card.",
+   "columns": {
+    "disp_id": "Joins to disp, which links the card to both a client and an account.",
+    "issued": "Date format: YYYY-MM-DD.",
+    "type": "classic = standard card; gold = premium card; junior = youth card."
+   }
+  },
+  "client": {
+   "description": "One row represents a bank client.",
+   "columns": {
+    "district_id": "Joins to district for the client, independently of the district linked to an account."
+   }
+  },
+  "disp": {
+   "description": "One row represents a client's relationship to a bank account.",
+   "columns": {
+    "type": "OWNER = account owner; DISPONENT = authorized user who is not the owner."
+   }
+  },
+  "district": {
+   "description": "One row represents a district.",
+   "columns": {
+    "A8": "Number of municipalities with more than 10,000 inhabitants.",
+    "A10": "Percentage of inhabitants living in urban areas.",
+    "A11": "Average salary.",
+    "A12": "Unemployment rate for 1995, expressed as a percentage.",
+    "A13": "Unemployment rate for 1996, expressed as a percentage.",
+    "A14": "Number of entrepreneurs per 1,000 inhabitants.",
+    "A15": "Number of reported crimes in 1995.",
+    "A16": "Number of reported crimes in 1996."
+   }
+  },
+  "loan": {
+   "description": "One row represents a loan linked to a bank account.",
+   "columns": {
+    "date": "The date when the loan was approved.",
+    "amount": "The approved amount.",
+    "duration": "Loan term in months.",
+    "payments": "The monthly payment.",
+    "status": "A = contract finished, no problems; B = contract finished, loan not paid; C = running contract, OK so far; D = running contract, client in debt."
+   }
+  },
+  "order": {
+   "description": "One row represents a standing payment instruction for a bank account.",
+   "columns": {
+    "bank_to": "Destination bank code; the same two-letter code set appears in trans.bank.",
+    "account_to": "Destination account number; no join to account.account_id is supplied."
+   }
+  },
+  "trans": {
+   "description": "One row represents a transaction on a bank account.",
+   "columns": {
+    "date": "Date format: YYYY-MM-DD; no time of day is shown.",
+    "type": "PRIJEM = credit; VYDAJ = withdrawal.",
+    "balance": "Account balance after the transaction, not the amount moved by the transaction.",
+    "bank": "The bank of the partner.",
+    "account": "The account of the partner."
+   }
+  }
+ }
+}

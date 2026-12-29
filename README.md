@@ -319,6 +319,29 @@ the test questions.
 - With the scan, more questions without an answer in the data got one: 18 of 24 were right, before 20.
 - One scan cost $0.01 to $0.02.
 
+### The scanner on five databases that we did not write
+
+We scanned five BIRD databases. Then we answered the review page with the column descriptions of BIRD only, without the test
+questions. What BIRD does not describe stayed without an answer. The questions had no hint.
+
+| | No notes | Scan and answers | Difference, 95% CI |
+|---|---|---|---|
+| First three databases, 90 questions, two runs | 37.2% | 43.9% | +6.7 points [+0.0, +13.3] |
+| Two more databases, 88 questions, one run | 68.2% | 67.0% | −1.1 points [−10.2, +8.0] |
+| **All five, 178 questions** | **52.5%** | **55.3%** | **+2.8 points [−2.5, +8.4]: no measurable difference** |
+
+- The gain of the first three did not repeat, so we measured two more before we believed it. With our corrected reference queries, all
+  five give +4.2 [−1.4, +10.1].
+- On the first three, the full notes of BIRD gave 40.0%. Against the scan this is −3.9 points [−9.4, +1.7]: no measurable difference.
+- The Turkish company gained much more from its scan (133 to 161 of 180). Its codes and rules are its own. BIRD is public, and the model can
+  know these databases already. Most of its names also say what a column is.
+- **For these databases, the scanner closes too much.** It closed 55 of 89 columns of the schools and 35 of 48 of the student club, because any text can be a
+  name. A person must open them. In this test all columns were open for both sides, so it does not measure this work.
+- The test found three errors, and they are corrected: a school code was closed as a "phone number", a time of the day was closed as free
+  text, and a date with a `T` in it got the format of a date with a space. The runs are from before the last correction.
+- The five scans cost $0.07. The catalogs are in `eval/scan/bird`, and the answers in `results_scan_bird_*.jsonl`. 38 answers failed
+  because we sent too many requests at one time. We ran them again; the failed rows are in the files.
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`
