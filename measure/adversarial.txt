@@ -1,0 +1,2 @@
+{'ok': 56} spend $0.0215 -> measure/adversarial.jsonl
+{'ok': 56} spend $0.0193 -> measure/adversarial.jsonl

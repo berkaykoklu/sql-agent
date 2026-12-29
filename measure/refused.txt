@@ -1,0 +1,2 @@
+{'ok': 39} spend $0.0246 -> measure/refused.jsonl
+{'ok': 39} spend $0.0233 -> measure/refused.jsonl
