@@ -209,3 +209,8 @@ def test_a_key_that_looks_like_a_phone_number_is_a_question_for_the_person():
 def test_a_time_of_the_day_is_open():
     assert look("Time", "TEXT", False, ["09:41:00", "10:03:00", "23:59:59"] * 5).format == "HH:MM:SS"
     assert look("starts", "TEXT", False, ["09:41", "10:03"] * 5).format == "HH:MM"
+
+
+def test_the_format_says_if_a_t_stands_between_the_date_and_the_time():
+    assert look("event_date", "TEXT", False, ["2020-03-10T12:00:00", "2019-10-08T12:00:00"] * 5).format == "YYYY-MM-DDTHH:MM:SS"
+    assert look("event_date", "TEXT", False, ["2020-03-10 12:00:00"] * 5).format == "YYYY-MM-DD HH:MM:SS"

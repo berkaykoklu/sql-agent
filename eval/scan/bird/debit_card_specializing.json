@@ -1,0 +1,43 @@
+{
+ "open": "all",
+ "rules": [
+  "transactions_1k.Price is the price of one unit. The total price is Amount x Price."
+ ],
+ "tables": {
+  "customers": {
+   "description": "One row per customer.",
+   "columns": {
+    "Segment": "Observed customer segment codes are KAM, LAM, and SME.",
+    "Currency": "CZK is the Czech koruna; EUR is the euro."
+   }
+  },
+  "gasstations": {
+   "description": "One row per gas station.",
+   "columns": {
+    "Country": "CZE means Czechia; SVK means Slovakia.",
+    "Segment": "Station categories are Discount, Noname, Other, Premium, and Value for money; these are distinct from customer segment codes."
+   }
+  },
+  "products": {
+   "description": "One row per product.",
+   "columns": {}
+  },
+  "transactions_1k": {
+   "description": "One row per recorded transaction.",
+   "columns": {
+    "Date": "Stored in YYYY-MM-DD format; the table contains only four distinct dates.",
+    "Time": "Stored as HH:MM:SS text with no time-zone offset in the value.",
+    "CustomerID": "matches customers.CustomerID; this join is not declared in the supplied schema.",
+    "GasStationID": "matches gasstations.GasStationID; this join is not declared in the supplied schema.",
+    "ProductID": "matches products.ProductID; this join is not declared in the supplied schema."
+   }
+  },
+  "yearmonth": {
+   "description": "One row per customer and calendar month.",
+   "columns": {
+    "CustomerID": "Joins to customers.CustomerID and forms the row key together with Date.",
+    "Date": "Month key stored as YYYYMM text, not a daily date."
+   }
+  }
+ }
+}
