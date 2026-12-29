@@ -23,9 +23,12 @@ KEY = "key-of-the-check"
 class FakeModel(BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers["content-length"]))
-        body = json.dumps({"id": "1", "object": "chat.completion", "created": 0, "model": "fake", "choices": [
-            {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "<sql>SELECT 42 AS n</sql>"}}],
-            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}).encode()
+        body = json.dumps({"id": "1", "object": "response", "created_at": 0, "model": "fake", "status": "completed", "error": None,
+            "parallel_tool_calls": True, "tool_choice": "auto", "tools": [], "output": [
+            {"type": "message", "id": "m", "role": "assistant", "status": "completed",
+             "content": [{"type": "output_text", "text": "<sql>SELECT 42 AS n</sql>", "annotations": []}]}],
+            "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+                      "output_tokens_details": {"reasoning_tokens": 0}}}).encode()
         self.send_response(200)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(body)))
