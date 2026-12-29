@@ -87,6 +87,8 @@ Public mode (`sqlagent-web --public`) adds these:
 - **One PostgreSQL value can be 1 GB.** Give the server process a memory limit.
 - **A query can use the processor and the memory of the database server until its time limit.** If other programs use that
   server, connect the agent to a read replica.
+- **A changed login arrives after up to five minutes.** A new password, `NOLOGIN` or a new `search_path` reaches an open connection only when
+  the program replaces it. A changed grant arrives at once. To stop a login now, also end its connections with `pg_terminate_backend`.
 - **`scripts/pg_roles.sql` protects one database.** Run it in the database that the agent reads.
 - **A question that already runs does not see a new grant check.** The program checks the grants before each question. In public
   mode, a question runs for 120 seconds at most. With `private` alone, the check finds only marked columns and rights on the

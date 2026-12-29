@@ -229,7 +229,9 @@ class Database:
         if _creator is not None:  # opening a file is fast, so each query gets a new connection
             self.engine = create_engine("sqlite://", creator=_creator, poolclass=NullPool)
         elif make_url(url := _normalize(url)).get_backend_name() == "postgresql":
-            self.engine = create_engine(url, pool_pre_ping=True, pool_reset_on_return=None)
+            # one connection stays open for each role and database, because a server allows only about 100 in total;
+            # after five minutes a new one replaces it, so that a changed password or setting of the login arrives
+            self.engine = create_engine(url, pool_pre_ping=True, pool_reset_on_return=None, pool_size=1, max_overflow=14, pool_recycle=300)
             event.listen(self.engine, "reset", self._clean)
         else:  # there is no read-only guard for other databases
             raise QueryError("only SQLite and PostgreSQL are supported")

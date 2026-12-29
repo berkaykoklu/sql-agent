@@ -304,9 +304,23 @@ def test_a_cut_connection_is_replaced(pg, admin):
     assert pg.run("SELECT 1") == "(1,)"
 
 
-def test_more_queries_than_connections_wait(pg):
+def test_more_queries_than_connections_wait_and_leave_one_open(admin):
+    db = Database(PG_URL)
     with ThreadPoolExecutor(30) as threads:
-        assert set(threads.map(pg.run, ["SELECT 1 FROM pg_sleep(0.05)"] * 30)) == {"(1,)"}
+        pids = list(threads.map(db.run, ["SELECT pg_backend_pid() FROM pg_sleep(0.05)"] * 30))
+    assert not any("ERROR" in p for p in pids)
+    time.sleep(0.2)  # the server needs a moment to end the others
+    numbers = [int(p.strip("(,)")) for p in pids]
+    assert admin.execute("SELECT count(*) FROM pg_stat_activity WHERE pid = ANY(%s)", [numbers]).fetchone() == (1,)
+
+
+def test_a_changed_login_reaches_an_old_connection_after_five_minutes(admin, monkeypatch):
+    db = Database(PG_URL)
+    old, now = db.run(PID), time.time()
+    monkeypatch.setattr(time, "time", lambda: now + 200)
+    assert db.run(PID) == old
+    monkeypatch.setattr(time, "time", lambda: now + 400)
+    assert db.run(PID) != old
 
 
 def test_users_of_one_role_do_not_see_each_others_queries(support):
