@@ -327,3 +327,38 @@ def test_the_page_says_when_it_does_not_show_each_value():
     found = {"t": {"source": look("source", "TEXT", False, ["dues"] * 30 + ["gift from ada"])}}
     page = scan.decisions(found)
     assert '`t`.`source`: 2 different values, the frequent ones: ["dues"]' in page and "ada" not in page
+
+
+def number(**more):
+    return scan.Column("REAL", **more)
+
+
+def test_finds_columns_that_people_can_mix_up():
+    day = scan.Column("TEXT", format="YYYY-MM-DD")
+    found = {
+        "orders": {"id": number(key=True), "order_date": day, "delivery_date": scan.Column("DATE"), "list_price": number(), "sale_price": number(),
+                   "status": scan.Column("TEXT"), "name": scan.Column("TEXT")},
+        "invoices": {"id": number(key=True), "Status": scan.Column("TEXT"), "name": scan.Column("TEXT"), "invoice_date": day},
+        "scores": {"Count (K-12)": number(), "Count (Ages 5-17)": number(), "weight": number(), "A2": number(), "A3": number()},
+    }
+    assert scan.alike(found) == [
+        ["orders.order_date", "orders.delivery_date"],
+        ["orders.list_price", "orders.sale_price"],
+        ["scores.Count (K-12)", "scores.Count (Ages 5-17)"],
+        ["orders.status", "invoices.Status"],
+    ]
+
+
+def test_a_closed_column_is_never_in_a_group():
+    found = {"orders": {"list_price": number(), "cost_price": number(closed="a business secret"), "sale_price": number(closed="?", ask=True)}}
+    assert scan.alike(found) == []
+
+
+def test_a_long_row_of_columns_is_a_pattern_and_not_a_mix_up():
+    assert scan.alike({"games": {f"player_{c}": number() for c in "abcdefg"}}) == []
+
+
+def test_the_page_asks_which_column_a_word_means(db):
+    found = {"orders": {"list_price": number(), "sale_price": number()}}
+    page = scan.review(found, [], [])
+    assert "- [ ] `orders.list_price` or `orders.sale_price`" in page
