@@ -341,10 +341,12 @@ class Database:
         nameless = {t for t, c in real if not c and self._open is not None and (t, c) not in self._open}
         self._countable = {_ascii_lower(t) for t in self.table_names if t not in nameless}
         self._map: dict | None = None
+        self._formulas = ""
         self.metrics: dict[str, dict] = {}
         if cat.metrics(catalog):
             from sqlagent import formulas  # it needs this module
             self.metrics = formulas.check(self, self._scope)
+            self._formulas = formulas.listing(self)
 
     def check_grants(self) -> None:
         """Refuse a login that can read too much. An admin can change a grant at any time, so each question starts with this."""
@@ -610,12 +612,13 @@ class Database:
         rules = "".join(f"- {_clip(r)}\n" for r in cat.rules(self.catalog))
         rules = f"<rules_of_the_company>\n{rules}</rules_of_the_company>\n" if rules else ""
         return (f'<database name="{m["name"]}" dialect="{m["dialect"]}">\n<tables>\n{listing}\n</tables>\n'
-                f"{rules}<joins>\n{chr(10).join(joins) or '(none declared)'}\n</joins>{hidden}\n</database>")
+                f"{rules}{self._formulas}<joins>\n{chr(10).join(joins) or '(none declared)'}\n</joins>{hidden}\n</database>")
 
     def notes(self) -> list[str]:
-        """The rules and the notes that the model can see."""
+        """The rules, the notes and the formulas: a number in them is not an assumption of the model."""
         columns = [cat.column_note(self.catalog, t, c["name"]) or c.get("comment") or "" for t, found in self._columns.items() for c in found]
-        return [*cat.rules(self.catalog), *(cat.table_note(self.catalog, t) for t in self._columns), *columns]
+        formulas = [f"{m['sql']} {m['note']}" for m in self.metrics.values()]
+        return [*cat.rules(self.catalog), *formulas, *(cat.table_note(self.catalog, t) for t in self._columns), *columns]
 
     def describe_table(self, table_name: str) -> str:
         try:

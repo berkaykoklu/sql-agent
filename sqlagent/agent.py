@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from sqlagent import critic
-from sqlagent.db import Database, keep_cents
+from sqlagent.db import Database, SafeError, keep_cents
+from sqlagent.formulas import expand
 from sqlagent.model import LUNA, ModelConfig, token_counts
 
 _RULES = """<rules>
@@ -148,7 +149,10 @@ TOOLS = [
 @dataclass
 class Result:
     model: ModelConfig
-    sql: str = ""
+    sql: str = ""  # the query that runs
+    written: str = ""  # the query as the model wrote it, with METRIC(name)
+    formulas: list[str] = field(default_factory=list)  # the approved formulas in it
+    problem: str = ""  # why its last query cannot run: it uses a formula in a wrong way
     reading: list[str] = field(default_factory=list)  # how the agent read the question; only in a conversation
     no_answer: str = ""  # what the data does not have; then there is no query
     first_no_answer: str = ""  # what it said before our code showed it more tables
@@ -165,6 +169,13 @@ class Result:
     @property
     def cost(self) -> float:
         return self.model.cost(self.input_tokens, self.output_tokens, self.cached_tokens, self.written_tokens)
+
+    def use(self, db: Database, sql: str) -> None:
+        self.written, self.sql, self.formulas, self.problem = sql, "", [], ""
+        try:
+            self.sql, self.formulas = expand(sql, db)
+        except SafeError as e:
+            self.problem = str(e)
 
     def add_usage(self, resp) -> None:
         for name, n in zip(("input_tokens", "output_tokens", "cached_tokens", "written_tokens"), token_counts(resp.usage), strict=True):
@@ -227,8 +238,10 @@ def call_tool(db: Database, name: str, raw_args: str) -> tuple[dict | None, str]
             return args, db.column_values(str(args["table"]), str(args["column"]),
                                        str(search) if search else None)
         if name == "run_sql":
-            return args, db.run(_exact(db, str(args["query"])))
+            return args, db.run(_exact(db, expand(str(args["query"]), db)[0]))
         return args, f"ERROR: unknown tool '{name}'"
+    except SafeError as e:  # a formula in a wrong way
+        return args, f"ERROR: {e}"
     except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
         return None, f"ERROR: bad arguments for {name}: {str(raw_args)[:200]}"
 
@@ -259,6 +272,7 @@ def _messages(question: str, evidence: str, overview: str, dialect: str = "SQLit
 
 
 def _explore(client, messages: list[dict], db: Database, result: Result, max_steps: int, on_step=None) -> None:
+    corrected = False
     for _ in range(max_steps + 1):
         resp = client.chat.completions.create(
             **result.model.request, messages=messages, tools=TOOLS)
@@ -266,8 +280,14 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
         msg = resp.choices[0].message
         if not msg.tool_calls:
             text, result.reading = _reading(msg.content or "")
-            result.sql, result.no_answer = _read(text)
-            return
+            sql, result.no_answer = _read(text)
+            result.use(db, sql)
+            if not result.problem or corrected:
+                return
+            corrected = True  # one time only
+            messages.append({"role": "assistant", "content": msg.content})
+            messages.append({"role": "user", "content": critic.ERROR_TURN.format(error=result.problem)})
+            continue
         if len(result.steps) >= max_steps:
             break
         messages.append({
@@ -291,11 +311,12 @@ def _explore(client, messages: list[dict], db: Database, result: Result, max_ste
         **result.model.request, messages=messages, tools=TOOLS, tool_choice="none")
     result.add_usage(resp)
     text, result.reading = _reading(resp.choices[0].message.content or "")
-    result.sql, result.no_answer = _read(text)
-    if not result.sql and not result.no_answer:
+    sql, result.no_answer = _read(text)
+    if not sql and not result.no_answer:
         queries = [s["args"]["query"] for s in result.steps
                    if s["tool"] == "run_sql" and isinstance(s["args"], dict) and "query" in s["args"]]
-        result.sql = str(queries[-1]) if queries else ""
+        sql = str(queries[-1]) if queries else ""
+    result.use(db, sql)
 
 
 def _unopened(db: Database, steps: list[dict]) -> list[str]:
@@ -326,7 +347,8 @@ def _look_again(client, messages: list[dict], db: Database, result: Result, on_s
     messages.append({"role": "user", "content": LOOK_AGAIN.format(tables="\n\n".join(shown))})
     _explore(client, messages, db, result, len(result.steps) + 5, on_step)
     if not result.no_answer and db.run(result.sql).startswith("ERROR"):
-        result.sql, (result.no_answer, result.reading) = "", before
+        result.use(db, "")
+        result.no_answer, result.reading = before
 
 
 def one_shot(client, question: str, evidence: str, db: Database, model: ModelConfig = LUNA) -> Result:
@@ -374,12 +396,13 @@ def agent(client, question: str, evidence: str, db: Database,
             if verdict != "REVISE":
                 break
             turn = critic.REVISE_TURN.format(feedback=feedback)
-        previous = result.sql
-        messages.append({"role": "assistant", "content": f"<sql>{previous}</sql>"})
+        previous, written = result.sql, result.written
+        messages.append({"role": "assistant", "content": f"<sql>{written}</sql>"})
         messages.append({"role": "user", "content": turn})
         _explore(client, messages, db, result, len(result.steps) + 5, on_step)
         if _returns_rows(db, previous) and not _returns_rows(db, result.sql):
-            result.sql, result.no_answer, result.reverted = previous, "", True
+            result.use(db, written)
+            result.no_answer, result.reverted = "", True
             break
     result.sql = _exact(db, result.sql)  # the person sees the query that ran
     return result

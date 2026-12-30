@@ -81,6 +81,17 @@ def _name_of(call: exp.Expr) -> str:
     return column.name if isinstance(column, exp.Column) and not column.table and isinstance(column.this, exp.Identifier) else ""
 
 
+def listing(db: Database) -> str:
+    """What the model reads about the formulas. It does not see a formula, so it cannot copy one and change it."""
+    lines = []
+    for name, entry in db.metrics.items():
+        meaning = "; ".join(filter(None, [", ".join(entry.get("names", [])), entry.get("unit", "")]))
+        note = " ".join(entry["note"].split())
+        lines.append(f"- METRIC({name}): {f'{meaning}. ' if meaning else ''}{note} Needs in the same FROM: {', '.join(needs(entry, DIALECTS[db.dialect]))}\n")
+    return ("<formulas>\nWrite METRIC(name) in the SQL for each of these terms, also inside a larger calculation. Our code replaces it with the "
+            f"approved formula. Never write such a formula yourself.\n{''.join(lines)}</formulas>\n") if lines else ""
+
+
 def needs(entry: dict, dialect: str) -> list[str]:
     """The tables of a formula, in lower case. The first one is the table that it adds up."""
     tables = [c.table.lower() for c in sqlglot.parse_one(f"SELECT {entry['sql']}", dialect=dialect).find_all(exp.Column)]
