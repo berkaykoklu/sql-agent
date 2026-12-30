@@ -4,10 +4,12 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
+from test_agent import FakeClient, reply
 
-from eval.livesql import DEV, HELD_OUT, catalog, covers, prepare, questions, same
+from demo.make_demo import make
+from eval.livesql import DEV, HELD_OUT, catalog, covers, drafts, prepare, questions, same
 from sqlagent.catalog import rules
-from sqlagent.db import MAX_LINE
+from sqlagent.db import MAX_LINE, Database, QueryError
 
 MEANINGS = {"shop|Returns|Fee": "REAL. Cost of one return.",
             "shop|Returns|profile": {"column_meaning": "JSONB column. History of the customer.",
@@ -39,6 +41,29 @@ def test_a_catalog_without_definitions_or_with_hidden_rows():
 def test_a_long_note_of_a_column_is_in_the_text_that_the_agent_does_not_cut():
     entry = catalog({"shop|t|c": "x" * 299 + "END"}, [])["tables"]["t"]
     assert entry["description"].endswith("END")
+
+
+GOOD = {"rows_of": "order_items", "note": "One value for each item.", "names": ["Item Total"], "sql": "order_items.quantity * order_items.unit_price"}
+
+
+def test_a_draft_that_the_program_cannot_use_is_left_out(tmp_path):
+    make(tmp_path / "shop.sqlite")
+    db = Database.sqlite(tmp_path / "shop.sqlite", {"open": "all"})
+    made = {"metrics": {"item_total": GOOD, "lost": GOOD | {"sql": "SUM(order_items.nothing)"}, "bad name": GOOD, "odd": "x", "two": GOOD | {"filter": "y"}}}
+    client = FakeClient([reply(json.dumps(made))])
+    found, refused, cost = drafts(client, db, [{"knowledge": "Item Total", "description": "What one item costs.", "definition": "price times quantity"}])
+    assert found == {"item_total": GOOD} and set(refused) == {"lost", "bad name", "odd", "two"} and cost > 0
+    [sent] = client.calls
+    text = sent["messages"][1]["content"]
+    assert "Item Total: What one item costs. price times quantity" in text and "unit_price" in text and "table order_items" in text
+    assert db.catalog == {"open": "all"}
+
+
+@pytest.mark.parametrize("text", ["", "{}", '{"metrics": {}}', '{"metrics": {"item_to'])
+def test_a_reply_without_formulas_does_not_replace_the_earlier_file(tmp_path, text):
+    make(tmp_path / "shop.sqlite")
+    with pytest.raises(QueryError, match=r"cost \$"):
+        drafts(FakeClient([reply(text)]), Database.sqlite(tmp_path / "shop.sqlite", {"open": "all"}), [])
 
 
 def test_the_two_parts_share_no_database():

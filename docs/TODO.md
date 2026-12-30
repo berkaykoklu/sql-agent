@@ -148,3 +148,9 @@ With `open` lists, SQLite refuses `SELECT r.reason AS k … LEFT JOIN (SELECT �
 no list names it. No closed value gets out, but a right query fails. 12 of 600 random queries had this.
 
 - [ ] Accept the name of a WITH part or a subquery, and test that a closed table with the same name stays closed.
+
+## 16. Approved formulas
+
+- [x] Measure formulas that a larger model wrote. On 79 questions of LiveSQLBench there is no measurable difference: −3.8 points [−10.1, +2.1].
+- [ ] Say at the start when a formula changes a `REAL` column to `numeric`, because PostgreSQL then keeps 6 digits.
+- [ ] Next: ask the person which meaning is right when the answers differ. Do not build drafts of formulas in `sqlagent-scan`.
