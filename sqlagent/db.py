@@ -11,6 +11,7 @@ from itertools import islice, repeat
 from pathlib import Path
 
 import psycopg
+import sqlglot
 from sqlalchemy import (
     String,
     bindparam,
@@ -30,6 +31,8 @@ from sqlalchemy.engine.interfaces import ReflectedColumn
 from sqlalchemy.engine.reflection import ObjectKind
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
+from sqlglot.errors import SqlglotError
+from sqlglot.tokens import TokenType
 
 from sqlagent import catalog as cat
 from sqlagent.similar import similar
@@ -127,6 +130,28 @@ def check_single_select(sql: str) -> None:
         raise QueryError("only one statement is allowed")
     if not _LEADING.match(body):
         raise QueryError("only SELECT or WITH queries are allowed")
+
+
+def keep_cents(sql: str) -> str:
+    """The model writes CAST(x AS REAL). On PostgreSQL that has 4 bytes, so a sum of money loses its cents. DOUBLE PRECISION has 8, like REAL on SQLite."""
+    try:
+        tokens = sqlglot.tokenize(sql, dialect="postgres")
+    except SqlglotError:
+        return sql  # the database will say what is wrong
+    ends = []
+    opened: list[bool] = []  # for each open parenthesis: does it belong to CAST?
+    for before, token, after in zip([None, *tokens], tokens, [*tokens[1:], None], strict=False):
+        if token.token_type == TokenType.L_PAREN:
+            opened.append(before is not None and before.text.upper() == "CAST")
+        elif token.token_type == TokenType.R_PAREN and opened:
+            opened.pop()
+        elif token.token_type == TokenType.FLOAT and token.text.upper() in ("REAL", "FLOAT4") and before is not None and (
+                before.token_type == TokenType.DCOLON
+                or before.text.upper() == "AS" and opened and opened[-1] and after is not None and after.token_type in (TokenType.R_PAREN, TokenType.L_BRACKET)):
+            ends.append((token.start, token.end + 1))
+    for start, end in reversed(ends):
+        sql = sql[:start] + "DOUBLE PRECISION" + sql[end:]
+    return sql
 
 
 def _normalize(url: str) -> str:
