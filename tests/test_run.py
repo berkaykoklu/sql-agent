@@ -303,3 +303,32 @@ def test_every_description_is_for_one_table_of_the_benchmark():
     notes = json.loads((Path("eval") / "table_descriptions.json").read_text())
     assert len(notes) == 11 and sum(map(len, notes.values())) == 75
     assert all(0 < len(text) < 200 and "\n" not in text for tables in notes.values() for text in tables.values())
+
+
+def test_a_question_with_an_order_uses_the_score_of_livesqlbench(database):
+    q = {"question_id": "a", "db_id": "d", "difficulty": "direct", "question": "q", "evidence": "", "SQL": "SELECT 1.001 AS a", "ordered": True}
+    assert evaluate(FakeClient([reply("SELECT 1.0")]), q, "explorer", database)["correct"]
+    row = evaluate(FakeClient([reply("SELECT 1.0, 'more'")]), q, "explorer", database)
+    assert (row["correct"], row["content"]) == (False, True)
+
+
+def test_a_server_can_hold_one_database_for_each_name(monkeypatch, tmp_path):
+    from eval import run
+    monkeypatch.setattr(run, "Database", lambda url, catalog: (url, catalog))
+    (tmp_path / "shop.json").write_text('{"open": "all"}')
+    assert run.own_databases({"shop"}, tmp_path, "postgresql://h/{db}") == {"shop": ("postgresql://h/shop", {"open": "all"})}
+
+
+def test_a_paid_answer_is_not_lost_when_the_score_fails(database, monkeypatch):
+    from eval import run
+    monkeypatch.setattr(run, "same", lambda *_: 1 / 0)
+    q = question("SELECT 1") | {"ordered": False}
+    row = evaluate(FakeClient([reply("SELECT 1")]), q, "explorer", database)
+    assert (row["status"], row["correct"], row["sql"]) == ("ok", False, "SELECT 1") and "ZeroDivisionError" in row["score_error"]
+
+
+@pytest.mark.parametrize("flags", [["--catalogs", "c", "--db-url", "postgresql://h/bird"], ["--db-url", "postgresql://h/{db}"]])
+def test_a_server_with_own_catalogs_needs_the_name_of_the_database(monkeypatch, tmp_path, flags):
+    monkeypatch.setattr("sys.argv", ["run.py", "--out", str(tmp_path / "o"), *flags])
+    with pytest.raises(SystemExit):
+        main()
