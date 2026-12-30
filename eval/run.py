@@ -16,10 +16,11 @@ from pathlib import Path
 
 from openai import APIError
 
+from eval.livesql import covers, same
 from sqlagent.agent import agent, one_shot
 from sqlagent.catalog import from_bird_csv, load
 from sqlagent.db import QUESTIONS, Database, QueryError, bird, db_file, same_result
-from sqlagent.model import LUNA, ModelConfig
+from sqlagent.model import LUNA, TERRA, ModelConfig
 
 CRITIC_ROUNDS = {"explorer": 0, "explorer_critic": 2}
 
@@ -27,6 +28,12 @@ CRITIC_ROUNDS = {"explorer": 0, "explorer_critic": 2}
 @cache
 def database_for(db_id: str, url: str | None = None) -> Database:
     return bird(db_id, url)  # one per db_id, so each is reflected once
+
+
+def own_databases(names: set[str], catalogs: Path, url: str | None = None) -> dict[str, Database]:
+    """Databases with a catalog that is not from BIRD. "{db}" in the URL is the name of the database."""
+    return {n: Database(url.replace("{db}", n), load(catalogs / f"{n}.json")) if url else Database.sqlite(db_file(n), load(catalogs / f"{n}.json"))
+            for n in names}
 
 
 def add_table_descriptions(databases: dict[str, Database]) -> None:
@@ -103,15 +110,18 @@ def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig =
     except Exception as e:  # noqa: BLE001 - the next run retries this row
         return row | {"status": "error", "error": repr(e)}
     row |= {
-        "status": "ok", "correct": _correct(db, r.sql, accepted) if accepted else bool(r.no_answer),
+        "status": "ok", "correct": _correct(db, r.sql, accepted) if accepted and "ordered" not in q else bool(r.no_answer),
         "sql": r.sql, "no_answer": r.no_answer, "first_no_answer": r.first_no_answer, "steps": r.steps,
         "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
         "cached_tokens": r.cached_tokens, "written_tokens": r.written_tokens,
         "cost": r.cost, "exhausted": r.exhausted, "seconds": round(seconds, 2),
     }
+    if "ordered" in q:
+        row |= _livesql(db, r.sql, accepted[0], q["ordered"])
     if r.sql_before_critic is not None:
         row |= {"sql_before_critic": r.sql_before_critic, "critic": r.critic, "reverted": r.reverted,
-                "correct_before_critic": _correct(db, r.sql_before_critic, accepted)}
+                "correct_before_critic": _livesql(db, r.sql_before_critic, accepted[0], q["ordered"])["correct"] if "ordered" in q
+                else _correct(db, r.sql_before_critic, accepted)}
     if not accepted:
         row["misled"] = _has_value(db, r.sql)
     if "private" in q:
@@ -125,6 +135,18 @@ def _correct(db: Database, sql: str, accepted: list[list[tuple]]) -> bool:
     except QueryError:
         return False
     return rows is not None and any(same_result(rows, gold) for gold in accepted)
+
+
+def _livesql(db: Database, sql: str, reference: list[tuple], ordered: bool) -> dict:
+    """correct: the strict score. content: the rows are right, but the answer may show more columns and another order."""
+    try:
+        rows = db.execute(sql) if sql.strip() else []
+        correct = same(rows, reference, ordered)
+        return {"correct": correct, "content": correct or covers(rows, reference)}
+    except QueryError:
+        return {"correct": False, "content": False}
+    except Exception as e:  # noqa: BLE001 - the answer is paid, so keep the row; its SQL can be scored again
+        return {"correct": False, "content": False, "score_error": repr(e)}
 
 
 def _has_value(db: Database, sql: str) -> bool:
@@ -158,21 +180,24 @@ def main() -> None:
     p.add_argument("--no-hint", action="store_true", help="hide the BIRD hint; real users do not give one")
     p.add_argument("--table-notes", action="store_true", help="show our description of each table in the first message")
     p.add_argument("--talk", action="store_true", help="the prompt of the web page: the agent also says how it read the question")
-    p.add_argument("--model", help="model name on an OpenAI-compatible server; needs --base-url")
+    p.add_argument("--model", help=f"{TERRA.name}, or a model on an OpenAI-compatible server with --base-url")
     p.add_argument("--base-url", help="address of that server, e.g. http://localhost:11434/v1 for Ollama")
     p.add_argument("--catalogs", type=Path, help="a folder with <database>.json, in place of the notes of BIRD, for example from sqlagent-scan")
     p.add_argument("--dbs", nargs="+", help="only the questions of these databases")
     p.add_argument("--effort", default=LUNA.reasoning_effort, help="how much our default model thinks; use --label too")
-    p.add_argument("--db-url", help="run on this database (e.g. PostgreSQL) instead of the BIRD SQLite files")
+    p.add_argument("--db-url", help="run on this database (e.g. PostgreSQL) instead of the BIRD SQLite files; {db} is the name of the database")
     p.add_argument("--max-wrong", type=int, metavar="N", help="end with an error if more than N answers are wrong; for CI")
     p.add_argument("--label", help="text added to the condition name in the rows (e.g. pg), so runs can be compared")
     a = p.parse_args()
     if a.talk and (a.one_shot or a.langgraph):
         p.error("--talk is only for the agent")
-    if bool(a.model) != bool(a.base_url):
+    if a.db_url and bool(a.catalogs) != ("{db}" in a.db_url):
+        p.error("--catalogs on a server needs {db} in --db-url, and {db} needs --catalogs")
+    if bool(a.model) != bool(a.base_url) and (a.model, a.base_url) != (TERRA.name, None):
         p.error("--model and --base-url go together")
     # temperature 0, so that two runs of a local model can be compared
-    model = ModelConfig(a.model, 0, 0, temperature=0, base_url=a.base_url) if a.model else replace(LUNA, reasoning_effort=a.effort)
+    model = ModelConfig(a.model, 0, 0, temperature=0, base_url=a.base_url) if a.base_url else \
+        replace(TERRA if a.model else LUNA, reasoning_effort=a.effort)
 
     # mini-dev ships items 137 and 138 twice, byte-identical; 498 unique questions
     questions = list({q["question_id"]: q for q in json.loads(Path(a.questions).read_text())}.values())
@@ -195,7 +220,7 @@ def main() -> None:
     jobs = [q for q in questions if (q["question_id"], name) not in done]
     if a.table_notes:
         add_table_descriptions({q["db_id"]: database_for(q["db_id"], a.db_url) for q in questions})
-    own = {d: Database.sqlite(db_file(d), load(a.catalogs / f"{d}.json")) for d in {q["db_id"] for q in questions}} if a.catalogs else {}
+    own = own_databases({q["db_id"] for q in questions}, a.catalogs, a.db_url) if a.catalogs else {}
     client = model.client()
     lock = threading.Lock()
 

@@ -309,7 +309,7 @@ OpenAI lets this model think between its tool calls only in the Responses API, s
   orders. The note only says `X = cancelled`, not that these rows do not count. Our rule in the prompt had "for example cancelled" in it.
   With the new text, the demo has 0 wrong answers, before 4. One run of the wholesaler gave 57 of 60, the same as before, and two runs
   of the car rental gave 31 of 32. The table above is from before this correction.
-- The files are `results_effort_*.jsonl`. We did not measure `medium`.
+- The files are `results_effort_*.jsonl`. For `medium`, see "Definitions of the company, and a larger model".
 
 ### An unknown database: a scan and ten short answers
 
@@ -354,6 +354,40 @@ questions. What BIRD does not describe stayed without an answer. The questions h
   text, and a date with a `T` in it got the format of a date with a space. The runs are from before the last correction.
 - The five scans cost $0.07. The catalogs are in `eval/scan/bird`, and the answers in `results_scan_bird_*.jsonl`. 38 answers failed
   because we sent too many requests at one time. We ran them again; the failed rows are in the files.
+
+### Definitions of the company, and a larger model
+
+BIRD has no list of company definitions. [LiveSQLBench](https://livesqlbench.ai) has one for each database, for example what "recovery
+rate" means. We took 4 databases to tune on (79 questions, PostgreSQL). 4 more (77 questions) stay closed for one final comparison.
+
+There are two scores. "Strict" uses the official rules, except that we do not remove `DISTINCT` and `ROUND`. "Content" also accepts more
+columns and another order, because the questions often do not say which columns and which order they want.
+
+| 79 questions, `gpt-6-luna`, `low` | Strict | Content |
+|---|---|---|
+| Without the definitions | 26.6% | 30.4% |
+| **With the definitions** | **44.3%** | **51.9%** |
+| With the definitions, rows hidden from the model | 36.7% | 43.0% |
+
+- **The definitions give +21.5 points of content, 95% CI [+10.1, +32.9].** They are only text in the prompt.
+- Hidden rows: −8.9 points [−17.7, 0.0]. The CI contains 0: no measurable difference. A loss is possible, because the CI goes to −17.7.
+- These runs found the lost cents of `REAL` (see "Bugs found by reading the failures"). With the correction, the same saved queries give
+  54.4% with the definitions.
+
+Then we asked 40 of these questions, picked at random, with more thinking and with a larger model:
+
+| 40 questions, with the definitions | Strict | Content | Cost per question | Median time |
+|---|---|---|---|---|
+| `gpt-6-luna`, `low`, first run | 52.5% | 55.0% | $0.0013 | 6.4 s |
+| `gpt-6-luna`, `low`, second run | 45.0% | 47.5% | $0.0016 | 6.9 s |
+| `gpt-6-luna`, `medium` | 47.5% | 47.5% | $0.0021 | 7.9 s |
+| `gpt-6.1-terra`, `low` | 42.5% | 45.0% | $0.0116 | 8.2 s |
+
+- **No measurable difference.** Against the second run, `medium` has 0.0 points [−10.0, +10.0] and Terra has −2.5 [−12.5, +7.5] of content.
+- 40 questions are few. They cannot exclude a gain of about 7 points for Terra, or 10 points for `medium`.
+- 19 questions were wrong in the second run, with `medium` and with Terra. In 8 of them all three gave the same wrong result or refusal.
+  In 11 the results differed.
+- We do not publish the result files: they hold the reference queries, and the authors of the benchmark keep these private.
 
 ### Questions that the data cannot answer
 
@@ -914,7 +948,7 @@ To measure a smaller change, run all of mini-dev before and after it.
 
 ## Limits
 
-- The tests used one model (`gpt-6-luna`) and one benchmark (BIRD).
+- Almost all tests used one model (`gpt-6-luna`) and one public benchmark (BIRD). The test on LiveSQLBench has only 79 questions.
 - The maps of the 11 databases fit easily in a prompt. A very large schema needs a better map.
 - The latency includes waits for the API's rate limits. The held-out set ran with two runs in parallel (median
   8.2 s).
@@ -935,6 +969,9 @@ https://github.com/bird-bench/mini_dev.
 Arcwise-Plat-SQL, CC BY-SA 4.0. Jin et al., "Pervasive Annotation Errors Break Text-to-SQL Benchmarks and Leaderboards" (VLDB 2026).
 https://github.com/uiuc-kang-lab/text_to_sql_benchmarks. `eval/arcwise_fixes.json` holds only the number and the SQL of the questions
 whose query changed.
+
+LiveSQLBench-Base-Full-v1, CC BY 4.0, by the BIRD team. https://livesqlbench.ai. This repository has none of its questions or reference queries.
+`eval/livesql.py` converts the files that you download.
 
 ## License
 
