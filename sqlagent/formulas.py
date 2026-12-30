@@ -94,7 +94,7 @@ def listing(db: Database) -> str:
 
 def shown(db: Database, names: list[str]) -> list[dict]:
     """What the person reads about the formulas of an answer."""
-    found = cat.metrics(db.catalog)
+    found = db.metrics
     return [{"name": n} | {key: found[n].get(key, "") for key in ("sql", "note", "unit", "approved_by")} for n in names]
 
 
