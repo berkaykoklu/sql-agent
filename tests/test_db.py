@@ -144,10 +144,20 @@ def test_execute_still_allows_ctes_recursion_and_window_functions(database):
     assert sorted(database.execute(sql)) == [(1, 3), (2, 2), (3, 1)]
 
 
+@pytest.mark.parametrize("sql", [
+    "--x\rEXPLAIN ANALYZE\nSELECT 1", "--x\rSELECT 1\nEXPLAIN SELECT 1",  # a comment ends at \r in PostgreSQL, but not in SQLite
+    "/* /* */ SELECT */ EXPLAIN SELECT 1", "/*/**/SELECT*/ SHOW server_version",  # a comment in a comment, only in PostgreSQL
+])
+def test_a_comment_cannot_hide_the_first_word(sql):
+    from sqlagent.db import check_single_select
+    with pytest.raises(QueryError, match="only SELECT or WITH"):
+        check_single_select(sql)
+
+
 def test_check_single_select_allows_one_select_or_with():
     from sqlagent.db import check_single_select
     for ok in ("SELECT 1;", "  select 1 ; ", "WITH a AS (SELECT 1) SELECT * FROM a", "/* c */ (SELECT 1)",
-               "-- note\nSELECT 2"):
+               "-- note\nSELECT 2", "-- a\r\n/* b\r */ -- c\nSELECT 2"):
         check_single_select(ok)
     for bad in ("SELECT 1; DROP TABLE x", "SET TRANSACTION READ WRITE", "DELETE FROM t", "",
                 "VACUUM INTO 'x'", "SELECT 1;\nSELECT 2",

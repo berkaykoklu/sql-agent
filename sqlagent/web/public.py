@@ -40,6 +40,7 @@ class _Source(_Strict):
     url: str
     tables: list[str] | None = None
     catalog: Path | None = None
+    max_cost: PositiveFloat = 10_000_000  # PostgreSQL does not start a query with a higher estimate
     examples: list[Annotated[str, Field(max_length=200)]] = Field([], max_length=12)  # questions that the page offers
 
 
@@ -67,7 +68,7 @@ def _from_env(text: str) -> str:
 def _open(source: _Source, folder: Path) -> Database:
     url = source.url if source.url.startswith("sqlite") else _from_env(source.url)  # the URL of a server has a password
     catalog = load(folder / source.catalog) if source.catalog else None
-    db = Database(url, catalog=chosen(catalog), tables=source.tables)
+    db = Database(url, catalog=chosen(catalog), tables=source.tables, max_cost=source.max_cost)
     db.schema_map()  # it counts the rows once, so that a visitor cannot repeat this work
     return db
 

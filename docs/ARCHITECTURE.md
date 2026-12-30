@@ -121,7 +121,7 @@ We assume that the model can write any query. The cause can be a mistake, or an 
 | Private columns | the authorizer. It also refuses views, `NATURAL JOIN` and `USING` | **the grants of the login**. The program checks them at the start and before each question |
 
 - On PostgreSQL, a table list only focuses the agent. It does not protect data. Give each role its own login.
-- The program refuses a login with superuser rights.
+- The program refuses a login with superuser rights, and a login that can change a table.
 - The program refuses other databases, because it has no read-only guard for them.
 - The program reads at most 10,000 rows of one agent query. The model sees 20 of them, and none when the rows are hidden (the default for your own database).
 

@@ -417,6 +417,59 @@ def test_a_login_that_can_switch_to_such_a_role_is_refused(admin, right):
         Database(login("PG_URL_SUPPORT"))
 
 
+@pytest.mark.parametrize("grant", [
+    "GRANT INSERT ON mistakes.staff TO support",
+    "GRANT UPDATE (id) ON mistakes.staff TO support",
+    "GRANT DELETE ON mistakes.staff TO boss; GRANT boss TO support WITH INHERIT FALSE",
+])
+def test_a_login_that_can_change_data_is_refused(admin, grant):
+    db = Database(login("PG_URL_SUPPORT"))
+    admin.execute(grant)
+    with pytest.raises(QueryError, match="can change data: mistakes.staff"):
+        db.check_grants()  # also before each question, not only at the start
+
+
+@pytest.fixture(scope="module")
+def cheap():
+    return Database(PG_URL, tables=["account"], timeout=1.0, max_cost=100_000)
+
+
+EXPENSIVE = "SELECT count(*) FROM account a, account b, account c"
+
+
+def test_an_expensive_query_does_not_start(cheap):
+    start = time.monotonic()
+    assert cheap.run(EXPENSIVE).startswith("ERROR: this query is too expensive for the database")
+    assert time.monotonic() - start < 0.5
+
+
+@pytest.mark.parametrize("sql", ["SELECT * FROM client", "SELECT count(*) FROM client WHERE birth_date > '1970-01-01'", "SELECT count(*) FROM trans"])
+def test_with_hidden_rows_the_model_learns_that_something_is_closed(sql):
+    db = Database(login("PG_URL_SUPPORT"), {"open": "all", "rows": "hidden"})
+    assert "is not open; use only what describe_table shows" in db.run(sql)
+
+
+def test_a_query_without_an_estimate_does_not_start(cheap, monkeypatch):
+    monkeypatch.setattr("sqlagent.db.check_single_select", lambda sql: None)  # as if a statement passed this check by a mistake
+    assert cheap.run("SHOW server_version").startswith("ERROR: syntax error")
+
+
+def test_the_model_learns_the_reason_also_with_hidden_rows():
+    db = Database(PG_URL, {"open": "all", "rows": "hidden"}, timeout=1.0, max_cost=100_000)
+    assert db.run(EXPENSIVE).startswith("ERROR: this query is too expensive for the database")
+
+
+@pytest.mark.parametrize("sql", ["SELECT count(*) FROM account;", "(SELECT count(*) FROM account)",
+                                 "-- note\nSELECT count(*) FROM account WHERE frequency LIKE '%m%'"])
+def test_a_normal_query_passes_the_cost_limit(cheap, sql):
+    assert cheap.run(sql) == "(4500,)"
+
+
+def test_the_cost_limit_changes_only_the_line_number_of_an_error(cheap, pg):
+    assert cheap.run("SELECT nothing FROM account").replace("LINE 2:", "LINE 1:") == pg.run("SELECT nothing FROM account")
+    assert cheap.run("SELECT pg_sleep(3)") == "ERROR: timeout"
+
+
 def test_big_rows_cannot_fill_the_memory(pg):
     assert pg.run("SELECT repeat('a', 1000000) FROM generate_series(1, 20)").startswith("ERROR: the result is too big")
 

@@ -38,6 +38,8 @@ the database.
 | Read the SQL of another user with the same role | `track_activities = off` in `scripts/pg_roles.sql` | `test_users_of_one_role_do_not_see_each_others_queries` |
 | Stop other queries, take all the locks, or write to the log of the server from a `SELECT` | `REVOKE EXECUTE` in `scripts/pg_roles.sql` | `test_no_function_reaches_outside_the_tables` |
 | Fill the disk of the server with a big sort | `temp_file_limit` in `scripts/pg_roles.sql` | `test_a_role_cannot_fill_the_disk_with_temporary_files` |
+| Change data with a login that may do it | The program refuses a login that can insert, update, delete or truncate, also through another role. It checks this again before each question | `test_a_login_that_can_change_data_is_refused` |
+| Start a very expensive query on PostgreSQL | Public mode: a limit for the estimated cost, `max_cost`. A query without an estimate does not start | `test_an_expensive_query_does_not_start`, `test_a_query_without_an_estimate_does_not_start`, `test_a_comment_cannot_hide_the_first_word`, `test_the_cost_limit_comes_from_the_config` |
 | Use the time of the server | Time limit of 10 seconds for each query (see the known limits) | `test_the_time_limit_covers_all_rows_together` |
 | Use the memory of the program | 20 rows held, 10,000 counted; 10 MB for one result; 1 MB for one SQLite value | `test_a_huge_result_is_not_loaded`, `test_big_values_cannot_fill_the_memory`, `test_big_rows_cannot_fill_the_memory` |
 | A wrong grant or a typing error opens a private column | The program does not start. It checks the grants again before each question, before the model gets anything | `test_the_start_finds_a_wrong_grant_on_a_private_column`, `test_a_wrong_grant_after_the_start_closes_the_database_until_it_is_repaired`, `test_a_private_mark_with_a_typing_error_is_refused` |
@@ -60,7 +62,7 @@ Public mode (`sqlagent-web --public`) adds these:
 
 - **The provider always sees the question.** A user can type private data into it, such as a name. It also sees the names of the open columns,
   the number of rows of each table, the values in the `values` lists, and the yes or no of each search. A scan sends the values of codes, after a
-  person agrees. With `"rows": "visible"`, it sees each tool output and up to 5 rows of
+  person agrees or with `--yes`. With `"rows": "visible"`, it sees each tool output and up to 5 rows of
   the answer too. Private columns never leave the database.
 - **An attack can still change an answer.** The rules above protect what the model can read, not what it says. A text in the
   data can make the agent give a wrong number, say that the data has no answer, or show words of the attacker as the
@@ -85,6 +87,9 @@ Public mode (`sqlagent-web --public`) adds these:
   values. The values stay hidden.
 - **Extensions can reach other servers.** Revoke `EXECUTE` on functions like `dblink` and `http_get` from the login.
 - **One PostgreSQL value can be 1 GB.** Give the server process a memory limit.
+- **The cost limit uses an estimate.** A function such as `pg_sleep` costs 0, and an endless recursion costs almost nothing. So the time limit
+  stays. The command line and the local web page have only the time limit.
+- **The right to create a table is not checked.** PostgreSQL before version 15 gives it to everybody. The read-only transaction stops it.
 - **A query can use the processor and the memory of the database server until its time limit.** If other programs use that
   server, connect the agent to a read replica.
 - **A changed login arrives after up to five minutes.** A new password, `NOLOGIN` or a new `search_path` reaches an open connection only when

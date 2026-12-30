@@ -250,6 +250,14 @@ def test_more_roles_than_the_load_test_measured_stop_the_start(load, config):
     assert MAX_ROLES * MAX_PARALLEL <= 72  # measured with scripts/load_test.py; measure again before you raise it
 
 
+def test_the_cost_limit_comes_from_the_config(load, config):
+    source = config["roles"]["support"]["databases"]["stock"]
+    assert load().databases["support"]["stock"].max_cost == 10_000_000
+    assert load(databases={"stock": source | {"max_cost": 5}}).databases["support"]["stock"].max_cost == 5
+    with pytest.raises(ValueError, match="max_cost"):
+        load(databases={"stock": source | {"max_cost": 0}})
+
+
 def test_the_config_of_the_test_is_correct(load):
     load()
 
