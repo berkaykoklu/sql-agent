@@ -81,6 +81,7 @@ Known gaps:
   - Use about 40 of those 87 questions, from small databases. Run them 3 times on `main` to learn the normal number of
     failures. Set the limit from that measurement.
   - Estimated cost: about $0.05 for each PR. Run it only when agent, prompt or database code changes. Set a limit on the API key.
+  - Since 30 December 2026, a person starts it (`gh workflow run ci.yml --ref <branch>`), so a pull request costs nothing.
   - Done: 50 questions, at most 5 wrong. 10 normal runs had 0 to 3 wrong answers. It finds 2 of 4 prompt faults made on
     purpose. The other two did not change the answers. The owner must still add the key with a hard limit.
 - [x] Add a second held-out set for the final comparison. Take unused BIRD dev questions with `eval/make_heldout.py`.

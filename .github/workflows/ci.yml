@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # only this starts the job `accuracy`, because it costs money
 
 permissions:
   contents: read
@@ -63,8 +64,7 @@ jobs:
           python3 scripts/check_image.py sql-agent-demo --demo
 
   accuracy:
-    # a fork does not get the API key
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: new # it holds the secret OPENAI_KEY
     timeout-minutes: 10
@@ -72,23 +72,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2 # the pull request and its base
-      - name: Does the pull request change the agent?
-        id: agent
-        # with a `paths` filter on the workflow, a required check would wait forever
-        run: |
-          git diff --quiet HEAD^1 HEAD -- sqlagent ':!sqlagent/web' ':!sqlagent/cli.py' uv.lock .github \
-            eval/run.py eval/gate.json eval/gate_databases.zip demo || echo "changed=true" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: steps.agent.outputs.changed
       - name: Install
-        if: steps.agent.outputs.changed
         run: |
           uv sync --locked
           mkdir -p data/minidev/MINIDEV/dev_databases
           unzip -q eval/gate_databases.zip -d data/minidev/MINIDEV/dev_databases
       - name: 50 questions, at most 5 wrong answers
-        if: steps.agent.outputs.changed
         # 10 runs of the unchanged agent had 0 to 3 wrong answers; the second try repeats only questions without an answer,
         # for example after a rate limit
         run: |
@@ -99,7 +89,6 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
       - name: 10 questions of the demo, at most 2 wrong answers
-        if: steps.agent.outputs.changed
         run: uv run --locked python demo/check.py
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_KEY }}
