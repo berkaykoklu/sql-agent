@@ -94,5 +94,7 @@ def langgraph_agent(client, question: str, evidence: str, db: Database,
                    if s["tool"] == "run_sql" and isinstance(s["args"], dict) and "query" in s["args"]]
         sql = str(queries[-1]) if queries else ""
     total = [sum(counts) for counts in zip(*end["tokens"], strict=True)]
-    return Result(sql=sql, no_answer=no_answer, steps=end["steps"], exhausted=exhausted, model=model,
-                  input_tokens=total[0], output_tokens=total[1], cached_tokens=total[2], written_tokens=total[3])
+    result = Result(no_answer=no_answer, steps=end["steps"], exhausted=exhausted, model=model,
+                    input_tokens=total[0], output_tokens=total[1], cached_tokens=total[2], written_tokens=total[3])
+    result.use(db, sql)
+    return result

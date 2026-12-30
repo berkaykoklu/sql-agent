@@ -69,6 +69,17 @@ def check(db: Database) -> None:
             raise QueryError(f"the formula {name} does not run: {e}") from None
 
 
+def listing(db: Database) -> str:
+    """What the model reads about the formulas. It does not see a formula, so it cannot copy one and change it."""
+    lines = []
+    for name, entry in cat.metrics(db.catalog).items():
+        meaning = "; ".join(filter(None, [", ".join(entry.get("names", [])), entry.get("unit", "")]))
+        note = " ".join(entry["note"].split())
+        lines.append(f"- METRIC({name}): {f'{meaning}. ' if meaning else ''}{note} Needs in the same FROM: {', '.join(needs(entry, DIALECTS[db.dialect]))}\n")
+    return ("<formulas>\nWrite METRIC(name) in the SQL for each of these terms, also inside a larger calculation. Our code replaces it with the "
+            f"approved formula. Never write such a formula yourself.\n{''.join(lines)}</formulas>\n") if lines else ""
+
+
 def needs(entry: dict, dialect: str) -> list[str]:
     """The tables of a formula, in lower case. The first one is the table that it adds up."""
     tables = [c.table.lower() for c in sqlglot.parse_one(f"SELECT {entry['sql']}", dialect=dialect).find_all(exp.Column)]
@@ -106,9 +117,9 @@ def _changes_when_repeated(node: exp.Expr) -> bool:
 
 def expand(sql: str, db: Database) -> tuple[str, list[str]]:
     """(the SQL with the formulas, their names). SafeError has a text for the model when it uses a formula in a wrong way."""
-    metrics = {name.lower(): (name, entry) for name, entry in cat.metrics(db.catalog).items()}
-    if not metrics or not _CALL.search(sql):
+    if not _CALL.search(sql) or not cat.metrics(db.catalog):
         return sql, []
+    metrics = {name.lower(): (name, entry) for name, entry in cat.metrics(db.catalog).items()}
     dialect = DIALECTS[db.dialect]
     try:
         tree, tokens = sqlglot.parse_one(sql, dialect=dialect), sqlglot.tokenize(sql, dialect=dialect)
