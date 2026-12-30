@@ -522,6 +522,8 @@ uv run python eval/report.py results_one_shot_no_hint.arcwise_fixes.fixed.jsonl 
 - The model XML-escaped its own SQL inside `<sql>` tags (`&gt;` for `>`). 54 answers could not be parsed. After
   the fix, 26 of them were correct.
 - psycopg reads a bare `%` in `LIKE '%x%'` as a parameter placeholder. On PostgreSQL, every such query would fail.
+- The prompt asks for `CAST(x AS REAL)` in a division. On PostgreSQL, `REAL` has 4 bytes, so a sum of money lost its cents. Our code now
+  writes `DOUBLE PRECISION` before a query of the agent runs. SQLite was correct: its `REAL` has 8 bytes.
 - One BIRD description file has a column without a name. That column holds the value codes for
   `account.frequency`. The agent did not see the codes until v5.
 - `mode=ro` alone still let `VACUUM INTO` and `ATTACH` create files.

@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 
 from sqlagent.agent import _returns_rows
-from sqlagent.db import MAX_LINE, Database, QueryError, same_result
+from sqlagent.db import MAX_LINE, Database, QueryError, keep_cents, same_result
 
 COUNT_TO_25 = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<25) SELECT x FROM c"
 ENDLESS = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c) SELECT x FROM c"
@@ -342,3 +342,25 @@ def test_a_column_that_does_not_exist_is_an_error_also_in_double_quotes(database
     # by default SQLite reads "average salary" as a text, and AVG of a text is 0.0
     assert database.run('SELECT AVG("average salary") FROM items').startswith("ERROR: no such column")
     assert database.run('SELECT "name" FROM items WHERE id = 1') == "('apple',)"
+
+
+@pytest.mark.parametrize(("sql", "changed"), [
+    ("SELECT SUM(x::REAL) FROM t", "SELECT SUM(x::DOUBLE PRECISION) FROM t"),
+    ("SELECT CAST(a->>'fee' AS real) * 100 / 3", "SELECT CAST(a->>'fee' AS DOUBLE PRECISION) * 100 / 3"),
+    ("SELECT CAST(COALESCE(a, (b)) AS FLOAT4)", "SELECT CAST(COALESCE(a, (b)) AS DOUBLE PRECISION)"),
+    ("SELECT x :: real[] , 'é', y::REAL", "SELECT x :: DOUBLE PRECISION[] , 'é', y::DOUBLE PRECISION"),
+])
+def test_a_cast_to_real_keeps_the_cents(sql, changed):
+    assert keep_cents(sql) == changed
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT 'x::REAL', 'CAST(a AS REAL)' -- y::REAL",
+    "SELECT * FROM (SELECT a AS real) AS s",
+    'SELECT real, "REAL", t.real FROM t',
+    "SELECT x::numeric, CAST(x AS DOUBLE PRECISION)",
+    "SELECT 'not closed",
+    "",
+])
+def test_nothing_else_in_a_query_changes(sql):
+    assert keep_cents(sql) == sql

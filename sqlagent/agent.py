@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from sqlagent import critic
-from sqlagent.db import Database
+from sqlagent.db import Database, keep_cents
 from sqlagent.model import LUNA, ModelConfig, token_counts
 
 _RULES = """<rules>
@@ -171,6 +171,10 @@ class Result:
             setattr(self, name, getattr(self, name) + n)
 
 
+def _exact(db: Database, sql: str) -> str:
+    return keep_cents(sql) if db.dialect == "PostgreSQL" else sql
+
+
 def extract_sql(text: str) -> str:
     match = re.search(r"<sql>(.*?)</sql>", text, re.DOTALL | re.IGNORECASE)
     if match:
@@ -223,7 +227,7 @@ def call_tool(db: Database, name: str, raw_args: str) -> tuple[dict | None, str]
             return args, db.column_values(str(args["table"]), str(args["column"]),
                                        str(search) if search else None)
         if name == "run_sql":
-            return args, db.run(str(args["query"]))
+            return args, db.run(_exact(db, str(args["query"])))
         return args, f"ERROR: unknown tool '{name}'"
     except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
         return None, f"ERROR: bad arguments for {name}: {str(raw_args)[:200]}"
@@ -331,7 +335,7 @@ def one_shot(client, question: str, evidence: str, db: Database, model: ModelCon
     schema = f"{db.overview()}\n<columns>\n{columns}\n</columns>"
     resp = client.chat.completions.create(
         **model.request, messages=_messages(question, evidence, schema, db.dialect, ONE_SHOT_SYSTEM))
-    result = Result(model=model, sql=extract_sql(resp.choices[0].message.content or ""))
+    result = Result(model=model, sql=_exact(db, extract_sql(resp.choices[0].message.content or "")))
     result.add_usage(resp)
     return result
 
@@ -377,4 +381,5 @@ def agent(client, question: str, evidence: str, db: Database,
         if _returns_rows(db, previous) and not _returns_rows(db, result.sql):
             result.sql, result.no_answer, result.reverted = previous, "", True
             break
+    result.sql = _exact(db, result.sql)  # the person sees the query that ran
     return result
