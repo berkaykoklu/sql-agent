@@ -20,6 +20,11 @@ def test_the_map_names_the_formulas_but_does_not_show_them(shop):  # noqa: F811
     assert "Never write such a formula yourself" in block and "SUM(" not in text
 
 
+def test_a_table_list_shows_only_its_own_formulas(path):  # noqa: F811
+    text = Database.sqlite(path, load("demo/shop.json") | {"metrics": METRICS}, tables=["orders"]).overview()
+    assert "METRIC(buyers)" in text and "net_revenue" not in text
+
+
 def test_the_map_without_formulas_does_not_change(path):  # noqa: F811
     assert Database.sqlite(path, load("demo/shop.json")).overview() == Database.sqlite(path, load("demo/shop.json") | {"metrics": {}}).overview()
 

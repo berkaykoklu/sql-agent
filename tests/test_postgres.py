@@ -581,5 +581,13 @@ def test_a_formula_works_on_postgresql():
     assert used == ["clients"] and db.execute(sql) == [("Town 1", 0), ("Town 2", 1)]
     with pytest.raises(SafeError, match="counts a row of client more than one time"):
         expand("SELECT METRIC(clients) FROM client c JOIN district d USING (district_id) JOIN account a USING (district_id)", db)
+    each = "WITH Towns AS (SELECT d.district_id, METRIC(clients) AS n FROM client c JOIN district d USING (district_id) GROUP BY 1)"
+    assert db.execute(expand(f"{each} SELECT SUM(T.n) FROM Towns AS T JOIN district d USING (district_id)", db)[0]) == [(1,)]
+    share = f"{each} SELECT d.a2, n / SUM(n) OVER () FROM Towns JOIN district d USING (district_id) ORDER BY 1"
+    assert [float(n) for _, n in db.execute(expand(share, db)[0])] == [0, 1]
+    with pytest.raises(SafeError, match="adds up a result of METRIC more than one time"):
+        expand(f"{each} SELECT SUM(T.n) FROM Towns AS T JOIN account a USING (district_id)", db)
+    rollup = "SELECT d.a2, METRIC(clients) FROM client c JOIN district d USING (district_id) GROUP BY ROLLUP (d.a2)"
+    assert len(db.execute(expand(rollup, db)[0])) == 3
     with pytest.raises(QueryError, match="clients"):  # the server reads the formula at the start, also its types
         Database(PG_URL, {"metrics": {"clients": metrics["clients"] | {"sql": "SUM(client.gender)"}}}, timeout=5.0)

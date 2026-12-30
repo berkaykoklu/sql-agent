@@ -342,9 +342,10 @@ class Database:
         self._countable = {_ascii_lower(t) for t in self.table_names if t not in nameless}
         self._map: dict | None = None
         self._formulas = ""
+        self.metrics: dict[str, dict] = {}
         if cat.metrics(catalog):
             from sqlagent import formulas  # it needs this module
-            formulas.check(self)
+            self.metrics = formulas.check(self, self._scope)
             self._formulas = formulas.listing(self)
 
     def check_grants(self) -> None:
@@ -529,6 +530,14 @@ class Database:
             return f"ERROR: {e}"
         return _listing(rows, total)
 
+    def can_read(self, sql: str) -> bool:
+        """The database knows the names and the functions of the query. This does not run it."""
+        try:
+            self._query(sql, explain=True)
+        except QueryError:
+            return False
+        return True
+
     @property
     def rows_hidden(self) -> bool:
         return self._shown_values is not None
@@ -608,7 +617,7 @@ class Database:
     def notes(self) -> list[str]:
         """The rules, the notes and the formulas: a number in them is not an assumption of the model."""
         columns = [cat.column_note(self.catalog, t, c["name"]) or c.get("comment") or "" for t, found in self._columns.items() for c in found]
-        formulas = [f"{m['sql']} {m['note']}" for m in cat.metrics(self.catalog).values()]
+        formulas = [f"{m['sql']} {m['note']}" for m in self.metrics.values()]
         return [*cat.rules(self.catalog), *formulas, *(cat.table_note(self.catalog, t) for t in self._columns), *columns]
 
     def describe_table(self, table_name: str) -> str:
