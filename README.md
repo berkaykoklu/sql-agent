@@ -622,10 +622,11 @@ Above the number or the table, the page says the answer in the language of the q
 
 - The model writes the sentence after the answer is on the screen, so nobody waits for it (`sqlagent/sentence.py`).
 - A program compares each number in the sentence with the rows. When a number is not there, the page shows no sentence.
+- It also compares each name of a month with the dates in the SQL. The demo once said "Mart 2026" for a query that counted April.
 - A result with more than 5 rows gets a sentence only when each row is a name with one number. The program finds the highest and
   the lowest row, because a model makes errors in a long list. Other long results are easier to read as a table.
 - It is one more model call: about $0.00005. The model gets at most 5 rows for it.
-- **Limit:** the program checks numbers, not words. The sentence can still give a correct number a wrong meaning.
+- **Limit:** the program checks numbers and months, not other words. The sentence can still give a correct number a wrong meaning.
 
 We tested it with the correct SQL of 64 mini-dev questions that no earlier version of the prompt had seen: 49 got a sentence, 14 had
 a result that is too long, and the check stopped 1. We read the 49. All numbers and names were correct. In 2 the words were not:

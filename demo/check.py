@@ -71,7 +71,7 @@ def main() -> None:
             ok = ok and all(day in r.reading[0] for day in dates)
             said, more, raw = "", 0.0, ""
             if ok and sql:
-                said, more, raw = sentence(client, question, r.reading, *shop.fetch(r.sql))
+                said, more, raw = sentence(client, question, r.reading, *shop.fetch(r.sql), sql=r.sql)
                 ok = bool(said) or not raw  # the numbers of the sentence are in the rows; a long result has no sentence
             cost += more
             wrong += not ok

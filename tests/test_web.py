@@ -149,7 +149,7 @@ def test_a_picture_that_fails_does_not_touch_the_answer(bird_dir, monkeypatch):
     assert [kind for kind, _ in events(client.post("/api/ask", json={"session": session, "q": "q"}).text)] == ["final", "sentence", "explained"]
 
 
-@pytest.mark.parametrize("answer", [reply("The fruit is apple 7."), RuntimeError("rate limited")])
+@pytest.mark.parametrize("answer", [reply("The fruit is apple 7."), reply("In March it was apple."), RuntimeError("rate limited")])
 def test_a_sentence_that_fails_does_not_touch_the_answer(bird_dir, answer):
     client = app_with([reply("<sql>SELECT name FROM items WHERE id = 1</sql>"), answer])
     session = client.post("/api/connect", json={"source": "sqlite:shop"}).json()["session"]

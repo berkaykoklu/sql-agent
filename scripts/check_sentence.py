@@ -47,7 +47,7 @@ def main() -> None:
             return {"question": question, "state": f"no result: {e}"}
         if not rows:
             return {"question": question, "state": "no rows"}
-        shown, cost, raw = sentence(client, question, [], columns, rows)
+        shown, cost, raw = sentence(client, question, [], columns, rows, sql=sql)
         return {"question": question, "columns": columns, "rows": rows[:20], "of": len(rows), "text": raw,
                 "state": "shown" if shown else "wrong number or too long" if raw else "needs a table", "cost": cost}
 
