@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import psycopg
 import pytest
-from test_agent import FakeClient, reply
+from test_agent import FakeClient, call, reply
 
 from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError
@@ -561,3 +561,13 @@ def test_rows_that_tie_with_the_last_row(pg):
 def test_a_count_of_rows_that_is_not_a_count_of_things(pg):
     found = repeats("How many districts have an account?", "SELECT count(*) FROM account AS A", pg)
     assert found and found["table"] == "district" and found["different"] <= 77 < found["rows"]
+
+
+MONEY = "SELECT SUM(CAST(x AS REAL)) FROM (VALUES ('26276.56'), ('1000000.01'), ('0.02')) AS t(x)"
+
+
+def test_a_sum_of_money_keeps_its_cents_and_the_person_sees_the_same_query(pg):
+    result = agent(FakeClient([reply(tool_calls=[call("run_sql", {"query": MONEY})]), reply(f"<sql>{MONEY}</sql>")]), "q", "", pg)
+    assert "1026276.59" in result.steps[0]["output"]
+    assert "DOUBLE PRECISION" in result.sql
+    assert round(pg.execute(result.sql)[0][0], 6) == 1026276.59

@@ -276,3 +276,7 @@ def test_no_second_look_when_each_table_was_open(database):
 def test_the_refusal_stays_when_the_second_look_gives_a_query_that_fails(database):
     r = agent(FakeClient([reply(NO), reply("<sql>SELECT price FROM nowhere</sql>")]), "q", "", database)
     assert (r.sql, r.no_answer) == ("", "No table has the price.")
+
+
+def test_sqlite_keeps_the_query_because_its_real_has_eight_bytes(database):
+    assert agent(FakeClient([reply("<sql>SELECT CAST(1 AS REAL)</sql>")]), "q", "", database).sql == "SELECT CAST(1 AS REAL)"
