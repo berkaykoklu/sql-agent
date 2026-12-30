@@ -299,7 +299,7 @@ const block = more => ({id: 1, name: bad, kind: bad, each_row: true, count: 9, c
   groups: null, sorted: null,
   tables: [{name: bad, alias: bad, part: 1, rows: 1, columns: [bad], sample: [[bad]]}], steps: [{op: bad, text: bad, calculations: [bad], rows: 1, uses: [[0, 0]]}], ...more});
 const picture = ["path", {blocks: [block(), block({id: 2, kind: "union", steps: [{op: "union", text: "", rows: 2}]})]}];
-const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, assumed: [bad], ties: 2, repeats: {table: bad, rows: 9, different: 2}, sentence: true, explained: true, ...more}];
+const final = more => ["final", {sql: `'${bad}' ${bad}`, columns: [bad, bad], rows: [[bad, null]], seconds: 1, steps: 1, cost: 0, sources, reading: [bad], dates_agree: false, assumed: [bad], ties: 2, repeats: {table: bad, rows: 9, different: 2}, written: bad, problem: "", formulas: [{name: bad, sql: bad, note: bad, unit: bad, approved_by: bad}], sentence: true, explained: true, ...more}];
 """
 VISIT = """
 (async () => {
@@ -317,6 +317,7 @@ VISIT = """
   await ask(events([final({rows: [[bad, 1], [bad + 2, 2], [bad + 3, 3]]})]));
   await ask(events([final({error: bad})]));
   await ask(events([final({sql: "", no_answer: bad})]));
+  await ask(events([final({sql: "", problem: bad})]));
   await ask(events([["error", {message: bad}]]));
   await ask(json({detail: [{msg: bad}]}), 422);
   answers["/api/connect"] = {body: json({detail: bad}), status: 400};

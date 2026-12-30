@@ -250,7 +250,7 @@ const TEXT = {
     think: "Choosing where to look", describe_table: "Reading the columns of {0}", column_values: "Looking at the values of {0}", run_sql: "Testing a query on {0}",
     describe_table_done: "Read the columns of {0}", column_values_done: "Looked at the values of {0}", run_sql_done: "Tested a query on {0}", theData: "the data",
     wrote: "Wrote the answer and ran the query", modelTime: "AI model: {0} s", dataTime: "Database and our program: {0} s", seconds: "{0} s", meta: "Steps: {0}, time: {1} s, cost: ${2}", cap: " The agent reached its step limit.", chart: "Chart", table: "Table",
-    rows: "{0} rows", oneRow: "1 row", first: "First 50 rows", noRows: "The query found no rows.", noAnswer: "This data has no answer to the question.", noSql: "The agent did not write a query.",
+    rows: "{0} rows", oneRow: "1 row", first: "First 50 rows", noRows: "The query found no rows.", noAnswer: "This data has no answer to the question.", noSql: "The agent did not write a query.", wrongFormula: "The agent used an approved formula in a wrong way, so there is no safe number. Ask the question in another way.", formulas: "Approved formula", approvedBy: "Approved by: {0}.", unit: "Unit: {0}.",
     pathTitle: "The path to the answer", pathNote: "Each row and each number comes from the database. Select a step to see it.", replay: "Play", stop: "Stop", joinedTable: "joined", groupTable: "groups", sortedTable: "sorted", start: "The tables that the query reads", gone: "The filter removed the rows with a line through them. The page shows {0} as an example.", answer: "Answer", part: "Part {0}",
     eachRow: "The database runs this part again for each row of another part, so it has no rows and no numbers here.", firstOf: "first {0} of {1}",
     join: "Join", "left join": "Join, keep all", filter: "Filter", group: "Group", calculate: "Calculate", "filter groups": "Filter groups", distinct: "No repeats", sort: "Sort", limit: "Take first",
@@ -270,7 +270,7 @@ const TEXT = {
     think: "Nereye bakacağını seçiyor", describe_table: "Kolonları okuyor: {0}", column_values: "Değerlere bakıyor: {0}", run_sql: "Sorgu deniyor: {0}",
     describe_table_done: "Kolonları okudu: {0}", column_values_done: "Değerlere baktı: {0}", run_sql_done: "Sorgu denedi: {0}", theData: "veri",
     wrote: "Cevabı yazdı ve sorguyu çalıştırdı", modelTime: "Yapay zekâ modeli: {0} sn", dataTime: "Veritabanı ve programımız: {0} sn", seconds: "{0} sn", meta: "Adım: {0}, süre: {1} sn, maliyet: ${2}", cap: " Ajan adım sınırına ulaştı.", chart: "Grafik", table: "Tablo",
-    rows: "{0} satır", oneRow: "1 satır", first: "İlk 50 satır", noRows: "Sorgu hiç satır bulamadı.", noAnswer: "Bu veride sorunun cevabı yok.", noSql: "Ajan bir sorgu yazmadı.",
+    rows: "{0} satır", oneRow: "1 satır", first: "İlk 50 satır", noRows: "Sorgu hiç satır bulamadı.", noAnswer: "Bu veride sorunun cevabı yok.", noSql: "Ajan bir sorgu yazmadı.", wrongFormula: "Ajan onaylı bir formülü yanlış kullandı, bu yüzden güvenli bir sayı yok. Soruyu başka bir şekilde sor.", formulas: "Onaylı formül", approvedBy: "Onaylayan: {0}.", unit: "Birim: {0}.",
     pathTitle: "Cevabın yolu", pathNote: "Her satır ve her sayı veritabanından geliyor. Görmek için bir adıma tıkla.", replay: "Oynat", stop: "Durdur", joinedTable: "birleşen", groupTable: "gruplar", sortedTable: "sıralı", start: "Sorgunun okuduğu tablolar", gone: "Üstü çizili satırları filtre çıkardı. Örnek olarak {0} satır gösteriliyor.", answer: "Cevap", part: "Bölüm {0}",
     eachRow: "Veritabanı bu bölümü başka bir bölümün her satırı için yeniden çalıştırır. Bu yüzden burada satır ve sayı yok.", firstOf: "{1} satırın ilk {0} tanesi",
     join: "Birleştir", "left join": "Birleştir, hepsi kalsın", filter: "Filtrele", group: "Grupla", calculate: "Hesapla", "filter groups": "Grupları filtrele", distinct: "Tekrarsız", sort: "Sırala", limit: "İlkini al",
@@ -457,7 +457,7 @@ const explainView = run => run.explained || run.explained === null && run.final.
 function resultView(f) {
   if (f.error) return html`<p class="say err">${f.error}</p>`;
   if (f.no_answer) return html`<p class="word">${t("noAnswer")}</p><p class="say">${f.no_answer}</p>`;
-  if (!f.sql) return html`<p class="say err">${t("noSql")}</p>`;
+  if (!f.sql) return html`<p class="say err">${t(f.problem ? "wrongFormula" : "noSql")}</p>`;
   if (!f.rows.length) return html`<p class="word">${t("noRows")}</p>`;
   if (f.rows.length === 1 && f.columns.length === 1) {
     const v = f.rows[0][0];
@@ -467,11 +467,12 @@ function resultView(f) {
   const tab = name => html`<button type="button" data-view="${name}" aria-pressed="${view === name}">${t(name)}</button>`;
   return html`<div class="tabs">${chart ? [tab("chart"), tab("table")] : ""}<span class="small">${size}</span></div>${chart && view === "chart" ? chartView(chart) : tableView(f)}`;
 }
+const formulaNote = x => [x.note, x.unit && t("unit", x.unit), x.approved_by && t("approvedBy", x.approved_by)].filter(Boolean).join(" ");
 function proofView(f) {
   if (!f.sql || f.error) return f.sql ? html`<pre class="sql">${new Html(highlight(f.sql))}</pre>` : "";
   const s = f.sources, line = (name, items) => items.length ? html`<div><dt>${t(name)}</dt>${items.map(x => html`<dd>${x}</dd>`)}</div>` : "";
   const code = x => html`<code>${x}</code>`;
-  return html`<section class="proof"><h2>${t("proof")}</h2>${s ? html`<dl>
+  return html`<section class="proof"><h2>${t("proof")}</h2>${f.formulas.length ? html`<dl>${line("formulas", f.formulas.map(x => html`${code(`${x.name} = ${x.sql}`)}<p class="small">${formulaNote(x)}</p>`))}</dl>` : ""}${s ? html`<dl>
     ${line("from", s.tables.map(x => html`<code>${x.name}</code> ${x.columns.length ? x.columns.map(c => html`<mark>${c.name}</mark>`) : html`<span class="small">${t("rowsOnly")}</span>`}
       ${x.columns.filter(c => c.note).map(c => html`<p class="small">${c.name}: ${c.note}</p>`)}`))}
     ${line("joined", s.joins.map(([a, b]) => code(`${a.join(".")} = ${b.join(".")}`)))}
@@ -596,7 +597,7 @@ function report({q, said, final: f}) {
   const s = f.sources, rows = [f.columns, ...f.rows].map(r => r.map(cell).join("\t")).join("\n");
   const from = s ? [`${t("from")}: ${s.tables.map(x => `${x.name} (${x.columns.map(c => c.name).join(", ") || t("rowsOnly")})`).join("; ")}`,
     ...s.joins.map(([a, b]) => `${t("joined")}: ${a.join(".")} = ${b.join(".")}`), ...s.filters.map(x => `${t("only")}: ${x}`), ...s.calculations.map(x => `${t("calculated")}: ${x}`)] : [];
-  return [q, ...f.reading, ...(said ? ["", said] : []), "", rows, "", t("proof"), ...from, "", t(s ? "check" : "unread"), "", f.sql].join("\n");
+  return [q, ...f.reading, ...(said ? ["", said] : []), "", rows, "", t("proof"), ...f.formulas.map(x => `${t("formulas")}: ${x.name} = ${x.sql} (${formulaNote(x)})`), ...from, "", t(s ? "check" : "unread"), "", f.sql].join("\n");
 }
 
 const costText = f => t("meta", f.steps, f.seconds, f.cost.toFixed(4));
@@ -623,10 +624,10 @@ function show() {
   $("where").textContent = schema ? t("tables", schema.name, schema.tables.length) : "";
 }
 /* The next question continues the answer on the screen, until the person says no. */
-const parent = () => shown && shown.final && !shown.final.error && !shown.closed ? shown : null;
+const parent = () => shown && shown.final && !shown.final.error && !shown.final.problem && !shown.closed ? shown : null;
 function earlier(run) {
   const turns = [];
-  for (let r = run.before; r && turns.length < 4; r = r.before) turns.unshift({q: r.q, sql: r.final.sql});
+  for (let r = run.before; r && turns.length < 4; r = r.before) turns.unshift({q: r.q, sql: r.final.written});
   return turns.every(x => x.sql.length <= 5000) ? turns : [];
 }
 const localDay = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };

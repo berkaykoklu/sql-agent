@@ -814,6 +814,25 @@ uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db
 {"rules": ["Sales are without tax and minus returns."], "tables": {}}
 ```
 
+**Approve a formula one time.** The model writes only the name, and our code puts the formula of the catalog into the SQL (`sqlagent/formulas.py`):
+
+```json
+{"metrics": {"net_revenue": {
+  "sql": "SUM(items.quantity * items.price) FILTER (WHERE orders.status <> 'cancelled')", "rows_of": "items",
+  "names": ["net sales"], "unit": "EUR", "note": "Without cancelled orders.", "approved_by": "finance"}}}
+```
+
+- The model writes `METRIC(net_revenue)`. It sees the names, the note and the tables that the formula needs, but not the formula.
+- The page shows the formula, its note and who approved it below the answer.
+- `rows_of` is the table that the formula adds up. A join can repeat its rows, and then the total is too high but looks normal. Our code counts
+  the rows in each group before the query runs. It refuses a query that counts a row two times, and a query that it cannot check. It also checks a
+  later join that repeats the result of a formula.
+- A wrong last query gets one more turn. If it is wrong again, the person gets no number.
+- The program reads each formula at the start. It stops when a formula has a closed column, a second statement or a wrong type.
+- **Limits:** the code does not see a join that loses rows, a formula for the wrong question, or a query of the model without `METRIC`. When rows
+  repeat only among those that the formula or a `HAVING` leaves out, it refuses a right query. The check reads the same rows as the query, so an answer takes longer.
+- We did not measure yet if formulas give more right answers.
+
 - The list of columns that are easy to mix up is short, but not complete. We compared it with the wrong answers of the agent on mini-dev. In 39
   of them, the SQL used other columns than the correct query. The list has such a pair in 8 of the 39. It holds 0.8% of all pairs of columns.
   It compares names only, so it does not find `spent` and `cost`. We tuned it on the same questions.

@@ -57,7 +57,7 @@ def main() -> None:
             in_talk = (question, sql, dates) in CONVERSATION
             r = agent(client, question, "", shop, today=TODAY, earlier=earlier[-4:])
             if in_talk:
-                earlier.append((question, r.sql))
+                earlier.append((question, r.written))
             cost += r.cost
             tokens += Counter({"input": r.input_tokens, "cached": r.cached_tokens, "written": r.written_tokens, "output": r.output_tokens})
             try:

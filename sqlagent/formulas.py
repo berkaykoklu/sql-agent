@@ -92,6 +92,12 @@ def listing(db: Database) -> str:
             f"approved formula. Never write such a formula yourself.\n{''.join(lines)}</formulas>\n") if lines else ""
 
 
+def shown(db: Database, names: list[str]) -> list[dict]:
+    """What the person reads about the formulas of an answer."""
+    found = db.metrics
+    return [{"name": n} | {key: found[n].get(key, "") for key in ("sql", "note", "unit", "approved_by")} for n in names]
+
+
 def needs(entry: dict, dialect: str) -> list[str]:
     """The tables of a formula, in lower case. The first one is the table that it adds up."""
     tables = [c.table.lower() for c in sqlglot.parse_one(f"SELECT {entry['sql']}", dialect=dialect).find_all(exp.Column)]

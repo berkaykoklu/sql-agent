@@ -141,3 +141,10 @@ answer shows one. 4: the SQL counts rows, not things. 2: the agent says that the
 - [x] Show the text of the second agent below the answer, without a verdict, in the language of the page (`sqlagent/explain.py`). The person compares.
 - [x] Warn when a "top" answer leaves out equal results (`ties` in `sqlagent/sources.py`).
 - [x] Warn when the SQL counts rows and the question asks for things, for example `COUNT(*)` on a table with many rows for each player (`repeats`).
+
+## 15. A false refusal on SQLite
+
+With `open` lists, SQLite refuses `SELECT r.reason AS k … LEFT JOIN (SELECT … FROM returns) r … GROUP BY k`. It reports the alias `r` as a table, and
+no list names it. No closed value gets out, but a right query fails. 12 of 600 random queries had this.
+
+- [ ] Accept the name of a WITH part or a subquery, and test that a closed table with the same name stays closed.

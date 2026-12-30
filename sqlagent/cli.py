@@ -2,7 +2,7 @@ import argparse
 import json
 from datetime import date
 
-from sqlagent import catalog
+from sqlagent import catalog, formulas
 from sqlagent.agent import agent
 from sqlagent.db import Database, QueryError, bird_sqlite
 from sqlagent.model import LUNA
@@ -39,7 +39,12 @@ def main() -> None:
     print(f"=== final{' (step cap hit)' if r.exhausted else ''}")
     for line in r.reading:
         print(line)
-    print(f"The data that you can see has no answer. {r.no_answer}\n" if r.no_answer else f"{r.sql}\n{db.show(r.sql)}\n")
+    if r.problem:
+        print(f"There is no safe number: the agent used an approved formula in a wrong way. {r.problem}\n")
+    else:
+        print(f"The data that you can see has no answer. {r.no_answer}\n" if r.no_answer else f"{r.sql}\n{db.show(r.sql)}\n")
+    for f in formulas.shown(db, r.formulas):
+        print(f"Approved formula: {f['name']} = {f['sql']}. {f['note']}{' Approved by: ' + f['approved_by'] if f['approved_by'] else ''}\n")
     if rates := assumed_rates(r.sql, db, [a.question, a.evidence]):
         print(f"Check this: the SQL has a number that is not in your question or in the notes: {', '.join(rates)}\n")
     if more := ties(r.sql, db):

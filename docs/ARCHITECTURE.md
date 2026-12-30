@@ -33,6 +33,7 @@ flowchart LR
 |---|---|---|
 | Web server | A page that shows each step of the agent live | `sqlagent/web/__init__.py`: `create_app` |
 | Sources of an answer | Reads the tables, columns, joins and filters from the SQL that ran | `sqlagent/sources.py`: `sources` |
+| Approved formulas | Puts the formula of the company into the SQL, and refuses a query that counts a row two times | `sqlagent/formulas.py`: `check`, `expand` |
 | Scanner | Writes the first catalog of an unknown database. Our code closes the sensitive columns first | `sqlagent/scan.py`: `facts`, `message`, `ask_model`, `catalog` |
 | Sentence | Says the answer in the language of the question. A program checks its numbers | `sqlagent/sentence.py`: `sentence` |
 | Path of the data | Draws the rows, joins and steps from the tables to the answer | `sqlagent/path.py`: `path` |
