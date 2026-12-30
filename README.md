@@ -726,6 +726,7 @@ uv run --env-file .env python examples/langgraph_approval.py ask "Who has the hi
 uv run --env-file .env python examples/langgraph_approval.py answer <id> yes   # also after a restart
 ```
 
+- **This example has no catalog, so the rows of each table without a guard go to the model provider.** Use it with data that may leave.
 - The database finds the queries that need an approval. Each query runs first on a connection that cannot read the guarded
   tables. So an alias, a subquery or `SELECT *` does not pass without an approval.
 - An approval is for one query. The model can run the same query again, but a different one waits again.
@@ -734,7 +735,7 @@ uv run --env-file .env python examples/langgraph_approval.py answer <id> yes   #
 - The state file holds questions and approved results. Only its owner can read it. Delete it when you do not need it.
 - It has no login: a person who can run the program can approve. If a model call fails after an approval, ask again.
 
-The model provider gets values of each open column. So everything in your own database is closed, until the catalog opens it:
+The model can use each open column in a query. So everything in your own database is closed, until the catalog opens it:
 
 ```json
 {"tables": {"client": {"columns": {"gender": "F or M"}, "open": ["client_id", "gender"]}}}
@@ -781,10 +782,11 @@ uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db
   can be a secret itself. So read the text before you agree.
 - The PostgreSQL grants for the login of the agent are at the end of the review page. Scan with a login that can read more.
 
-To send no row to the model provider at all, add `"rows": "hidden"`. The scanner does this in its first catalog.
+**The model provider gets no row of your own database.** This is the default for `--url`, for a URL in the web page and for `--public`. In the
+catalog, `values` lists name the columns, such as codes, whose values the model may see:
 
 ```json
-{"rows": "hidden", "tables": {"invoices": {"open": ["invoice_id", "date", "kind", "amount"], "values": ["kind"]}}}
+{"tables": {"invoices": {"open": ["invoice_id", "date", "kind", "amount"], "values": ["kind"]}}}
 ```
 
 - The person sees the full result. The model gets only its shape: "2 to 20 rows. Columns: city; total".
@@ -793,6 +795,8 @@ To send no row to the model provider at all, add `"rows": "hidden"`. The scanner
 - For another column, the model can search for a word of the question. The answer is only yes or no.
 - An error of the database can repeat a value, so the model gets only the errors that the SQL text itself causes.
 - There is no sentence above the result, because the model writes it from the rows.
+- To show the rows to the model, write `"rows": "visible"` in the catalog. Then the provider gets up to 20 rows of each query and the most
+  common values of each open column. Use this only for data that may leave your company, such as the invented shop in `demo/`.
 - **It keeps values out in normal use. It does not stop a hostile model.** Each query says "0 rows" or "1 row", so many queries together
   can spell a value. A text in the data can also ask the model to do this.
 - What still goes to the provider: the question, the names and types of the open columns, the number of rows of each table, and the yes or

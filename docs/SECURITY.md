@@ -28,7 +28,7 @@ the database.
 | The name of a column writes its own tick on this page | The page does not show a name with a backtick or a line break | `test_the_name_of_a_column_cannot_write_its_own_box` |
 | The model of the scan opens a column | Only our code writes the `open` lists | `test_the_model_cannot_open_a_column` |
 | OpenAI stores the question and the rows for 30 days | Each request has `store: false`. OpenAI can still keep a log for its abuse checks: read its data policy | `test_the_agent_gives_its_thoughts_back_and_openai_stores_nothing` |
-| The model provider sees the rows of an answer | `"rows": "hidden"` in the catalog. The model gets the shape of a result, never a value, also not in an error | `test_no_message_to_the_model_holds_a_value`, `test_an_error_of_postgresql_holds_no_value` |
+| The model provider sees the rows of an answer | Hidden by default for your own database; only `"rows": "visible"` in the catalog opens them. The model gets the shape of a result, and no value except those in a `values` list. This is also true for errors | `test_the_rows_are_hidden_unless_a_person_opens_them`, `test_no_message_to_the_model_holds_a_value`, `test_an_error_of_postgresql_holds_no_value`, `test_a_search_that_fails_does_not_repeat_a_hidden_value` |
 | Read it through `NATURAL JOIN`, `USING` or a view on SQLite | Refused on a database with a table list or private columns | `test_no_query_reads_a_private_column` |
 | Hide an instruction in the question, a cell or a column note | The same limits. The tests use a model that obeys every instruction | `test_an_obedient_model_cannot_read_more` |
 | Change data, also inside a function | Read-only transaction, never committed; `mode=ro` on SQLite | `test_writes_and_extra_statements_never_run`, `test_no_function_reaches_outside_the_tables` |
@@ -58,8 +58,10 @@ Public mode (`sqlagent-web --public`) adds these:
 
 ## Known limits
 
-- **The provider sees the question, each tool output, and up to 5 rows of the answer.** Private columns never leave the database. But a user can type
-  private data into the question.
+- **The provider always sees the question.** A user can type private data into it, such as a name. It also sees the names of the open columns,
+  the number of rows of each table, the values in the `values` lists, and the yes or no of each search. A scan sends the values of codes, after a
+  person agrees. With `"rows": "visible"`, it sees each tool output and up to 5 rows of
+  the answer too. Private columns never leave the database.
 - **An attack can still change an answer.** The rules above protect what the model can read, not what it says. A text in the
   data can make the agent give a wrong number, say that the data has no answer, or show words of the attacker as the
   reason. The page shows each step and the query, so a user can check them.
@@ -73,7 +75,7 @@ Public mode (`sqlagent-web --public`) adds these:
 - **An error can name a closed column on PostgreSQL**, for example in a wrong `GROUP BY`. It holds no value.
 - **With `private` alone, copies are not covered.** A view or a generated column can show a private value under another name.
   With `open` lists, a copy is closed, because no list names it.
-- **Hidden rows do not stop a hostile model.** With `"rows": "hidden"`, each query still says "0 rows", "1 row" or more. A model that
+- **Hidden rows do not stop a hostile model.** Each query still says "0 rows", "1 row" or more. A model that
   wants to can ask many questions of this kind and spell a value. In normal use, no value leaves.
 - **A scan can miss a secret.** Our code knows many names and forms of sensitive data, not all. The name of a table can be a secret too.
   A person must read the text before it goes to the model.

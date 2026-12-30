@@ -61,7 +61,7 @@ def test_a_search_only_says_yes_or_no(db):
 
 def test_a_wrong_setting_is_an_error():
     assert shown_values({}) is None
-    with pytest.raises(ValueError, match='only "hidden"'):
+    with pytest.raises(ValueError, match='only "hidden" or "visible"'):
         shown_values({"rows": "hiden"})
     with pytest.raises(ValueError, match="unknown catalog key"):
         shown_values({"row": "hidden"})
@@ -95,8 +95,9 @@ def test_the_model_sees_only_the_agreed_values(db, tmp_path):
 
 
 def test_a_list_of_values_needs_hidden_rows():
-    with pytest.raises(ValueError, match='needs "rows": "hidden"'):
-        shown_values({"tables": {"staff": {"values": ["state"]}}})
+    for rows in ({}, {"rows": "visible"}):
+        with pytest.raises(ValueError, match='needs "rows": "hidden"'):
+            shown_values(rows | {"tables": {"staff": {"values": ["state"]}}})
 
 
 def test_two_names_that_differ_only_in_capitals(tmp_path):

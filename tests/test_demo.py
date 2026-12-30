@@ -9,6 +9,7 @@ from test_agent import FakeClient, reply
 
 from demo.check import right
 from demo.make_demo import make
+from sqlagent.catalog import chosen, load, shown_values
 from sqlagent.web import create_app
 from sqlagent.web.public import Public
 
@@ -46,6 +47,10 @@ def test_the_page_offers_the_measured_questions(page):
 def test_the_demo_hides_the_email_addresses(page):
     answer = page.post("/api/ask", json={"session": "shop", "q": "emails?"}).text
     assert "is not open" in answer and "@example.com" not in answer
+
+
+def test_the_demo_shows_its_invented_rows_to_the_model():
+    assert shown_values(chosen(load(DEMO / "shop.json"))) is None  # the sentence above the answer needs them
 
 
 def test_the_shop_is_the_same_each_time_and_has_only_invented_people(shop, tmp_path):
