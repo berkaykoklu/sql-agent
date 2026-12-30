@@ -21,7 +21,10 @@ def test_the_map_names_the_formulas_but_does_not_show_them(shop):  # noqa: F811
 
 
 def test_the_map_without_formulas_does_not_change(path):  # noqa: F811
-    assert Database.sqlite(path, load("demo/shop.json")).overview() == Database.sqlite(path, load("demo/shop.json") | {"metrics": {}}).overview()
+    catalog = load("demo/shop.json") | {"metrics": {}}
+    without = {key: value for key, value in catalog.items() if key != "metrics"}
+    text = Database.sqlite(path, catalog).overview()
+    assert text == Database.sqlite(path, without).overview() and "formulas" not in text
 
 
 def test_a_try_of_the_agent_runs_the_formula(shop):  # noqa: F811

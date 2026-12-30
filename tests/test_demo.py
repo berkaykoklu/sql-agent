@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from test_agent import FakeClient, reply
+from test_web import events
 
 from demo.check import right
 from demo.make_demo import make
@@ -47,6 +48,43 @@ def test_the_page_offers_the_measured_questions(page):
 def test_the_demo_hides_the_email_addresses(page):
     answer = page.post("/api/ask", json={"session": "shop", "q": "emails?"}).text
     assert "is not open" in answer and "@example.com" not in answer
+
+
+REVENUE = "SELECT p.category, METRIC(net_revenue) FROM order_items i JOIN orders o ON o.order_id = i.order_id JOIN products p ON p.product_id = i.product_id GROUP BY 1"
+TWICE = "SELECT METRIC(net_revenue) FROM order_items i JOIN orders o ON o.order_id = i.order_id JOIN returns r ON r.order_id = o.order_id"
+
+
+def ask(shop, monkeypatch, replies, **body):
+    client = FakeClient(replies)
+    web = TestClient(create_app(lambda: client), base_url="http://127.0.0.1")
+    session = web.post("/api/connect", json={"url": f"sqlite:///{shop}", "catalog": load(DEMO / "shop.json")}).json()["session"]
+    return client, dict(events(web.post("/api/ask", json={"session": session, "q": "net ciro?"} | body).text))["final"]
+
+
+def test_the_person_sees_the_formula_and_who_approved_it(shop, monkeypatch):
+    _, final = ask(shop, monkeypatch, [reply(f"<sql>{REVENUE}</sql>")])
+    [formula] = final["formulas"]
+    assert formula["name"] == "net_revenue" and formula["approved_by"] == "finance" and formula["sql"].startswith("SUM(") and formula["note"]
+    assert "METRIC" not in final["sql"] and final["written"] == REVENUE and len(final["rows"]) == 5 and not final["problem"]
+
+
+def test_a_query_without_a_formula_is_its_own_written_query(shop, monkeypatch):
+    _, final = ask(shop, monkeypatch, [reply("<sql>SELECT count(*) FROM orders</sql>")])
+    assert final["formulas"] == [] and final["written"] == final["sql"]
+
+
+def test_a_formula_that_stays_wrong_gives_no_number(shop, monkeypatch):
+    _, final = ask(shop, monkeypatch, [reply(f"<sql>{TWICE}</sql>")] * 2)
+    assert final["sql"] == "" and final["rows"] == [] and "more than one time" in final["problem"]
+
+
+def test_the_command_line_shows_the_formula(shop, monkeypatch, capsys):
+    from sqlagent import cli
+    for replies, text in (([reply(f"<sql>{REVENUE}</sql>")], "Approved formula: net_revenue = SUM("), ([reply(f"<sql>{TWICE}</sql>")] * 2, "There is no safe number")):
+        monkeypatch.setattr("sqlagent.model.ModelConfig.client", lambda _, r=replies: FakeClient(r))
+        monkeypatch.setattr("sys.argv", ["sqlagent", "--url", f"sqlite:///{shop}", "--catalog", str(DEMO / "shop.json"), "net ciro?"])
+        cli.main()
+        assert text in capsys.readouterr().out
 
 
 def test_the_demo_shows_its_invented_rows_to_the_model():

@@ -24,6 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import sqlagent.db as dbmod
+from sqlagent import formulas
 from sqlagent.agent import agent, dates_agree
 from sqlagent.catalog import chosen
 from sqlagent.db import Database, QueryError, bird
@@ -223,7 +224,8 @@ def create_app(client_factory=LUNA.client, public: Public | None = None) -> Fast
 
                 r = agent(watch, body.q, body.evidence, db, on_step=on_step, today=body.today,
                           earlier=[(turn.q, turn.sql) for turn in body.earlier])
-                final = {"sql": r.sql, "no_answer": r.no_answer, "reading": r.reading,
+                final = {"sql": r.sql, "written": r.written if r.formulas else r.sql, "formulas": formulas.shown(db, r.formulas),
+                         "problem": r.problem, "no_answer": r.no_answer, "reading": r.reading,
                          "dates_agree": dates_agree(r.reading, r.sql) or not r.sql, "cost": r.cost,
                          "assumed": assumed_rates(r.sql, db, [body.q, body.evidence, *(turn.q for turn in body.earlier)]),
                          "ties": 0, "repeats": None, "steps": len(r.steps), "exhausted": r.exhausted, "columns": [], "rows": [], "sources": None}

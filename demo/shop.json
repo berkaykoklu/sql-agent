@@ -1,4 +1,10 @@
-{"rows": "visible", "tables": {
+{"rows": "visible", "metrics": {
+  "net_revenue": {
+    "names": ["net revenue", "net sales", "net ciro", "net satış"],
+    "sql": "SUM(order_items.quantity * order_items.unit_price) FILTER (WHERE orders.status <> 'X')",
+    "rows_of": "order_items", "unit": "EUR", "approved_by": "finance",
+    "note": "Without cancelled orders. Returned products are not taken away."}
+}, "tables": {
   "customers": {
     "description": "one row per customer: city, segment and sign-up date",
     "columns": {"segment": "values: consumer, business", "signup_date": "YYYY-MM-DD"},
