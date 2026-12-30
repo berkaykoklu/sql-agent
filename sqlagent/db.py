@@ -341,6 +341,10 @@ class Database:
         nameless = {t for t, c in real if not c and self._open is not None and (t, c) not in self._open}
         self._countable = {_ascii_lower(t) for t in self.table_names if t not in nameless}
         self._map: dict | None = None
+        self.metrics: dict[str, dict] = {}
+        if cat.metrics(catalog):
+            from sqlagent import formulas  # it needs this module
+            self.metrics = formulas.check(self, self._scope)
 
     def check_grants(self) -> None:
         """Refuse a login that can read too much. An admin can change a grant at any time, so each question starts with this."""
@@ -523,6 +527,14 @@ class Database:
         except QueryError as e:
             return f"ERROR: {e}"
         return _listing(rows, total)
+
+    def can_read(self, sql: str) -> bool:
+        """The database knows the names and the functions of the query. This does not run it."""
+        try:
+            self._query(sql, explain=True)
+        except QueryError:
+            return False
+        return True
 
     @property
     def rows_hidden(self) -> bool:

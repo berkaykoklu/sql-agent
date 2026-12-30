@@ -10,7 +10,8 @@ import pytest
 from test_agent import FakeClient, call, reply
 
 from sqlagent.agent import agent
-from sqlagent.db import Database, QueryError
+from sqlagent.db import Database, QueryError, SafeError
+from sqlagent.formulas import expand
 from sqlagent.sources import repeats, ties
 
 PG_URL = os.environ.get("PG_URL", "")
@@ -571,3 +572,22 @@ def test_a_sum_of_money_keeps_its_cents_and_the_person_sees_the_same_query(pg):
     assert "1026276.59" in result.steps[0]["output"]
     assert "DOUBLE PRECISION" in result.sql
     assert round(pg.execute(result.sql)[0][0], 6) == 1026276.59
+
+
+def test_a_formula_works_on_postgresql():
+    metrics = {"clients": {"rows_of": "client", "note": "n", "sql": "COUNT(client.client_id) FILTER (WHERE district.a3 <> 'Prague')"}}
+    db = Database(PG_URL, {"metrics": metrics}, tables=["account", "client", "district"], timeout=5.0)
+    sql, used = expand('SELECT d.a2 AS "Town", METRIC(clients) FROM client c JOIN district AS d USING (district_id) GROUP BY 1 ORDER BY "Town"', db)
+    assert used == ["clients"] and db.execute(sql) == [("Town 1", 0), ("Town 2", 1)]
+    with pytest.raises(SafeError, match="counts a row of client more than one time"):
+        expand("SELECT METRIC(clients) FROM client c JOIN district d USING (district_id) JOIN account a USING (district_id)", db)
+    each = "WITH Towns AS (SELECT d.district_id, METRIC(clients) AS n FROM client c JOIN district d USING (district_id) GROUP BY 1)"
+    assert db.execute(expand(f"{each} SELECT SUM(T.n) FROM Towns AS T JOIN district d USING (district_id)", db)[0]) == [(1,)]
+    share = f"{each} SELECT d.a2, n / SUM(n) OVER () FROM Towns JOIN district d USING (district_id) ORDER BY 1"
+    assert [float(n) for _, n in db.execute(expand(share, db)[0])] == [0, 1]
+    with pytest.raises(SafeError, match="adds up a result of METRIC more than one time"):
+        expand(f"{each} SELECT SUM(T.n) FROM Towns AS T JOIN account a USING (district_id)", db)
+    rollup = "SELECT d.a2, METRIC(clients) FROM client c JOIN district d USING (district_id) GROUP BY ROLLUP (d.a2)"
+    assert len(db.execute(expand(rollup, db)[0])) == 3
+    with pytest.raises(QueryError, match="clients"):  # the server reads the formula at the start, also its types
+        Database(PG_URL, {"metrics": {"clients": metrics["clients"] | {"sql": "SUM(client.gender)"}}}, timeout=5.0)
