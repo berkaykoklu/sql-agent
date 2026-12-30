@@ -50,7 +50,11 @@ def check(db: Database, listed: set[str] | None) -> dict[str, dict]:
     columns = {t.lower(): {c.lower() for c in found} for t, found in db.columns().items()}
     real = {t.lower(): t for t in db.columns()}
     for name, entry in cat.metrics(db.catalog).items():
-        if not _name_of(sqlglot.parse_one(f"SELECT METRIC({name})", dialect=dialect).expressions[0]):
+        try:
+            readable = _name_of(sqlglot.parse_one(f"SELECT METRIC({name})", dialect=dialect).expressions[0])
+        except SqlglotError:
+            readable = ""
+        if not readable:
             raise ValueError(f"the name {name} of a formula is a word of SQL")
         found = _formula(name, entry, dialect)
         if listed is not None and not listed.issuperset(needs(entry, dialect)):

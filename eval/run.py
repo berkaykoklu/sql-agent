@@ -116,6 +116,8 @@ def evaluate(client, q: dict, condition: str, db: Database, model: ModelConfig =
         "cached_tokens": r.cached_tokens, "written_tokens": r.written_tokens,
         "cost": r.cost, "exhausted": r.exhausted, "seconds": round(seconds, 2),
     }
+    if r.formulas or r.problem:
+        row |= {"written": r.written, "formulas": r.formulas, "problem": r.problem}
     if "ordered" in q:
         row |= _livesql(db, r.sql, accepted[0], q["ordered"])
     if r.sql_before_critic is not None:

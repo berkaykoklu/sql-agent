@@ -222,7 +222,7 @@ def test_a_wrong_formula_stops_the_program_at_the_start(path, change, says):
     assert "net_revenue" in str(e.value)
 
 
-@pytest.mark.parametrize("name", ["net revenue", "1st", "", "select", "current_date", "true", "null"])
+@pytest.mark.parametrize("name", ["net revenue", "1st", "", "select", "current_date", "true", "null", "case", "from", "not"])
 def test_a_name_that_sql_cannot_read_is_refused(path, name):
     with pytest.raises(ValueError, match="name"):
         opened(path, {name: NET})

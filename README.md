@@ -389,6 +389,28 @@ Then we asked 40 of these questions, picked at random, with more thinking and wi
   In 11 the results differed.
 - We do not publish the result files: they hold the reference queries, and the authors of the benchmark keep these private.
 
+### Approved formulas
+
+Do formulas in the catalog give more right answers than the same definitions as text? `gpt-6.2-sol` wrote 78 formulas from the definitions and
+the structure of the 4 databases. It did not see the questions. The program refused 3 more, because they did not run. Then `gpt-6-luna` answered
+the 79 questions three times with the formulas, and three times without them. Both sides had the definitions.
+
+| 79 questions, three runs each | Strict | Content |
+|---|---|---|
+| Definitions | 44.7% | 51.1% |
+| Definitions and formulas | 42.2% | 47.3% |
+
+- **No measurable difference:** content −3.8 points, 95% CI [−10.1, +2.1], and strict −2.5 [−8.0, +3.0].
+- The model used a formula in 117 of 237 answers. In the 36 questions where it never used one, both sides have the same number of right answers.
+  We looked at this split after the run, so it is only a hint.
+- **At a company, a person approves each formula. Here nobody did.** We read the four questions that lost the most. In two of them, the larger model
+  took the wrong one of two columns that look the same, such as `leverage` and `leverage_multiplier`. A wrong formula makes each answer wrong in
+  the same way. In one more, the formula was right, but it changed `REAL` to `numeric`, and PostgreSQL then keeps 6 digits. We changed
+  `REAL` to `double precision` before each `numeric` in the saved queries of both sides, and scored them again: content −3.0 [−8.9, +2.5].
+- So do not use the draft of a model without a person who reads it. We keep the feature for a company that wants one fixed formula.
+- This test does not say what formulas that a person approved would give.
+- The formulas cost $0.21 and the six runs $0.51.
+
 ### Questions that the data cannot answer
 
 Each BIRD question has an answer in the data. Real users also ask for data that is not there. `eval/adversarial.json`
@@ -831,7 +853,7 @@ uv run --env-file .env sqlagent-scan --url "postgresql+psycopg://user:pw@host/db
 - The program reads each formula at the start. It stops when a formula has a closed column, a second statement or a wrong type.
 - **Limits:** the code does not see a join that loses rows, a formula for the wrong question, or a query of the model without `METRIC`. When rows
   repeat only among those that the formula or a `HAVING` leaves out, it refuses a right query. The check reads the same rows as the query, so an answer takes longer.
-- We did not measure yet if formulas give more right answers.
+- On LiveSQLBench, formulas that a model wrote and nobody approved gave no measurable difference (see "Approved formulas").
 
 - The list of columns that are easy to mix up is short, but not complete. We compared it with the wrong answers of the agent on mini-dev. In 39
   of them, the SQL used other columns than the correct query. The list has such a pair in 8 of the 39. It holds 0.8% of all pairs of columns.
