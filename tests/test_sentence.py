@@ -1,7 +1,7 @@
 import pytest
 from test_agent import FakeClient, reply
 
-from sqlagent.sentence import numbers_agree, sentence
+from sqlagent.sentence import months_agree, numbers_agree, sentence
 
 ROWS = [["Electronics", 324567.81], ["Shoes", 268749.5]]
 
@@ -54,6 +54,48 @@ def test_a_sentence_with_a_wrong_number_is_not_shown():
     said = [sentence(client, "Orders in Paris?", [], ["n"], [[7]]) for _ in range(4)]
     assert [text for text, _, _ in said] == ["", "Paris had 7 orders.", "", ""]
     assert all(cost > 0 for _, cost, _ in said)
+
+
+APRIL = "SELECT count(*) FROM orders WHERE order_date >= '2026-04-01' AND order_date < '2026-05-01'"
+
+
+@pytest.mark.parametrize(("text", "agree"), [
+    ("Mart 2026'da 41 sipariş var.", False),  # the demo said this for a query that counted April
+    ("Nisan 2026'da 41 sipariş var.", True),
+    ("There were 41 orders in April 2026.", True),
+    ("There were 41 orders in May 2026.", False),  # the first day after the period
+    ("There may be 41 orders.", True),
+    ("41 sipariş var.", True),
+])
+def test_a_month_in_the_sentence_is_in_the_query(text, agree):
+    assert months_agree(text, [[41]], APRIL) == agree
+
+
+@pytest.mark.parametrize(("text", "sql", "agree"), [
+    ("Şubat 9 ile birinci.", "WHERE d BETWEEN '2026-01-01' AND '2026-03-31'", True),  # inside the period
+    ("Nisan 9 ile birinci.", "WHERE d BETWEEN '2026-01-01' AND '2026-03-31'", False),
+    ("Mayıs'ta 9 var.", "WHERE d >= DATE '2026-05-01' AND d < DATE '2026-05-16'", True),
+    ("Mayıs'ta 9 var.", "WHERE d LIKE '2026-05%'", True),
+    ("Haziran'da 9 var.", "WHERE d LIKE '2026-05%'", False),
+    ("Mayıs'ta 9 var.", "WHERE month = '202605'", True),
+    ("Ocak ile Aralık arasında 9 var.", "WHERE d LIKE '2026%'", True),
+    ("Mayıs'ta 9 var.", "WHERE strftime('%m', d) = '05'", True),  # we cannot check it
+    ("Mayıs'ta 9 var.", "SELECT count(*) FROM t", False),
+])
+def test_the_forms_of_a_period(text, sql, agree):
+    assert months_agree(text, [[9]], sql) == agree
+
+
+def test_a_month_of_the_rows_or_of_the_question_is_good():
+    assert months_agree("En iyi ay Kasım 2026.", [["2026-11", 9]], "SELECT 1")
+    assert months_agree("Mart 41 ile birinci.", [["Mart", 41]], "SELECT ay, adet FROM t")
+    assert months_agree("Mart kampanyası 9 sipariş getirdi.", [[9]], "SELECT 1", ["mart kampanyası kaç sipariş getirdi?"])
+
+
+def test_a_sentence_with_a_wrong_month_is_not_shown():
+    client = FakeClient([reply("Mart 2026'da 41 sipariş var."), reply("Nisan 2026'da 41 sipariş var.")])
+    texts = [sentence(client, "Peki ya önceki ay?", ["2026-04-01"], ["n"], [[41]], sql=APRIL)[0] for _ in range(2)]
+    assert texts == ["", "Nisan 2026'da 41 sipariş var."]
 
 
 def said(rows, columns=("month", "orders"), text="It is so."):

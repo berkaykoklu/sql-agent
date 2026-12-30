@@ -1,8 +1,9 @@
-"""The answer as one sentence. The model writes it from the rows, and a program compares each number in it with the rows."""
+"""The answer as one sentence. The model writes it from the rows, and a program compares each number and each month in it with the rows and the SQL."""
 import json
 import re
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
+from datetime import date, timedelta
 from decimal import Decimal
 from numbers import Number
 
@@ -70,6 +71,43 @@ def numbers_agree(sentence: str, columns: Sequence[str], rows: Sequence[Sequence
     return all(any(v in known or any(_is(v, value) for value in values) for v in number) for number in _numbers(sentence))
 
 
+_MONTHS = {name: n for names in ("January February March April May June July August September October November December",
+                                 "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık") for n, name in enumerate(names.split(), 1)}
+_DATE = re.compile(r"(\d{4})-?(0[1-9]|1[0-2])(?!\d)(?:-(\d\d))?|(\d{4})(0[1-9]|1[0-2])(\d\d)(?!\d)")
+_IN_SQL = re.compile(r"(<(?!=)\s*(?:[a-z]+\s*\(?\s*)?)?'(\d{4}[^']*)'", re.IGNORECASE)
+_ONLY_MONTH = re.compile(r"'%m'|\(\s*'?month\b|,\s*6\s*,\s*2\s*\)", re.IGNORECASE)  # strftime, EXTRACT, date_part, substr
+
+
+def _dates(text: str) -> Iterator[date]:
+    for found in _DATE.finditer(text):
+        year, month, day = (int(part or 1) for part in (found.groups()[:3] if found[1] else found.groups()[3:]))
+        try:
+            yield date(year, month, day)
+        except ValueError:  # 2026-02-31
+            continue
+
+
+def months_agree(sentence: str, rows: Sequence[Sequence], sql: str, given: Sequence[str] = ()) -> bool:
+    """Each month that the sentence names is in the rows, in the period of the SQL, or in a text that the reader knows (`given`).
+    A period goes from the first to the last date of the SQL, so a month between two periods is not found."""
+    said = {name for name in _MONTHS if re.search(rf"\b{name}\b", sentence)}
+    texts = [str(cell) for row in rows for cell in row if not _number(cell)]
+    known = " ".join([*texts, *given]).lower()
+    said = {name for name in said if name.lower() not in known}
+    if not said or _ONLY_MONTH.search(sql):  # '04' alone is also a day or a code: we cannot check it
+        return True
+    period = []
+    for before, text in _IN_SQL.findall(sql):
+        period += [d - timedelta(1) if before else d for d in _dates(text)]
+        if re.fullmatch(r"\d{4}%?", text):
+            period += [date(int(text[:4]) or 1, 1, 1), date(int(text[:4]) or 1, 12, 31)]
+    months = {d.month for text in texts for d in _dates(text)}
+    if period:
+        first, last = (d.year * 12 + d.month - 1 for d in (min(period), max(period)))
+        months |= {n % 12 + 1 for n in range(first, min(last, first + 11) + 1)}
+    return {_MONTHS[name] for name in said} <= months
+
+
 def _number(cell) -> bool:
     return isinstance(cell, Number) and not isinstance(cell, bool)
 
@@ -97,9 +135,9 @@ def _shown(columns: Sequence[str], rows: Sequence[Sequence]) -> list[tuple[str, 
 
 
 def sentence(client, question: str, reading: Sequence[str], columns: Sequence[str], rows: Sequence[Sequence],
-             model: ModelConfig = WRITER) -> tuple[str, float, str]:
-    """(the sentence, its cost, the text of the model). The sentence is empty when a number in it is not in the rows, and
-    when the result is too long for a sentence."""
+             model: ModelConfig = WRITER, sql: str = "") -> tuple[str, float, str]:
+    """(the sentence, its cost, the text of the model). The sentence is empty when a number in it is not in the rows, when it names
+    a month that is not in the `sql`, and when the result is too long for a sentence."""
     shown = _shown(columns, rows)
     if not shown:
         return "", 0.0, ""
@@ -113,4 +151,5 @@ def sentence(client, question: str, reading: Sequence[str], columns: Sequence[st
     if re.fullmatch(r'["“][^"“”]*["”]', raw):
         raw = raw[1:-1]
     good = raw and len(raw) <= MAX_SENTENCE and numbers_agree(raw, columns, [row for _, row in shown], [question, *reading, str(len(rows))])
+    good = good and (not sql or months_agree(raw, [row for _, row in shown], sql, [question]))
     return raw if good else "", model.cost(*token_counts(reply.usage)), raw
