@@ -4,10 +4,14 @@
 
 With one "open" list, every column and table that no list names is closed. {"open": "all"} opens everything but the private columns.
 The model gets no value of a row, unless the catalog says {"rows": "visible"}. With {"rows": "hidden"}, a "values" list names the
-columns, such as codes, that are an exception."""
+columns, such as codes, that are an exception.
+
+"metrics" has the approved formulas: {"net_revenue": {"sql": "SUM(items.price)", "rows_of": "items", "note": "Without tax.",
+"names": ["net sales"], "unit": "EUR", "approved_by": "finance"}}. "rows_of" is the table that the formula adds up (see sqlagent/formulas.py)."""
 import csv
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -39,6 +43,24 @@ def rules(catalog: Catalog | None) -> list[str]:
     return [" ".join(r.split()) for r in found if r.strip()]
 
 
+def metrics(catalog: Catalog | None) -> dict[str, dict]:
+    """The approved formulas. sqlagent/formulas.py checks them with the database."""
+    found = (catalog or {}).get("metrics", {})
+    if not isinstance(found, dict):
+        raise ValueError('"metrics" must be {name: formula}')  # noqa: TRY004 - a wrong file, like the others
+    for name, entry in found.items():
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) or name.lower() in ("select", "with", "from", "distinct", "all", "case", "not", "null"):
+            raise ValueError(f"the name {name!r} of a formula must be one word, such as net_revenue, and not a word of SQL")
+        if not isinstance(entry, dict) or (unknown := entry.keys() - {"sql", "rows_of", "note", "names", "unit", "approved_by"}):
+            raise ValueError(f"the formula {name} has an unknown key: {', '.join(sorted(unknown)) if isinstance(entry, dict) else entry}")
+        for key in ("sql", "rows_of", "note"):
+            if not isinstance(entry.get(key), str) or not entry[key].strip():
+                raise ValueError(f'the formula {name} needs "{key}"')
+        if not isinstance(names := entry.get("names", []), list) or not all(isinstance(n, str) for n in names):
+            raise ValueError(f'"names" of the formula {name} must be a list of words')
+    return found
+
+
 def table_note(catalog: Catalog | None, table: str) -> str:
     return _entry(catalog, table).get("description", "")
 
@@ -52,7 +74,7 @@ def _listed(catalog: Catalog | None, key: str) -> set[tuple[str, str]]:
     """The (table, column) pairs of one kind of list, as the catalog writes them."""
     tables = (catalog or {}).get("tables", {})
     # a misspelled key must not leave a private column open
-    unknown = (catalog or {}).keys() - {"tables", "open", "rows", "rules"}
+    unknown = (catalog or {}).keys() - {"tables", "open", "rows", "rules", "metrics"}
     unknown = unknown.union(*(entry.keys() - {"description", "columns", "open", "private", "values"} for entry in tables.values()))
     if unknown:
         raise ValueError(f"unknown catalog key: {', '.join(sorted(unknown))}")

@@ -10,7 +10,8 @@ import pytest
 from test_agent import FakeClient, call, reply
 
 from sqlagent.agent import agent
-from sqlagent.db import Database, QueryError
+from sqlagent.db import Database, QueryError, SafeError
+from sqlagent.formulas import expand
 from sqlagent.sources import repeats, ties
 
 PG_URL = os.environ.get("PG_URL", "")
@@ -571,3 +572,14 @@ def test_a_sum_of_money_keeps_its_cents_and_the_person_sees_the_same_query(pg):
     assert "1026276.59" in result.steps[0]["output"]
     assert "DOUBLE PRECISION" in result.sql
     assert round(pg.execute(result.sql)[0][0], 6) == 1026276.59
+
+
+def test_a_formula_works_on_postgresql():
+    metrics = {"clients": {"rows_of": "client", "note": "n", "sql": "COUNT(client.client_id) FILTER (WHERE district.a3 <> 'Prague')"}}
+    db = Database(PG_URL, {"metrics": metrics}, tables=["account", "client", "district"], timeout=5.0)
+    sql, used = expand('SELECT d.a2 AS "Town", METRIC(clients) FROM client c JOIN district AS d USING (district_id) GROUP BY 1 ORDER BY "Town"', db)
+    assert used == ["clients"] and db.execute(sql) == [("Town 1", 0), ("Town 2", 1)]
+    with pytest.raises(SafeError, match="counts a row of client more than one time"):
+        expand("SELECT METRIC(clients) FROM client c JOIN district d USING (district_id) JOIN account a USING (district_id)", db)
+    with pytest.raises(QueryError, match="clients"):  # the server reads the formula at the start, also its types
+        Database(PG_URL, {"metrics": {"clients": metrics["clients"] | {"sql": "SUM(client.gender)"}}}, timeout=5.0)

@@ -341,6 +341,9 @@ class Database:
         nameless = {t for t, c in real if not c and self._open is not None and (t, c) not in self._open}
         self._countable = {_ascii_lower(t) for t in self.table_names if t not in nameless}
         self._map: dict | None = None
+        if cat.metrics(catalog):
+            from sqlagent import formulas  # it needs this module
+            formulas.check(self)
 
     def check_grants(self) -> None:
         """Refuse a login that can read too much. An admin can change a grant at any time, so each question starts with this."""
