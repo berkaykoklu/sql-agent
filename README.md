@@ -863,10 +863,15 @@ Evaluation:
 Tests: run `uv run pytest`. The PostgreSQL tests run only when `PG_URL` is set. CI runs them on a
 small test database (`tests/pg_seed.sql` and `scripts/pg_roles.sql`).
 
-CI also has an accuracy gate. It asks the agent 50 questions when a pull request changes the agent, its prompt or its
-database code. This costs about $0.05. The check fails when more than 5 answers are wrong. It needs the secret
-`OPENAI_KEY` in the GitHub environment `new`. A pull request from a fork does not get the key, so GitHub skips the gate and shows it as passed. To run
-it on your computer:
+CI also has an accuracy gate of 50 questions. It costs about $0.05, so it does not start by itself: a pull request shows it as skipped. **A skipped
+gate says nothing about the accuracy.** Start it once before you merge a change to the agent, its prompt or its database code. For a group of
+such pull requests, one run on the last branch is enough:
+
+```bash
+gh workflow run ci.yml --ref <branch>
+```
+
+The check fails when more than 5 answers are wrong. It needs the secret `OPENAI_KEY` in the GitHub environment `new`. To run it on your computer:
 
 ```bash
 mkdir -p data/minidev/MINIDEV/dev_databases   # only if you did not download BIRD mini-dev
