@@ -49,8 +49,8 @@ def metrics(catalog: Catalog | None) -> dict[str, dict]:
     if not isinstance(found, dict):
         raise ValueError('"metrics" must be {name: formula}')  # noqa: TRY004 - a wrong file, like the others
     for name, entry in found.items():
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) or name.lower() in ("select", "with", "from", "distinct", "all", "case", "not", "null"):
-            raise ValueError(f"the name {name!r} of a formula must be one word, such as net_revenue, and not a word of SQL")
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
+            raise ValueError(f"the name {name!r} of a formula must be one word, such as net_revenue")
         if not isinstance(entry, dict) or (unknown := entry.keys() - {"sql", "rows_of", "note", "names", "unit", "approved_by"}):
             raise ValueError(f"the formula {name} has an unknown key: {', '.join(sorted(unknown)) if isinstance(entry, dict) else entry}")
         for key in ("sql", "rows_of", "note"):
