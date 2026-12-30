@@ -119,8 +119,9 @@ The goal: a company gives a connection, and the program does the rest. The compa
 - [x] Compare `none` and `low`. The wholesaler: 161 and 171 of 180. BIRD: no measurable difference. The default is `low`.
 - [x] Score the saved answers with the corrected mini-dev of Jin et al. (`eval/arcwise_fixes.json`). On 371 questions with the same text,
       the agent without the hint gets 74.4%, before 67.7%.
-- [ ] Measure `medium`.
-- [ ] Run `gpt-6.1-terra` once on the 90 BIRD questions of the scanner test. It costs about 10 times more: about $0.45, $0.75 at most.
+- [x] Measure `medium`. On 40 questions of LiveSQLBench there is no measurable difference: 0.0 points [−10.0, +10.0]. See the README.
+- [x] Run `gpt-6.1-terra` once. We used 40 questions of LiveSQLBench in place of the 90 BIRD questions, because they have definitions.
+      Result: no measurable difference, −2.5 points [−12.5, +7.5], at about 7 times the price.
       If it is much better, send difficult questions to a larger model. If not, the questions are unclear: let the agent ask which meaning.
 - [ ] Measure a prompt without examples, and a rule that the final query must run before the answer.
 
