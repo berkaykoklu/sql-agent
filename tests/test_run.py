@@ -332,3 +332,21 @@ def test_a_server_with_own_catalogs_needs_the_name_of_the_database(monkeypatch, 
     monkeypatch.setattr("sys.argv", ["run.py", "--out", str(tmp_path / "o"), *flags])
     with pytest.raises(SystemExit):
         main()
+
+
+def test_a_model_of_openai_that_we_know_needs_no_server(database, tmp_path, monkeypatch):
+    from eval import run
+    used = []
+
+    def client(self):
+        used.append(self)
+        return FakeClient([reply("SELECT 1")])
+
+    monkeypatch.setattr(ModelConfig, "client", client)
+    monkeypatch.setattr(run, "database_for", lambda *_: database)
+    (tmp_path / "q.json").write_text(json.dumps([question("SELECT 1")]))
+    monkeypatch.setattr("sys.argv", ["run.py", "--questions", str(tmp_path / "q.json"), "--out", str(tmp_path / "o"), "--model", "gpt-6.1-terra"])
+    main()
+    row = json.loads((tmp_path / "o").read_text())
+    assert (used[0].name, used[0].reasoning_effort, row["condition"]) == ("gpt-6.1-terra", "low", "explorer:gpt-6.1-terra")
+    assert row["cost"] == pytest.approx((100 * 1.0 + 10 * 5.0) / 1e6)

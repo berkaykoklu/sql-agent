@@ -20,7 +20,7 @@ from eval.livesql import covers, same
 from sqlagent.agent import agent, one_shot
 from sqlagent.catalog import from_bird_csv, load
 from sqlagent.db import QUESTIONS, Database, QueryError, bird, db_file, same_result
-from sqlagent.model import LUNA, ModelConfig
+from sqlagent.model import LUNA, TERRA, ModelConfig
 
 CRITIC_ROUNDS = {"explorer": 0, "explorer_critic": 2}
 
@@ -180,7 +180,7 @@ def main() -> None:
     p.add_argument("--no-hint", action="store_true", help="hide the BIRD hint; real users do not give one")
     p.add_argument("--table-notes", action="store_true", help="show our description of each table in the first message")
     p.add_argument("--talk", action="store_true", help="the prompt of the web page: the agent also says how it read the question")
-    p.add_argument("--model", help="model name on an OpenAI-compatible server; needs --base-url")
+    p.add_argument("--model", help=f"{TERRA.name}, or a model on an OpenAI-compatible server with --base-url")
     p.add_argument("--base-url", help="address of that server, e.g. http://localhost:11434/v1 for Ollama")
     p.add_argument("--catalogs", type=Path, help="a folder with <database>.json, in place of the notes of BIRD, for example from sqlagent-scan")
     p.add_argument("--dbs", nargs="+", help="only the questions of these databases")
@@ -193,10 +193,11 @@ def main() -> None:
         p.error("--talk is only for the agent")
     if a.db_url and bool(a.catalogs) != ("{db}" in a.db_url):
         p.error("--catalogs on a server needs {db} in --db-url, and {db} needs --catalogs")
-    if bool(a.model) != bool(a.base_url):
+    if bool(a.model) != bool(a.base_url) and (a.model, a.base_url) != (TERRA.name, None):
         p.error("--model and --base-url go together")
     # temperature 0, so that two runs of a local model can be compared
-    model = ModelConfig(a.model, 0, 0, temperature=0, base_url=a.base_url) if a.model else replace(LUNA, reasoning_effort=a.effort)
+    model = ModelConfig(a.model, 0, 0, temperature=0, base_url=a.base_url) if a.base_url else \
+        replace(TERRA if a.model else LUNA, reasoning_effort=a.effort)
 
     # mini-dev ships items 137 and 138 twice, byte-identical; 498 unique questions
     questions = list({q["question_id"]: q for q in json.loads(Path(a.questions).read_text())}.values())

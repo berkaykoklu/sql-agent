@@ -94,6 +94,9 @@ def token_counts(usage) -> tuple[int, int, int, int]:
 # Verified 2026-12-28 on OpenAI's models and pricing pages.
 LUNA = ModelConfig("gpt-6-luna", usd_per_m_input=0.10, usd_per_m_output=0.50, usd_per_m_cached=0.01, usd_per_m_written=0.125,
                    reasoning_effort="low")
+# Only for a comparison in eval/run.py. Prices of 2026-12-30.
+TERRA = ModelConfig("gpt-6.1-terra", usd_per_m_input=1.00, usd_per_m_output=5.00, usd_per_m_cached=0.05, usd_per_m_written=1.25,
+                    reasoning_effort="low")
 # It writes the notes of a new database once (sqlagent/scan.py). Its reply can take minutes.
 SOL = ModelConfig("gpt-6.2-sol", usd_per_m_input=2.00, usd_per_m_output=10.00, usd_per_m_cached=0.10, usd_per_m_written=2.50,
                   reasoning_effort="medium", timeout=600)
