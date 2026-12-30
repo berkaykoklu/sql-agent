@@ -818,6 +818,13 @@ These rules are for each closed column, with `open` and with `private`:
 - Other databases: the program does not start.
 - A view or a generated column can show the value under another name. Mark that column too, or do not grant it.
 
+To show a safe part of a closed column on PostgreSQL, such as the year of birth, make a masked view. `scripts/pg_roles.sql` has an example.
+
+- Give the view the name of its table, and put its schema first in the `search_path` of the login. Grant the view, not the table.
+- Give the masked column a new name, such as `birth_year`. Name the columns of the view in an `open` list. A `private` list does not show views.
+- The model sees the keys and the joins of the table behind the view. So the view must have at most one row for each row of the table.
+- PostgreSQL reads the table with the rights of the owner of the view. So the login needs no right on the table.
+
 Evaluation:
 - `eval/run.py` runs the questions. You can stop and resume it. Flags: `--questions`, `--sample`, `--db-url`,
   `--critic`, `--one-shot`, `--no-hint`. `--label` adds text to the condition name.

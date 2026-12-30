@@ -59,6 +59,13 @@ WHERE pg_table_is_visible(c.oid) AND a.attnum > 0 AND NOT a.attisdropped
 _SERVER_RIGHTS = """SELECT bool_or(rolreplication OR has_function_privilege(oid, 'pg_catalog.pg_read_file(text)', 'EXECUTE'))
 FROM pg_roles WHERE pg_has_role(oid, 'MEMBER')"""
 
+# The schema of the table behind each masked view: the view reads it, and it has the same name. With two such tables, there is no key.
+_BEHIND = """SELECT v.relname::text, min(n.nspname::text) FROM pg_class v JOIN pg_rewrite w ON w.ev_class = v.oid
+JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = w.oid AND d.refclassid = 'pg_class'::regclass
+JOIN pg_class t ON t.oid = d.refobjid AND t.relname = v.relname JOIN pg_namespace n ON n.oid = t.relnamespace
+WHERE v.relkind IN ('v', 'm') AND t.relkind IN ('r', 'p') AND pg_table_is_visible(v.oid)
+GROUP BY v.relname HAVING count(DISTINCT t.oid) = 1"""
+
 # Tables that the login, or a role that it can switch to, can change. Everybody may "update" pg_settings, so the system schemas do not count.
 _WRITABLE = """SELECT DISTINCT c.oid::regclass::text FROM pg_class c JOIN pg_roles r ON pg_has_role(r.oid, 'MEMBER')
 WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND c.relnamespace NOT IN ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
@@ -292,6 +299,12 @@ class Database:
         self._columns = {t: self._columns[t] for t in self.table_names}  # the name of a closed table can be a secret too
         if self._open is not None and not self.table_names:
             raise QueryError("no open column: the catalog opens nothing that this login and this table list can read")
+        behind = self._rows(_BEHIND) if self.kind == "postgresql" and self._open is not None else []
+        for view, schema in behind:
+            if view in self.table_names:
+                key = insp.get_pk_constraint(view, schema=schema)["constrained_columns"]
+                self._pks[view] = set(key) if all(shown(view, c) for c in key) else set()  # a part of a key is not a key
+                self._fks[view] = insp.get_foreign_keys(view, schema=schema)
         in_map = {t.lower() for t in self.table_names}  # a join must not name a table or a column that is not in the map
         self._fks = {t: [fk for fk in fks if fk["referred_table"].lower() in in_map
                          and all(shown(t, c) for c in fk["constrained_columns"])

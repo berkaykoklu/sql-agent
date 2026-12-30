@@ -40,3 +40,12 @@ BEGIN
         EXECUTE format('REVOKE SELECT ON %s FROM PUBLIC', v);
     END LOOP;
 END $$;
+
+-- Example of a masked view: the login "support" sees the year of birth, but not the date. See "masked view" in README.md.
+-- CREATE SCHEMA masked;
+-- CREATE VIEW masked.client WITH (security_barrier) AS
+--     SELECT client_id, gender, extract(year FROM birth_date)::int AS birth_year FROM public.client;
+-- REVOKE SELECT ON public.client FROM support;  -- also takes back the grants on single columns
+-- GRANT USAGE ON SCHEMA masked TO support;
+-- GRANT SELECT ON masked.client TO support;
+-- ALTER ROLE support SET search_path = masked, public;

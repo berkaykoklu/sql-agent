@@ -38,6 +38,7 @@ the database.
 | Read the SQL of another user with the same role | `track_activities = off` in `scripts/pg_roles.sql` | `test_users_of_one_role_do_not_see_each_others_queries` |
 | Stop other queries, take all the locks, or write to the log of the server from a `SELECT` | `REVOKE EXECUTE` in `scripts/pg_roles.sql` | `test_no_function_reaches_outside_the_tables` |
 | Fill the disk of the server with a big sort | `temp_file_limit` in `scripts/pg_roles.sql` | `test_a_role_cannot_fill_the_disk_with_temporary_files` |
+| Read a closed column through the table behind a masked view | The login has no grant on the table. A view that shows more than the `open` list stops the start | `test_the_table_behind_a_masked_view_stays_closed`, `test_a_view_that_shows_more_than_the_open_list_is_refused` |
 | Change data with a login that may do it | The program refuses a login that can insert, update, delete or truncate, also through another role. It checks this again before each question | `test_a_login_that_can_change_data_is_refused` |
 | Start a very expensive query on PostgreSQL | Public mode: a limit for the estimated cost, `max_cost`. A query without an estimate does not start | `test_an_expensive_query_does_not_start`, `test_a_query_without_an_estimate_does_not_start`, `test_a_comment_cannot_hide_the_first_word`, `test_the_cost_limit_comes_from_the_config` |
 | Use the time of the server | Time limit of 10 seconds for each query (see the known limits) | `test_the_time_limit_covers_all_rows_together` |
