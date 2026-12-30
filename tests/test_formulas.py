@@ -1,5 +1,4 @@
 """The model writes METRIC(name), and our code puts the formula that the company approved into the SQL."""
-import logging
 import re
 
 import pytest
@@ -15,6 +14,7 @@ METRICS = {
     "net_revenue": NET,
     "rise": {"rows_of": "order_items", "note": "n", "sql": "order_items.unit_price - products.price"},
     "buyers": {"rows_of": "orders", "note": "n", "sql": "COUNT(DISTINCT orders.customer_id)"},
+    "all_sales": {"rows_of": "order_items", "note": "n", "sql": "total(order_items.quantity * order_items.unit_price)"},
     "best_price": {"rows_of": "order_items", "note": "n", "sql": "MAX(order_items.unit_price)"},
 }
 SALES = "FROM order_items i JOIN orders o ON o.order_id = i.order_id"
@@ -75,7 +75,7 @@ def test_a_catalog_without_formulas_changes_nothing(path):
 
 
 @pytest.mark.parametrize(("sql", "says"), [
-    ("SELECT METRIC(profit) FROM order_items", "no formula has the name profit. The names are: best_price, buyers, net_revenue, rise"),
+    ("SELECT METRIC(profit) FROM order_items", "no formula has the name profit. The names are: all_sales, best_price, buyers, net_revenue, rise"),
     ("SELECT METRIC('net_revenue') FROM order_items", "write METRIC(name)"),
     ("SELECT METRIC(o.net_revenue) FROM orders o", "write METRIC(name)"),
     ("SELECT METRIC() FROM orders o", "write METRIC(name)"),
@@ -98,13 +98,46 @@ def test_a_wrong_use_is_refused_with_a_text_for_the_model(shop, sql, says):
     f"WITH back AS (SELECT order_id FROM returns) SELECT METRIC(net_revenue) {SALES} JOIN back b ON b.order_id = o.order_id",
     f"SELECT o.channel, 1 {SALES} JOIN returns r ON r.order_id = o.order_id GROUP BY 1 HAVING METRIC(net_revenue) > 5",
     f"SELECT SUM(METRIC(rise)) {RETURNED} JOIN products p ON p.product_id = i.product_id",
+    f"SELECT total(METRIC(rise)) {RETURNED} JOIN products p ON p.product_id = i.product_id",
+    f"SELECT METRIC(all_sales) {RETURNED}",
+    f"SELECT METRIC(net_revenue), o.channel AS ch {RETURNED} WHERE ch <> 'zz'",
+    f"SELECT r.reason AS why, METRIC(net_revenue) {RETURNED} GROUP BY upper(why)",
+    f"SELECT o.*, METRIC(net_revenue) {RETURNED} GROUP BY 1",
+    f"WITH b AS (SELECT 1 AS why) SELECT r.reason AS why, METRIC(net_revenue) {RETURNED} GROUP BY why",
+    f"SELECT r.return_id AS reason, METRIC(net_revenue) {SALES} JOIN (SELECT * FROM returns) r ON r.order_id = o.order_id GROUP BY reason",
+    # the rows of a formula that another SELECT adds up
+    f"SELECT SUM(x) FROM (SELECT METRIC(rise) AS x {RETURNED} JOIN products p ON p.product_id = i.product_id)",
+    f"WITH a AS (SELECT METRIC(rise) AS x {RETURNED} JOIN products p ON p.product_id = i.product_id) SELECT SUM(x) FROM a",
 ])
 def test_a_join_that_repeats_rows_is_refused(shop, sql):
     with pytest.raises(SafeError, match="counts a row of order_items more than one time"):
         expand(sql, shop)
 
 
+EACH = f"WITH x AS (SELECT o.order_id, METRIC(net_revenue) AS n {SALES} GROUP BY 1)"
+
+
 @pytest.mark.parametrize("sql", [
+    f"{EACH} SELECT SUM(n) FROM x JOIN returns r ON r.order_id = x.order_id",
+    f"{EACH} SELECT r.reason, AVG(a.n) FROM x a JOIN returns r ON r.order_id = a.order_id GROUP BY 1",
+    f"{EACH}, y AS (SELECT * FROM x) SELECT SUM(y.n) FROM y JOIN returns r ON r.order_id = y.order_id",
+    f"SELECT SUM(x.n) FROM (SELECT o.order_id, METRIC(net_revenue) AS n {SALES} GROUP BY 1) x JOIN returns r ON r.order_id = x.order_id",
+    f"{EACH} SELECT DISTINCT SUM(n) OVER () FROM x JOIN returns r ON r.order_id = x.order_id",
+])
+def test_a_later_join_that_repeats_a_result_is_refused(shop, sql):
+    with pytest.raises(SafeError, match="adds up a result of METRIC more than one time"):
+        expand(sql, shop)
+
+
+@pytest.mark.parametrize("sql", [
+    f"{EACH} SELECT SUM(n) FROM x",
+    f"{EACH} SELECT c.city, SUM(n) FROM x JOIN orders o ON o.order_id = x.order_id JOIN customers c ON c.customer_id = o.customer_id GROUP BY 1",
+    f"{EACH} SELECT order_id, 100.0 * n / SUM(n) OVER () FROM x",
+    f"{EACH} SELECT x.order_id, 100.0 * n / SUM(n) OVER () FROM x JOIN orders o ON o.order_id = x.order_id",
+    f"{EACH} SELECT MAX(n), COUNT(r.return_id) FROM x JOIN returns r ON r.order_id = x.order_id",
+    f"{EACH}, back AS (SELECT order_id, count(*) AS b FROM returns GROUP BY 1) SELECT SUM(n), SUM(b) FROM x JOIN back ON back.order_id = x.order_id",
+    f"{EACH} SELECT n FROM x JOIN returns r ON r.order_id = x.order_id",
+    f"SELECT count(*) FROM orders WHERE order_id IN (SELECT o.order_id {RETURNED} JOIN products p ON p.product_id = i.product_id WHERE METRIC(rise) < 0)",
     f"SELECT substr(o.order_date, 1, 7) AS month, METRIC(net_revenue) {SALES} GROUP BY 1",
     f"SELECT substr(o.order_date, 1, 7) AS month, METRIC(net_revenue) {SALES} GROUP BY month ORDER BY 2 DESC LIMIT 3",
     f"SELECT METRIC(net_revenue) AS n, o.channel {SALES} GROUP BY 2",
@@ -129,18 +162,37 @@ def test_a_formula_in_the_filter_works_with_the_check(shop):
 
 @pytest.mark.parametrize("sql", [
     f"SELECT c.city, (SELECT METRIC(net_revenue) {SALES} WHERE o.customer_id = c.customer_id) FROM customers c",
-    f"SELECT o.channel, METRIC(net_revenue) {SALES} GROUP BY ROLLUP (o.channel)",
+    f"SELECT c.city, (SELECT METRIC(net_revenue) {RETURNED} WHERE o.order_date < signup_date) FROM customers c",
 ])
 def test_a_total_that_we_cannot_check_is_refused(shop, sql):
     with pytest.raises(SafeError, match="in its own WITH, with GROUP BY"):
         expand(sql, shop)
 
 
-def test_a_check_that_is_too_slow_does_not_stop_the_answer(shop, monkeypatch, caplog):
+def test_a_check_that_is_too_slow_refuses_the_query(shop, monkeypatch):
     monkeypatch.setattr(shop, "fetch", lambda *_, **__: (_ for _ in ()).throw(QueryError("timeout")))
-    with caplog.at_level(logging.WARNING):
-        assert expand(f"SELECT METRIC(net_revenue) {RETURNED}", shop)[1] == ["net_revenue"]
-    assert "net_revenue" in caplog.text
+    with pytest.raises(SafeError, match="cannot check"):
+        expand(f"SELECT METRIC(net_revenue) {SALES}", shop)
+
+
+def test_a_query_with_another_error_goes_to_the_database(shop):
+    """The database says what is wrong, so the model can correct it."""
+    assert "no such column" in shop.run(expand(f"SELECT METRIC(net_revenue) {SALES} WHERE o.missing = 1", shop)[0])
+
+
+def test_a_very_deep_query_is_an_error_for_the_model(shop):
+    for depth in (30, 44, 200, 2000):
+        try:
+            expand(f"SELECT {'(' * depth}METRIC(net_revenue){')' * depth} {SALES}", shop)
+        except SafeError as e:
+            assert "cannot read" in str(e)
+
+
+def test_a_table_list_leaves_out_the_formulas_of_other_tables(path):
+    db = Database.sqlite(path, load("demo/shop.json") | {"metrics": METRICS}, tables=["orders", "customers"])
+    assert expand("SELECT METRIC(buyers) FROM orders", db)[1] == ["buyers"]
+    with pytest.raises(SafeError, match="no formula has the name net_revenue. The names are: buyers"):
+        expand(f"SELECT METRIC(net_revenue) {SALES}", db)
 
 
 @pytest.mark.parametrize(("change", "says"), [
@@ -170,7 +222,7 @@ def test_a_wrong_formula_stops_the_program_at_the_start(path, change, says):
     assert "net_revenue" in str(e.value)
 
 
-@pytest.mark.parametrize("name", ["net revenue", "1st", "", "select"])
+@pytest.mark.parametrize("name", ["net revenue", "1st", "", "select", "current_date", "true", "null"])
 def test_a_name_that_sql_cannot_read_is_refused(path, name):
     with pytest.raises(ValueError, match="name"):
         opened(path, {name: NET})

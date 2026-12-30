@@ -1,9 +1,8 @@
 """The model writes METRIC(net_revenue), and this code puts the formula of the catalog into the SQL.
 
 The company approves each formula one time, so an answer cannot use another one. The code also refuses a query that counts a row two times:
-the formula names the table that it adds up, and a join can repeat the rows of this table.
+the formula names the table that it adds up, and a join can repeat the rows of this table. A query that we cannot check is refused too.
 """
-import logging
 import re
 from collections.abc import Iterator
 
@@ -15,9 +14,8 @@ from sqlglot.optimizer.scope import Scope, traverse_scope
 from sqlagent import catalog as cat
 from sqlagent.db import Database, QueryError, SafeError
 from sqlagent.path import NoPicture, _runnable
-from sqlagent.sources import CHECK_SECONDS, DIALECTS
+from sqlagent.sources import DIALECTS
 
-log = logging.getLogger(__name__)
 _CALL = re.compile(r"\bmetric\s*\(", re.IGNORECASE)
 
 
@@ -44,13 +42,20 @@ def _calls(node: exp.Expr) -> Iterator[exp.Anonymous]:
     return (f for f in node.find_all(exp.Anonymous) if f.name.upper() == "METRIC")
 
 
-def check(db: Database) -> None:
-    """At the start: each formula is one expression on open columns, and the database can read it."""
+def check(db: Database, listed: set[str] | None) -> dict[str, dict]:
+    """At the start: each formula is one expression on open columns, and the database can read it.
+    The result has the formulas that this database can use: `listed` has the only tables that the agent may see, in lower case."""
+    usable = {}
     dialect = DIALECTS[db.dialect]
     columns = {t.lower(): {c.lower() for c in found} for t, found in db.columns().items()}
     real = {t.lower(): t for t in db.columns()}
     for name, entry in cat.metrics(db.catalog).items():
+        if not _name_of(sqlglot.parse_one(f"SELECT METRIC({name})", dialect=dialect).expressions[0]):
+            raise ValueError(f"the name {name} of a formula is a word of SQL")
         found = _formula(name, entry, dialect)
+        if listed is not None and not listed.issuperset(needs(entry, dialect)):
+            continue
+        usable[name] = entry
         for column in found.find_all(exp.Column):
             if not column.table:
                 raise ValueError(f"the formula {name}: write the table before the column {column.name}")
@@ -67,6 +72,13 @@ def check(db: Database) -> None:
             db.execute(f"SELECT {entry['sql']} FROM {tables} WHERE 1 = 0")
         except QueryError as e:
             raise QueryError(f"the formula {name} does not run: {e}") from None
+    return usable
+
+
+def _name_of(call: exp.Expr) -> str:
+    """The name in METRIC(name), or nothing when it is written in another way."""
+    column = call.expressions[0] if len(call.expressions) == 1 else None
+    return column.name if isinstance(column, exp.Column) and not column.table and isinstance(column.this, exp.Identifier) else ""
 
 
 def needs(entry: dict, dialect: str) -> list[str]:
@@ -99,36 +111,39 @@ def _aliases(scope: Scope, dialect: str) -> dict[str, list[str]]:
     return found
 
 
-def _changes_when_repeated(node: exp.Expr) -> bool:
-    """A sum of repeated rows is wrong. The highest value and a number of different values stay right."""
-    return any(not isinstance(a, (exp.Max, exp.Min)) and not isinstance(a.this, exp.Distinct) for a in node.find_all(exp.AggFunc))
+def _totals(node: exp.Expr) -> list[exp.Expr]:
+    """The calculations that a repeated row makes wrong. The highest value and a number of different values stay right."""
+    found = node.find_all(exp.AggFunc, exp.Anonymous)  # sqlglot does not know total() of SQLite
+    return [f for f in found if (f.name.upper() == "TOTAL" if isinstance(f, exp.Anonymous)
+                                 else not isinstance(f, (exp.Max, exp.Min)) and not isinstance(f.this, exp.Distinct))]
 
 
 def expand(sql: str, db: Database) -> tuple[str, list[str]]:
     """(the SQL with the formulas, their names). SafeError has a text for the model when it uses a formula in a wrong way."""
-    metrics = {name.lower(): (name, entry) for name, entry in cat.metrics(db.catalog).items()}
-    if not metrics or not _CALL.search(sql):
+    if not _CALL.search(sql) or not db.metrics:
         return sql, []
+    metrics = {name.lower(): (name, entry) for name, entry in db.metrics.items()}
     dialect = DIALECTS[db.dialect]
+    unread = SafeError("our code cannot read the SQL around METRIC(name). Check the parentheses, or write the query in a simpler way")
     try:
-        tree, tokens = sqlglot.parse_one(sql, dialect=dialect), sqlglot.tokenize(sql, dialect=dialect)
-        scopes = traverse_scope(tree)
+        tokens = sqlglot.tokenize(sql, dialect=dialect)
+        scopes = traverse_scope(sqlglot.parse_one(sql, dialect=dialect))
     except (SqlglotError, RecursionError):
-        raise SafeError("our code cannot read the SQL around METRIC(name). Check the parentheses, or write the query in a simpler way") from None
+        raise unread from None
     place = {token.start: i for i, token in enumerate(tokens)}
     parts: list[tuple[int, int, str]] = []
     used: list[str] = []
     checks: dict[tuple[int, str], tuple[str, str]] = {}  # (number of the SELECT, table): (its alias, the name of a formula)
+    holds: set[int] = set()  # the numbers of the SELECTs that give the result of a formula to another one
     for number, scope in enumerate(scopes):
         for call in scope.find_all(exp.Anonymous):
             if call.name.upper() != "METRIC":
                 continue
-            column = call.expressions[0] if len(call.expressions) == 1 else None
-            if not isinstance(column, exp.Column) or column.table:
+            if not (said := _name_of(call)):
                 raise SafeError("write METRIC(name) with one name, without quotes and without a table")
-            if column.name.lower() not in metrics:
-                raise SafeError(f"no formula has the name {column.name}. The names are: {', '.join(sorted(cat.metrics(db.catalog)))}")
-            name, entry = metrics[column.name.lower()]
+            if said.lower() not in metrics:
+                raise SafeError(f"no formula has the name {said}. The names are: {', '.join(sorted(db.metrics))}")
+            name, entry = metrics[said.lower()]
             if isinstance(call.parent, (exp.Window, exp.Filter)):
                 raise SafeError(f"METRIC({name}) cannot have OVER or FILTER after it. Calculate it in its own WITH, with the condition in WHERE")
             aliases = _aliases(scope, dialect)
@@ -138,60 +153,72 @@ def expand(sql: str, db: Database) -> tuple[str, list[str]]:
                 if len(aliases[table]) > 1:
                     raise SafeError(f"METRIC({name}) cannot choose: {table} is there two times. Calculate METRIC({name}) in its own WITH")
             formula = _with_aliases(entry["sql"], {t: names[0] for t, names in aliases.items()}, dialect)
-            i = place[column.this.meta["start"]]
+            i = place[call.expressions[0].this.meta["start"]]
             parts.append((tokens[i - 2].start, tokens[i + 1].end + 1, f"({formula})"))
             used.append(name)
-            around = call.find_ancestor(exp.AggFunc, exp.Query)
-            total = around.copy() if isinstance(around, exp.AggFunc) else _formula(name, entry, dialect)
-            if _changes_when_repeated(total):
+            holds.add(number)
+            parsed = _formula(name, entry, dialect)
+            around = call.find_ancestor(exp.AggFunc, exp.Query, exp.Anonymous)
+            inside = around if isinstance(around, (exp.AggFunc, exp.Anonymous)) else None
+            if inside or _totals(parsed):
+                check = bool(_totals(inside.copy() if inside else parsed))
+            else:  # one value for each row: only a later SELECT can add them up
+                check = not parsed.find(exp.AggFunc) and (scope.is_cte or scope.is_derived_table or scope.is_set_operation)
+            if check:
                 rows_of = entry["rows_of"].lower()
                 checks[number, rows_of] = aliases[rows_of][0], name
     done = _splice(sql, parts)
-    if checks:
+    try:
         after = traverse_scope(sqlglot.parse_one(done, dialect=dialect))  # the same SELECTs: a formula has no subquery
-        for (number, table), (alias, name) in checks.items():
-            if _repeated(after[number], table, alias, name, db):
-                raise SafeError(f"METRIC({name}) counts a row of {table} more than one time, because a join repeats it. "
-                                f"Calculate METRIC({name}) first in its own WITH, without this join, and then join the result")
+    except (SqlglotError, RecursionError):
+        raise unread from None
+    for (number, table), (alias, name) in checks.items():
+        real = next(t for t in db.columns() if t.lower() == table)
+        columns = " || '|' || ".join(f"CAST({alias}.{exp.to_identifier(c, quoted=True).sql(dialect)} AS TEXT)" for c in sorted(db.primary_key(real)))
+        if _repeated(after[number], columns, done, f"METRIC({name})", db):
+            raise SafeError(f"METRIC({name}) counts a row of {table} more than one time, because a join repeats it. "
+                            f"Calculate METRIC({name}) first in its own WITH, without this join, and then join the result")
+    _check_later(after, holds, done, db)
     return done, list(dict.fromkeys(used))
 
 
-def _repeated(scope: Scope, table: str, alias: str, name: str, db: Database) -> bool:
-    """Is a row of this table two times in one group of the SELECT? When the check is too slow, the query runs, and the log says it."""
+def _check_later(scopes: list[Scope], holds: set[int], sql: str, db: Database) -> None:
+    """A SELECT can add up the result of a formula from a WITH part, and a join can repeat this result."""
+    results = {id(scopes[n].expression) for n in holds}
+    for scope in scopes:
+        for alias, (_, source) in scope.selected_sources.items():
+            if not isinstance(source, Scope) or not any(id(q) in results for q in source.expression.find_all(exp.Query)):
+                continue
+            results.add(id(scope.expression))  # it can give the result to the next one
+            names = {n.lower() for n in source.expression.named_selects} if isinstance(source.expression, exp.Query) else set()
+            adds = any(c.table.lower() == alias.lower() if c.table else c.name.lower() in names or "*" in names
+                       for total in _totals(scope.expression) for c in total.find_all(exp.Column))
+            if adds and scope.expression.args.get("joins") and _repeated(scope, alias, sql, "the result of METRIC", db, number_rows=True):
+                raise SafeError(f"the query adds up a result of METRIC more than one time, because a join repeats the rows of {alias}. "
+                                "Add it up before this join, or join only rows that are there one time")
+
+
+def _repeated(scope: Scope, key: str, sql: str, what: str, db: Database, number_rows: bool = False) -> bool:
+    """Is one key two times in a group of this SELECT? With `number_rows`, the key is the alias of a WITH part or a subquery.
+    Its rows have no key, so the check gives them a number."""
     dialect = DIALECTS[db.dialect]
-    group = scope.expression.args.get("group")
-    here = {alias.lower() for alias in scope.sources}
-    outside = any(c.table and c.table.lower() not in here for c in scope.columns)  # the check runs this SELECT alone
-    if outside or group and (group.find(exp.Rollup, exp.Cube, exp.GroupingSets) or any(v for k, v in group.args.items() if k != "expressions")):
-        raise SafeError(f"our code cannot check METRIC({name}) here. Calculate it in its own WITH, with GROUP BY, and then join the result")
     try:
         query = _runnable(scope.expression)
-        if group := query.args.get("group"):
-            group.set("expressions", [_grouped(e, scope, db) for e in group.expressions])
         for part in ("having", "order", "limit", "offset", "distinct", "windows"):
             query.set(part, None)
-        real = next(t for t in db.columns() if t.lower() == table)
-        columns = " || '|' || ".join(f"CAST({alias}.{exp.to_identifier(c, quoted=True).sql(dialect)} AS TEXT)" for c in sorted(db.primary_key(real)))
-        # the count is also in the list: SQLite accepts HAVING without a group only in a query with an aggregate
-        query.set("expressions", [sqlglot.parse_one("count(*)", dialect=dialect)])
-        query.set("having", exp.Having(this=sqlglot.parse_one(f"count({columns}) > count(DISTINCT {columns})", dialect=dialect)))
-        return bool(db.fetch(query.limit(1).sql(dialect), 1, timeout=CHECK_SECONDS)[1])
-    except (SqlglotError, QueryError, NoPicture, IndexError, ValueError, RecursionError) as e:
-        log.warning("no check for repeated rows of METRIC(%s): %s", name, type(e).__name__)
-        return False
-
-
-def _grouped(key: exp.Expr, scope: Scope, db: Database) -> exp.Expr:
-    """GROUP BY 1 and GROUP BY alias mean an expression of the SELECT list, and the check has another list."""
-    listed = scope.expression.expressions
-    if isinstance(key, exp.Literal) and not key.is_string:
-        return listed[int(key.name) - 1].unalias().copy()
-    if isinstance(key, exp.Column) and not key.table:
-        columns = {t.lower(): {c.lower() for c in found} for t, found in db.columns().items()}
-        for source in scope.sources.values():  # a column of a table is stronger than an alias
-            inner = source.expression if isinstance(source, Scope) else None
-            names = {n.lower() for n in inner.named_selects} if isinstance(inner, exp.Query) else columns.get(getattr(source, "name", "").lower(), set())
-            if key.name.lower() in names:
-                return key.copy()
-        return next((e.this.copy() for e in listed if isinstance(e, exp.Alias) and e.alias.lower() == key.name.lower()), key.copy())
-    return key.copy()
+        # GROUP BY 1 and aliases point into the SELECT list, so it stays. Without groups, a column next to count(*) is an error on PostgreSQL.
+        grouped = query.args.get("group") or any(not isinstance(a.find_ancestor(exp.Window, exp.Query), exp.Window)
+                                                 for e in query.expressions for a in e.find_all(exp.AggFunc) if a.find_ancestor(exp.Query) is query)
+        query.set("expressions", [*(query.expressions if grouped else []), sqlglot.parse_one("count(*)", dialect=dialect)])
+        if number_rows:
+            old = next(s.this for s in (query.args["from_"], *query.args.get("joins", [])) if s.this.alias_or_name == key)
+            alias = (old.args["alias"].this if old.args.get("alias") else old.this).sql(dialect)
+            old.replace(sqlglot.parse_one(f"SELECT 1 FROM (SELECT *, row_number() OVER () AS metric_row FROM {old.sql(dialect)}) AS {alias}",
+                                          dialect=dialect).args["from_"].this)
+            key = f"{alias}.metric_row"
+        query.set("having", exp.Having(this=sqlglot.parse_one(f"count({key}) > count(DISTINCT {key})", dialect=dialect)))
+        return bool(db.fetch(query.limit(1).sql(dialect), 1)[1])
+    except (SqlglotError, QueryError, NoPicture, StopIteration, RecursionError):
+        if not db.can_read(sql):  # the query itself is wrong: the database will say it in a better way
+            return False
+    raise SafeError(f"our code cannot check {what} here, or the check is too slow. Calculate it in its own WITH, with GROUP BY, and then join the result")
